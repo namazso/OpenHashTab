@@ -46,13 +46,13 @@ jobs:
         run: ctest --test-dir build/x86 --output-on-failure
 
       - name: Upload installers
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: installers
           path: build/installer/*.msi
 
       - name: Upload unpacked
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: unpacked
           path: build/*/bin
