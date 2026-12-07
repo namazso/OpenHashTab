@@ -20,17 +20,22 @@
 static constexpr auto k_reg_path = L"Software\\OpenHashTab";
 
 DWORD detail::GetMachineSettingDWORD(const char* name, DWORD default_value) {
+  HKEY key;
+  if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, k_reg_path, 0, KEY_QUERY_VALUE | KEY_WOW64_64KEY, &key) != ERROR_SUCCESS)
+    return default_value;
+
   DWORD value;
   DWORD size = sizeof(value);
   const auto status = RegGetValueW(
-    HKEY_LOCAL_MACHINE,
-    k_reg_path,
+    key,
+    nullptr,
     utl::UTF8ToWide(name).c_str(),
     RRF_RT_REG_DWORD,
     nullptr,
     &value,
     &size
   );
+  RegCloseKey(key);
   return status == ERROR_SUCCESS ? value : default_value;
 }
 
