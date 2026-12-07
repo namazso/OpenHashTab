@@ -429,10 +429,9 @@ void MainDialog::FileFinished(FileHashTask* file) {
     for (auto i = 0u; i < LegacyHashAlgorithm::k_count; ++i) {
       auto& result = results[i];
       if (!result.empty()) {
-        wchar_t hash_str[LegacyHashAlgorithm::k_max_size * 2 + 1];
-        utl::HashBytesToString(hash_str, result, _prop_page->settings.display_uppercase);
+        const auto hash_str = utl::HashBytesToString<wchar_t>(result, _prop_page->settings.display_uppercase);
         const auto tname = utl::UTF8ToWide(LegacyHashAlgorithm::Algorithms()[i].GetName());
-        AddItemToFileList(file->GetDisplayName().c_str(), tname.c_str(), hash_str, file->ToLparam(i));
+        AddItemToFileList(file->GetDisplayName().c_str(), tname.c_str(), hash_str.c_str(), file->ToLparam(i));
       }
     }
   } else {
@@ -650,9 +649,8 @@ INT_PTR MainDialog::OnHashEditChanged(UINT, WPARAM, LPARAM) {
       : utl::FindHashInString(std::wstring_view{edit_str});
   if (!find_hash.empty() && _prop_page->settings.checkagainst_autoformat && !_inhibit_reformat) {
     _inhibit_reformat = true;
-    wchar_t hash_str[LegacyHashAlgorithm::k_max_size * 2 + 1];
-    utl::HashBytesToString(hash_str, find_hash, _prop_page->settings.display_uppercase);
-    SetWindowTextW(_hwnd_EDIT_HASH, hash_str);
+    const auto hash_str = utl::HashBytesToString<wchar_t>(find_hash, _prop_page->settings.display_uppercase);
+    SetWindowTextW(_hwnd_EDIT_HASH, hash_str.c_str());
     _inhibit_reformat = false;
   }
   HashColorType color = HashColorType::Unknown;

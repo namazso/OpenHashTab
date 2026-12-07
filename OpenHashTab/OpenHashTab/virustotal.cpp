@@ -56,8 +56,7 @@ std::list<vt::Result> vt::Query(const std::list<FileHashTask*>& files, size_t al
       else
         query << ",";
 
-      char hash[LegacyHashAlgorithm::k_max_size * 2 + 1]{};
-      utl::HashBytesToString(hash, h->GetHashResult()[algo]);
+      const auto hash = utl::HashBytesToString<char>(h->GetHashResult()[algo]);
 
       FILETIME ft{};
       GetFileTime(h->GetHandle(), &ft, nullptr, nullptr);
@@ -71,7 +70,7 @@ std::list<vt::Result> vt::Query(const std::list<FileHashTask*>& files, size_t al
         "image_path": "%s",
         "creation_datetime": "%04u-%02u-%02u %02u:%02u:%02u"
         })",
-                                 hash,
+                                 hash.c_str(),
                                  utl::WideToUTF8(h->GetDisplayName().c_str()).c_str(),
                                  st.wYear,
                                  st.wMonth,
@@ -152,9 +151,7 @@ std::list<vt::Result> vt::Query(const std::list<FileHashTask*>& files, size_t al
 
   std::list<Result> result;
   for (const auto f : files) {
-    char hash[LegacyHashAlgorithm::k_max_size * 2 + 1]{};
-    utl::HashBytesToString(hash, f->GetHashResult()[algo]);
-    const auto res = result_map.find(hash);
+    const auto res = result_map.find(utl::HashBytesToString<char>(f->GetHashResult()[algo]));
     if (res != end(result_map)) {
       auto copy = res->second;
       copy.file = f;

@@ -105,8 +105,7 @@ std::string SFVExporter::GetExportString(
     auto filename = utl::WideToUTF8(file->GetDisplayName().c_str());
     if (settings->sumfile_forward_slashes)
       std::replace(begin(filename), end(filename), '\\', '/');
-    char hash[LegacyHashAlgorithm::k_max_size * 2 + 1];
-    utl::HashBytesToString(hash, file->GetHashResult()[crc32], settings->sumfile_uppercase);
+    const auto hash = utl::HashBytesToString<char>(file->GetHashResult()[crc32], settings->sumfile_uppercase);
     ss << filename << " " << hash << line_end;
   }
 
@@ -157,8 +156,7 @@ static std::string GetExportStringSumfile(
     if (forward_slashes)
       std::replace(begin(filename), end(filename), '\\', '/');
     const auto write_hash = [&](size_t idx) {
-      char hash[LegacyHashAlgorithm::k_max_size * 2 + 1];
-      utl::HashBytesToString(hash, file->GetHashResult()[idx], uppercase);
+      const auto hash = utl::HashBytesToString<char>(file->GetHashResult()[idx], uppercase);
       if (dot_hash_compatible)
         ss << "#" << hash_name_dothash[idx] << "#" << filename_original << "#1970.01.01@00.00:00" << line_end; // ISO8601 or gtfo
       ss << hash << separator << filename << line_end;

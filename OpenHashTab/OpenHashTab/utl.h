@@ -64,12 +64,14 @@ namespace utl {
   }
 
   template <typename Char>
-  void HashBytesToString(Char* str, const std::vector<uint8_t>& hash, bool upper = true) {
+  std::basic_string<Char> HashBytesToString(const std::vector<uint8_t>& hash, bool upper = true) {
+    std::basic_string<Char> str;
+    str.reserve(hash.size() * 2);
     for (auto b : hash) {
-      *str++ = utl::hex<Char>(b >> 4, upper);
-      *str++ = utl::hex<Char>(b & 0xF, upper);
+      str.push_back(utl::hex<Char>(b >> 4, upper));
+      str.push_back(utl::hex<Char>(b & 0xF, upper));
     }
-    *str = Char(0);
+    return str;
   }
 
   template <typename Char>
