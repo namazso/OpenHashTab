@@ -111,12 +111,18 @@ class HashBox
   const HashAlgorithm* _algorithm{};
   HashContext* _ctx{};
 
+  static HashContext* CreateContext(const HashAlgorithm& algorithm, const uint64_t* params)
+  {
+    const auto buf = _aligned_malloc(algorithm._ctx_size, algorithm._ctx_align);
+    return buf ? algorithm._factory_fn(buf, params) : nullptr;
+  }
+
 public:
   constexpr HashBox() {}
 
   HashBox(const HashAlgorithm& algorithm, const uint64_t* params)
     : _algorithm(&algorithm)
-    , _ctx(_algorithm->_factory_fn(_aligned_malloc(_algorithm->_ctx_size, _algorithm->_ctx_align), params)) {}
+    , _ctx(CreateContext(algorithm, params)) {}
 
   ~HashBox() {
     if(_ctx)
@@ -151,7 +157,7 @@ public:
       _ctx = nullptr;
     }
     _algorithm = &algorithm;
-    _ctx = _algorithm->_factory_fn(_aligned_malloc(_algorithm->_ctx_size, _algorithm->_ctx_align) ,params);
+    _ctx = CreateContext(algorithm, params);
   }
 
   bool IsInitialized() const { return _ctx != nullptr; }
