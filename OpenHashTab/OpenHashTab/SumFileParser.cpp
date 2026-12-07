@@ -38,6 +38,33 @@ static std::pair<std::string_view, std::string_view> SplitSfvLine(std::string_vi
   return {line.substr(0, file_end + 1), line.substr(separator + 1, k_sfv_hash_length)};
 }
 
+static std::optional<std::string> UnescapeFileName(std::string_view escaped) {
+  std::string file;
+  file.reserve(escaped.size());
+  for (auto it = escaped.begin(); it != escaped.end(); ++it) {
+    if (*it != '\\') {
+      file += *it;
+      continue;
+    }
+    if (++it == escaped.end())
+      return std::nullopt;
+    switch (*it) {
+    case '\\':
+      file += '\\';
+      break;
+    case 'n':
+      file += '\n';
+      break;
+    case 'r':
+      file += '\r';
+      break;
+    default:
+      return std::nullopt;
+    }
+  }
+  return file;
+}
+
 class SumFileParser2 {
   enum class CommentStyle {
     Unknown,
@@ -51,6 +78,18 @@ class SumFileParser2 {
     Sfv,
     Base64
   } _hash{HashStyle::Unknown};
+
+  bool AddFile(std::string_view file, bool escaped, std::vector<uint8_t> hash) {
+    if (!escaped) {
+      files.emplace_back(file, std::move(hash));
+      return true;
+    }
+    auto unescaped = UnescapeFileName(file);
+    if (!unescaped)
+      return false;
+    files.emplace_back(std::move(*unescaped), std::move(hash));
+    return true;
+  }
 
 public:
   FileSumList files{};
@@ -69,14 +108,15 @@ public:
       return true;
     }
 
+    const auto escaped = sv[0] == '\\';
+    const auto line = escaped ? sv.substr(1) : sv;
+
     if ((_hash == HashStyle::Unknown || _hash == HashStyle::Hex)) {
-      if (auto [whole, hash_str, file] = k_regex_hex(sv); whole) {
+      if (auto [whole, hash_str, file] = k_regex_hex(line); whole) {
         _hash = HashStyle::Hex;
         auto hash = utl::HashStringToBytes(std::string_view{hash_str});
-        if (!hash.empty()) {
-          files.emplace_back(file, std::move(hash));
+        if (!hash.empty() && AddFile(file.to_view(), escaped, std::move(hash)))
           return true;
-        }
       }
     }
 
@@ -92,14 +132,12 @@ public:
     }
 
     if ((_hash == HashStyle::Unknown || _hash == HashStyle::Base64)) {
-      if (auto [whole, hash_match, file] = k_regex_b64(sv); whole) {
+      if (auto [whole, hash_match, file] = k_regex_b64(line); whole) {
         _hash = HashStyle::Base64;
         const auto hash_str = std::string(hash_match);
         auto hash = b64::decode(hash_str.c_str(), hash_str.size());
-        if (!hash.empty()) {
-          files.emplace_back(file, std::move(hash));
+        if (!hash.empty() && AddFile(file.to_view(), escaped, std::move(hash)))
           return true;
-        }
       }
     }
 
