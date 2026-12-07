@@ -93,7 +93,7 @@ ProcessedFileList ProcessEverything(std::list<std::wstring> list, const Settings
           const auto ext_char = utl::WideToUTF8(extension);
           for (const auto& algo : LegacyHashAlgorithm::Algorithms())
             for (auto ext = algo.GetExtensions(); *ext; ++ext)
-              if (0 == strcmp(*ext, ext_char.c_str()))
+              if (0 == _stricmp(*ext, ext_char.c_str()))
                 pfl.sumfile_type = algo.Idx();
         }
 

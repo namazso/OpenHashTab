@@ -74,6 +74,18 @@ void Coordinator::AddFiles() {
         for (auto& a : settings.algorithms)
           a.SetNoSave(false);                    // disable all algorithms
       settings.algorithms[type].SetNoSave(true); // enable algorithm the sumfile is made with
+    } else {
+      bool size_missing[LegacyHashAlgorithm::k_max_size + 1]{};
+      for (const auto& file : _files.files)
+        for (const auto& hash : file.second.expected_hashes)
+          if (hash.size() < std::size(size_missing))
+            size_missing[hash.size()] = true;
+      for (const auto& algorithm : LegacyHashAlgorithm::Algorithms())
+        if (settings.algorithms[algorithm.Idx()])
+          size_missing[algorithm.GetSize()] = false;
+      for (const auto& algorithm : LegacyHashAlgorithm::Algorithms())
+        if (size_missing[algorithm.GetSize()])
+          settings.algorithms[algorithm.Idx()].SetNoSave(true);
     }
   }
   for (const auto& file : _files.files)

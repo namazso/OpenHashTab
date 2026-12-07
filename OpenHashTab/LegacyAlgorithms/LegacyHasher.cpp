@@ -314,14 +314,15 @@ static constexpr uint64_t as_param[] = {Params...};
 LegacyHashAlgorithm::AlgorithmsType& LegacyHashAlgorithm::Algorithms() {
   // these are what I found with a quick FTP search
   static const char* const no_exts[] = {nullptr};
+  static const char* const crc32_exts[] = {"crc32", "sfv", nullptr};
   static const char* const md5_exts[] = {"md5", "md5sum", "md5sums", nullptr};
-  static const char* const ripemd160_exts[] = {"ripemd160", nullptr};
+  static const char* const ripemd160_exts[] = {"ripemd160", "ripemd160sum", nullptr};
   static const char* const sha1_exts[] = {"sha1", "sha1sum", "sha1sums", nullptr};
-  static const char* const sha224_exts[] = {"sha224", "sha224sum", nullptr};
+  static const char* const sha224_exts[] = {"sha224", "sha224sum", "sha224sums", nullptr};
   static const char* const sha256_exts[] = {"sha256", "sha256sum", "sha256sums", nullptr};
-  static const char* const sha384_exts[] = {"sha384", nullptr};
+  static const char* const sha384_exts[] = {"sha384", "sha384sum", "sha384sums", nullptr};
   static const char* const sha512_exts[] = {"sha512", "sha512sum", "sha512sums", nullptr};
-  static const char* const sha3_512_exts[] = {"sha3", "sha3-512", nullptr};
+  static const char* const sha3_512_exts[] = {"sha3", "sha3-512", "sha3sum", "sha3sums", nullptr};
 
   // i made these up so people don't complain about default filenames
   static const char* const sha3_224_exts[] = {"sha3-224", nullptr};
@@ -330,17 +331,17 @@ LegacyHashAlgorithm::AlgorithmsType& LegacyHashAlgorithm::Algorithms() {
   static const char* const k12_264_exts[] = {"k12-264", nullptr};
   static const char* const ph128_264_exts[] = {"ph128-264", nullptr};
   static const char* const ph256_528_exts[] = {"ph256-528", nullptr};
-  static const char* const blake3_exts[] = {"blake3", nullptr};
+  static const char* const blake3_exts[] = {"blake3", "blake3sum", nullptr};
   static const char* const blake2sp_exts[] = {"blake2sp", nullptr};
   static const char* const xxh32_exts[] = {"xxh32", nullptr};
   static const char* const xxh64_exts[] = {"xxh64", nullptr};
-  static const char* const xxh3_64_exts[] = {"xxh3-64", nullptr};
-  static const char* const xxh3_128_exts[] = {"xxh3-128", nullptr};
-  static const char* const md4_exts[] = {"md4", nullptr};
+  static const char* const xxh3_64_exts[] = {"xxh3-64", "xxh3", "xxh3sum", "xxhash3sum", nullptr};
+  static const char* const xxh3_128_exts[] = {"xxh3-128", "xxh128", "xxh128sum", "xxhash128sum", nullptr};
+  static const char* const md4_exts[] = {"md4", "md4sum", "md4sums", nullptr};
 
   static LegacyHashAlgorithm algorithms[] =
     {
-      {"CRC32", 4, no_exts, "CRC32"},
+      {"CRC32", 4, crc32_exts, "CRC32"},
       {"CRC64", 8, no_exts, "CRC64"},
       {"XXH32", 4, xxh32_exts, "XXH32"},
       {"XXH64", 8, xxh64_exts, "XXH64"},
