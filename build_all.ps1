@@ -157,7 +157,20 @@ function Get-CmdEnvironment {
     return $env
 }
 
+function Invoke-Native {
+    $Command, $Arguments = $args
+    & $Command @Arguments
+    If ($LASTEXITCODE -ne 0) {
+        Throw "$Command failed with exit code $LASTEXITCODE."
+    }
+}
+
 $OriginalEnvironment = Get-Environment;
+
+Trap {
+    Set-Environment -Environment $OriginalEnvironment;
+    Break;
+}
 
 $VSRoot = If ($Env:VSINSTALLDIR) {$Env:VSINSTALLDIR} Else { & vswhere -property installationPath };
 
@@ -233,7 +246,7 @@ $AlgorithmsInstallDir = (Get-Item "install\algorithms").FullName;
 
     Set-Environment $Environment;
     $Mt = (Get-Command "mt").Path;
-    & $Cmake `
+    Invoke-Native $Cmake `
         -G Ninja `
         -S Algorithms `
         -B $BuildDir `
@@ -242,11 +255,11 @@ $AlgorithmsInstallDir = (Get-Item "install\algorithms").FullName;
         "-DCMAKE_BUILD_TYPE=Release" `
         "-DCMAKE_MAKE_PROGRAM=$Ninja" `
         "-DCMAKE_MT=$Mt"
-    & $Cmake --build $BuildDir
-    & $Cmake --install $BuildDir
+    Invoke-Native $Cmake --build $BuildDir
+    Invoke-Native $Cmake --install $BuildDir
 
     If ($Env:AUTHENTICODE_SIGN) {
-        & $Env:AUTHENTICODE_SIGN "$((Get-Item "$AlgorithmsInstallDir\AlgorithmsDll_$_.dll").FullName)"
+        Invoke-Native $Env:AUTHENTICODE_SIGN "$((Get-Item "$AlgorithmsInstallDir\AlgorithmsDll_$_.dll").FullName)"
     }
 }
 
@@ -267,7 +280,7 @@ $OhtVersionNumeric = "$OhtVersionMajor.$OhtVersionMinor.$OhtVersionPatch";
 
     Set-Environment $Environment;
     $Mt = (Get-Command "mt").Path;
-    & $Cmake `
+    Invoke-Native $Cmake `
         -G Ninja `
         -S OpenHashTab `
         -B $BuildDir `
@@ -281,18 +294,18 @@ $OhtVersionNumeric = "$OhtVersionMajor.$OhtVersionMinor.$OhtVersionPatch";
         "-DCI_VERSION_MAJOR=$OhtVersionMajor" `
         "-DCI_VERSION_MINOR=$OhtVersionMinor" `
         "-DCI_VERSION_PATCH=$OhtVersionPatch"
-    & $Cmake --build $BuildDir
+    Invoke-Native $Cmake --build $BuildDir
 
     If ($Env:AUTHENTICODE_SIGN) {
-        & $Env:AUTHENTICODE_SIGN "$((Get-Item "$BuildDir\OpenHashTab*.dll").FullName)"
-        & $Env:AUTHENTICODE_SIGN "$((Get-Item "$BuildDir\StandaloneStub.exe").FullName)"
-        & $Env:AUTHENTICODE_SIGN "$((Get-Item "$BuildDir\Benchmark.exe").FullName)"
+        Invoke-Native $Env:AUTHENTICODE_SIGN "$((Get-Item "$BuildDir\OpenHashTab*.dll").FullName)"
+        Invoke-Native $Env:AUTHENTICODE_SIGN "$((Get-Item "$BuildDir\StandaloneStub.exe").FullName)"
+        Invoke-Native $Env:AUTHENTICODE_SIGN "$((Get-Item "$BuildDir\Benchmark.exe").FullName)"
     }
     
     $BuildDir32 = "build\oht-x86";
 
     "User", "Machine" | ForEach-Object {
-        & $Dotnet build `
+        Invoke-Native $Dotnet build `
             -c $_ `
             "-property:ProductVersion=$OhtVersionNumeric" `
             "-property:BuildDirectory32=$((Get-Item $BuildDir32).FullName)" `
