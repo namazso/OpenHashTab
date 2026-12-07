@@ -16,6 +16,7 @@
 
 #include "Coordinator.h"
 #include "MainDialog.h"
+#include "Standalone.h"
 #include "utl.h"
 
 #pragma clang diagnostic ignored "-Wdeprecated-dynamic-exception-spec"
@@ -267,21 +268,25 @@ HRESULT COpenHashTabShlExt::QueryContextMenu(
   return MAKE_HRESULT(SEVERITY_SUCCESS, FACILITY_NULL, 1);
 }
 
+static DWORD WINAPI StandaloneDialogThread(void* param) {
+  const std::unique_ptr<std::list<std::wstring>> files{static_cast<std::list<std::wstring>*>(param)};
+  const auto ret = RunStandaloneDialog(*files, nullptr, SW_SHOW);
+  _AtlModule.Unlock();
+  return static_cast<DWORD>(ret);
+}
+
 HRESULT COpenHashTabShlExt::InvokeCommand(
   _In_ CMINVOKECOMMANDINFO* pici
 ) {
   if (IS_INTRESOURCE(pici->lpVerb) && (UINT)(UINT_PTR)pici->lpVerb == 0) {
-    const auto coordinator = new WindowedCoordinator(_files_raw);
+    auto files = std::make_unique<std::list<std::wstring>>(_files_raw);
+    _AtlModule.Lock();
+    if (!SHCreateThread(&StandaloneDialogThread, files.get(), CTF_COINIT_STA | CTF_PROCESS_REF | CTF_FREELIBANDEXIT, nullptr)) {
+      _AtlModule.Unlock();
+      return E_FAIL;
+    }
 
-    const auto dialog = wnd::CreateDialogFromChildDialogResourceParam(
-      utl::GetInstance(),
-      MAKEINTRESOURCEW(IDD_OPENHASHTAB_PROPPAGE),
-      pici->hwnd,
-      &wnd::DlgProcClassBinder<MainDialog>,
-      reinterpret_cast<LPARAM>(coordinator)
-    );
-    ShowWindow(dialog, SW_SHOW);
-
+    files.release();
     return S_OK;
   }
 

@@ -85,14 +85,3 @@ public:
     PostQuitMessage(0);
   }
 };
-
-class WindowedCoordinator : public Coordinator {
-public:
-  using Coordinator::Coordinator;
-  ~WindowedCoordinator() override = default;
-
-  void UnregisterWindow() override {
-    Coordinator::UnregisterWindow();
-    delete this;
-  }
-};

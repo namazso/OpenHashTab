@@ -13,10 +13,43 @@
 //
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
+#include "Standalone.h"
+
 #include "Coordinator.h"
 #include "MainDialog.h"
 #include "path.h"
 #include "utl.h"
+
+int RunStandaloneDialog(const std::list<std::wstring>& files, HWND parent, int show_cmd) {
+  const auto coordinator = new StandaloneCoordinator(files);
+
+  const auto dialog = wnd::CreateDialogFromChildDialogResourceParam(
+    utl::GetInstance(),
+    MAKEINTRESOURCEW(IDD_OPENHASHTAB_PROPPAGE),
+    parent,
+    &wnd::DlgProcClassBinder<MainDialog>,
+    reinterpret_cast<LPARAM>(coordinator)
+  );
+
+  MSG msg{};
+
+  if (dialog) {
+    ShowWindow(dialog, show_cmd);
+
+    // Main message loop:
+    while (GetMessageW(&msg, nullptr, 0, 0)) {
+      if (!IsDialogMessageW(dialog, &msg)) {
+        TranslateMessage(&msg);
+        DispatchMessageW(&msg);
+      }
+    }
+  }
+
+  // this will wait for hash tasks to gracefully terminate.
+  delete coordinator;
+
+  return (int)msg.wParam;
+}
 
 // rundll32 OpenHashTab.dll,StandaloneEntry <args>
 extern "C" __declspec(dllexport) int APIENTRY StandaloneEntryW(
@@ -44,31 +77,5 @@ extern "C" __declspec(dllexport) int APIENTRY StandaloneEntryW(
     ICC_WIN95_CLASSES | ICC_LINK_CLASS};
   InitCommonControlsEx(&iccex);
 
-  const auto coordinator = new StandaloneCoordinator(files);
-
-  const auto dialog = wnd::CreateDialogFromChildDialogResourceParam(
-    utl::GetInstance(),
-    MAKEINTRESOURCEW(IDD_OPENHASHTAB_PROPPAGE),
-    hWnd,
-    &wnd::DlgProcClassBinder<MainDialog>,
-    reinterpret_cast<LPARAM>(coordinator)
-  );
-  ShowWindow(dialog, nShowCmd);
-
-  MSG msg;
-
-  // Main message loop:
-  while (GetMessageW(&msg, nullptr, 0, 0)) {
-    if (!IsDialogMessageW(dialog, &msg)) {
-      TranslateMessage(&msg);
-      DispatchMessageW(&msg);
-    }
-  }
-
-  // this will wait for hash tasks to gracefully terminate.
-  // should we maybe just kill ourselves with ExitProcess
-  // and let the OS do the cleanup?
-  delete coordinator;
-
-  return (int)msg.wParam;
+  return RunStandaloneDialog(files, hWnd, nShowCmd);
 }
