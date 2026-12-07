@@ -19,7 +19,7 @@
 #include "utl.h"
 #include <Hasher.h>
 
-static auto k_regex_hex = ctre::match<R"(([0-9a-fA-F]{8,512}) [ \*](.++))">;
+static auto k_regex_hex = ctre::match<R"((?:XXH3_)?+([0-9a-fA-F]{8,512}) [ \*](.++))">;
 static auto k_regex_b64 = ctre::match<R"(([0-9a-zA-Z=+\/,\-_]{6,512}) [ \*](.++))">;
 
 static constexpr std::string_view k_blanks = "\t\f\v ";
