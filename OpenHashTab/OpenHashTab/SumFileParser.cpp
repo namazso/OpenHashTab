@@ -145,6 +145,17 @@ public:
   }
 };
 
+static bool IsUtf8(const std::string& str) {
+  return str.empty() || 0 != MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, str.data(), static_cast<int>(str.size()), nullptr, 0);
+}
+
+static std::string AnsiToUtf8(const std::string& str) {
+  std::wstring wide(str.size(), L'\0');
+  const auto size = MultiByteToWideChar(CP_ACP, 0, str.data(), static_cast<int>(str.size()), wide.data(), static_cast<int>(wide.size()));
+  wide.resize(static_cast<size_t>(size));
+  return utl::WideToUTF8(wide.c_str());
+}
+
 static FileSumList ParseSumFileContent(std::string_view content) {
   // skip UTF-8 BOM if any
   if (content.starts_with("\xEF\xBB\xBF"))
@@ -181,9 +192,12 @@ static FileSumList ParseSumFileContent(std::string_view content) {
     it = newline;
   }
 
-  for (const auto& file : sfp.files)
+  for (auto& file : sfp.files) {
+    if (!IsUtf8(file.first))
+      file.first = AnsiToUtf8(file.first);
     if (!file.first.empty() && utl::UTF8ToWide(file.first.c_str()).empty())
       return {};
+  }
 
   return std::move(sfp.files);
 }
