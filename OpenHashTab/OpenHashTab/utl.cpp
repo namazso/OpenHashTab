@@ -108,7 +108,8 @@ std::wstring utl::GetString(UINT id) {
   static ULONG langid_override = detail::GetSettingDWORD("LangIdOverride", 0);
   PCWCH v{};
   USHORT len{};
-  load_string(GetInstance(), (USHORT)id, langid_override, &v, &len);
+  if (!NT_SUCCESS(load_string(GetInstance(), (USHORT)id, langid_override, &v, &len)) && langid_override != 0)
+    load_string(GetInstance(), (USHORT)id, 0, &v, &len);
   return {v, v + len};
 }
 
