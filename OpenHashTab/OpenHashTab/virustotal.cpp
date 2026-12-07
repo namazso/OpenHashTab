@@ -41,6 +41,22 @@ bool vt::CheckForToS(Settings* settings, HWND hwnd) {
   return settings->virustotal_tos;
 }
 
+static std::string EscapeJsonString(std::string_view str) {
+  std::string escaped;
+  escaped.reserve(str.size());
+  for (const auto c : str) {
+    if (c == '"' || c == '\\') {
+      escaped += '\\';
+      escaped += c;
+    } else if (static_cast<unsigned char>(c) < 0x20) {
+      escaped += utl::FormatString("\\u%04x", static_cast<unsigned>(c));
+    } else {
+      escaped += c;
+    }
+  }
+  return escaped;
+}
+
 std::list<vt::Result> vt::Query(const std::list<FileHashTask*>& files, size_t algo) {
   std::string query_str;
   {
@@ -71,7 +87,7 @@ std::list<vt::Result> vt::Query(const std::list<FileHashTask*>& files, size_t al
         "creation_datetime": "%04u-%02u-%02u %02u:%02u:%02u"
         })",
                                  hash.c_str(),
-                                 utl::WideToUTF8(h->GetDisplayName().c_str()).c_str(),
+                                 EscapeJsonString(utl::WideToUTF8(h->GetDisplayName().c_str())).c_str(),
                                  st.wYear,
                                  st.wMonth,
                                  st.wDay,
