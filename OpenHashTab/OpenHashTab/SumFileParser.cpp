@@ -143,6 +143,13 @@ public:
 
     return false;
   }
+
+  bool ProcessLine(std::wstring_view sv) {
+    std::string utf8(sv.size() * 3, '\0');
+    const auto size = WideCharToMultiByte(CP_UTF8, 0, sv.data(), static_cast<int>(sv.size()), utf8.data(), static_cast<int>(utf8.size()), nullptr, nullptr);
+    utf8.resize(static_cast<size_t>(size));
+    return ProcessLine(std::string_view{utf8});
+  }
 };
 
 static bool IsUtf8(const std::string& str) {
@@ -156,18 +163,18 @@ static std::string AnsiToUtf8(const std::string& str) {
   return utl::WideToUTF8(wide.c_str());
 }
 
-static FileSumList ParseSumFileContent(std::string_view content) {
-  // skip UTF-8 BOM if any
-  if (content.starts_with("\xEF\xBB\xBF"))
-    content.remove_prefix(3);
+template <typename Char>
+static FileSumList ParseSumFileText(std::basic_string_view<Char> text) {
+  static constexpr Char k_whitespace[] = {'\r', '\n', '\t', '\f', '\v', ' ', '\0'};
+  static constexpr size_t k_max_line_length = 0x20000;
 
   // special handling files with only a single hash in them
-  if (content.size() <= LegacyHashAlgorithm::k_max_size * 2 * 2) // longest hash, hexed, and extra for newlines / spaces
+  if (text.size() <= LegacyHashAlgorithm::k_max_size * 2 * 2) // longest hash, hexed, and extra for newlines / spaces
   {
-    const auto nwfirst = content.find_first_not_of("\r\n\t\f\v ");
-    if (nwfirst != std::string_view::npos) {
-      const auto nwlast = content.find_last_not_of("\r\n\t\f\v ");
-      auto hash = utl::HashStringToBytes(content.substr(nwfirst, nwlast + 1 - nwfirst));
+    const auto nwfirst = text.find_first_not_of(k_whitespace);
+    if (nwfirst != text.npos) {
+      const auto nwlast = text.find_last_not_of(k_whitespace);
+      auto hash = utl::HashStringToBytes(text.substr(nwfirst, nwlast + 1 - nwfirst));
       if (!hash.empty()) {
         FileSumList files;
         files.emplace_back(std::string{}, std::move(hash));
@@ -177,16 +184,17 @@ static FileSumList ParseSumFileContent(std::string_view content) {
   }
 
   SumFileParser2 sfp;
-  for (auto it = content.begin(); it != content.end();) {
+  for (auto it = text.begin(); it != text.end();) {
     // for CRLF we just accidentally interpret an extra empty line, which is valid in all formats
-    const auto newline = std::find_if(it, content.end(), [](char c) { return c == '\n' || c == '\r'; });
+    const auto newline = std::find_if(it, text.end(), [](Char c) { return c == '\n' || c == '\r'; });
     // skip empty line
     if (newline == it) {
       ++it;
       continue;
     }
 
-    if (!sfp.ProcessLine({it, newline}))
+    const std::basic_string_view<Char> line{it, newline};
+    if (line.size() > k_max_line_length || !sfp.ProcessLine(line))
       return {};
 
     it = newline;
@@ -200,6 +208,19 @@ static FileSumList ParseSumFileContent(std::string_view content) {
   }
 
   return std::move(sfp.files);
+}
+
+static FileSumList ParseSumFileContent(std::string_view content) {
+  if (content.starts_with("\xFF\xFE")) {
+    content.remove_prefix(2);
+    return ParseSumFileText(std::wstring_view{reinterpret_cast<const wchar_t*>(content.data()), content.size() / sizeof(wchar_t)});
+  }
+
+  // skip UTF-8 BOM if any
+  if (content.starts_with("\xEF\xBB\xBF"))
+    content.remove_prefix(3);
+
+  return ParseSumFileText(content);
 }
 
 // Returns error code if reading failed. If the file is not a sumfile or empty success is returned, but output is empty
