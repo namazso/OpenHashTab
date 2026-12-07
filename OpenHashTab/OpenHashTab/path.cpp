@@ -56,8 +56,21 @@ static std::wstring NormalizePath(std::wstring_view path) {
   }
 }
 
+static std::wstring AbsolutePath(const std::wstring& path) {
+  const auto pbuf = std::make_unique<wchar_t[]>(PATHCCH_MAX_CCH);
+  const auto ret = GetFullPathNameW(
+    path.c_str(),
+    PATHCCH_MAX_CCH,
+    pbuf.get(),
+    nullptr
+  );
+  return ret == 0 ? path : std::wstring{pbuf.get()};
+}
+
 ProcessedFileList ProcessEverything(std::list<std::wstring> list, const Settings* settings) {
   ProcessedFileList pfl;
+
+  std::transform(list.begin(), list.end(), list.begin(), AbsolutePath);
 
   pfl.sumfile_type = -2;
   std::list<std::pair<std::wstring, std::vector<uint8_t>>> fsl_absolute;
