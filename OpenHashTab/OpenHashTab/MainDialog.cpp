@@ -524,7 +524,7 @@ INT_PTR MainDialog::OnHashListNotify(UINT, WPARAM, LPARAM lparam) {
       _last_sort_asc = false; // when sorting by new column, always start with ascending
     _last_sort_col = col;
     _last_sort_asc ^= 1;
-    ListSort(col, _last_sort_asc);
+    ListSort(col, !_last_sort_asc);
     break;
   }
 

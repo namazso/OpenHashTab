@@ -63,7 +63,7 @@ class MainDialog {
   unsigned _count_unknown{};
 
   ColIndex _last_sort_col = ColIndex_Filename;
-  bool _last_sort_asc = false;
+  bool _last_sort_asc = true;
 
   bool _temporary_status{};
   bool _finished{};
