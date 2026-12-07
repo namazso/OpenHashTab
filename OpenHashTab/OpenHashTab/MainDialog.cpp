@@ -220,6 +220,8 @@ void MainDialog::ListPopupMenu(POINT pt) {
     nullptr
   );
 
+  DestroyMenu(menu);
+
   if (!selection)
     return;
 
