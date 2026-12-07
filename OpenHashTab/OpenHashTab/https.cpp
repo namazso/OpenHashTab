@@ -15,17 +15,27 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #include "https.h"
 
+static HINTERNET OpenSession(const wchar_t* user_agent) {
+  static constexpr DWORD access_types[] = {WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY};
+  for (const auto access_type : access_types) {
+    const auto session = WinHttpOpen(
+      user_agent,
+      access_type,
+      WINHTTP_NO_PROXY_NAME,
+      WINHTTP_NO_PROXY_BYPASS,
+      0
+    );
+    if (session)
+      return session;
+  }
+  return nullptr;
+}
+
 HTTPResult DoHTTPS(const HTTPRequest& r) {
   HTTPResult result{};
 
   // Use WinHttpOpen to obtain a session handle.
-  const auto session = WinHttpOpen(
-    r.user_agent,
-    WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
-    WINHTTP_NO_PROXY_NAME,
-    WINHTTP_NO_PROXY_BYPASS,
-    0
-  );
+  const auto session = OpenSession(r.user_agent);
 
   if (session) {
     // Specify an HTTP server.
