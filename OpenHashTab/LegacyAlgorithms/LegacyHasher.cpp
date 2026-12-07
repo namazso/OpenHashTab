@@ -29,7 +29,6 @@
 #endif
 
 enum : uint32_t {
-  SSE2_CPUID_MASK = 1u << 26,
   OSXSAVE_CPUID_MASK = (1u << 26) | (1u << 27),
   AVX_CPUID_MASK = 1u << 28,
   AVX2_CPUID_MASK = 1u << 5,
@@ -58,16 +57,18 @@ static CPUFeatureLevel get_cpu_level() {
 #if defined(_M_IX86)
   best = CPU_X86;
 #elif defined(_M_X64)
+  best = CPU_SSE2;
+
   int abcdi[4];
   // Check how many CPUID pages we have
   __cpuidex(abcdi, 0, 0);
   const auto max_leaves = abcdi[0];
 
-  // Shouldn't happen on hardware, but happens on some QEMU configs.
-  if (max_leaves == 0)
+  // Make sure we have enough leaves
+  if (max_leaves < 7)
     return best;
 
-  // Check for SSE2, OSXSAVE and xgetbv
+  // Check for OSXSAVE and xgetbv
   __cpuidex(abcdi, 1, 0);
 
   uint32_t abcd[4];
@@ -75,16 +76,6 @@ static CPUFeatureLevel get_cpu_level() {
   abcd[1] = (uint32_t)abcdi[1];
   abcd[2] = (uint32_t)abcdi[2];
   abcd[3] = (uint32_t)abcdi[3];
-
-  // Test for SSE2. The check is redundant on x86_64, but it doesn't hurt.
-  if ((abcd[3] & SSE2_CPUID_MASK) != SSE2_CPUID_MASK)
-    return best;
-
-  best = CPU_SSE2;
-
-  // Make sure we have enough leaves
-  if (max_leaves < 7)
-    return best;
 
   // Test for OSXSAVE and XGETBV
   if ((abcd[2] & OSXSAVE_CPUID_MASK) != OSXSAVE_CPUID_MASK)
