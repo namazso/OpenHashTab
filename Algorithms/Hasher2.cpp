@@ -619,7 +619,7 @@ public:
 
   void Update(const void* data, size_t size)
   {
-    ParallelHash128_Update(&ctx, (const unsigned char*)data, size);
+    ParallelHash128_Update(&ctx, (const unsigned char*)data, size * 8);
   }
 
   void Finish(uint8_t* out)
@@ -659,7 +659,7 @@ public:
 
   void Update(const void* data, size_t size)
   {
-    ParallelHash256_Update(&ctx, (const unsigned char*)data, size);
+    ParallelHash256_Update(&ctx, (const unsigned char*)data, size * 8);
   }
 
   void Finish(uint8_t* out)
