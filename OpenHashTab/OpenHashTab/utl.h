@@ -110,6 +110,9 @@ namespace utl {
     std::basic_string<Char> str;
 
     int len = cfn(fmt, va);
+    if (len < 0)
+      return str;
+
     str.resize((size_t)len);
     fn(str.data(), str.size() + 1, fmt, va);
 
