@@ -567,12 +567,17 @@ INT_PTR MainDialog::OnCancelClicked(UINT, WPARAM, LPARAM) {
 
 INT_PTR MainDialog::OnVTClicked(UINT, WPARAM, LPARAM) {
   if (vt::CheckForToS(&_prop_page->settings, _hwnd)) {
+    std::list<FileHashTask*> l;
+    for (const auto& f : _prop_page->GetFiles())
+      if (!f->GetError())
+        l.push_back(f.get());
     const int algos[] = {
       LegacyHashAlgorithm::IdxByName("SHA-256"),
       LegacyHashAlgorithm::IdxByName("SHA-1"),
       LegacyHashAlgorithm::IdxByName("MD5")};
     const auto algo = std::find_if(std::begin(algos), std::end(algos), [&](const int& v) {
-      return _prop_page->settings.algorithms[v];
+      const auto has_hash = [v](const FileHashTask* f) { return !f->GetHashResult()[static_cast<size_t>(v)].empty(); };
+      return std::all_of(l.begin(), l.end(), has_hash);
     });
     if (algo == std::end(algos)) {
       MessageBoxW(
@@ -582,10 +587,6 @@ INT_PTR MainDialog::OnVTClicked(UINT, WPARAM, LPARAM) {
         MB_ICONERROR | MB_OK
       );
     } else {
-      std::list<FileHashTask*> l;
-      for (const auto& f : _prop_page->GetFiles())
-        if (!f->GetError())
-          l.push_back(f.get());
       try {
         const auto result = vt::Query(l, *algo);
         for (const auto& r : result)

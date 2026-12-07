@@ -165,7 +165,7 @@ static std::string GetExportStringSumfile(
       write_hash(algorithm);
     else
       for (auto i = 0u; i < LegacyHashAlgorithm::k_count; ++i)
-        if (settings->algorithms[i])
+        if (!file->GetHashResult()[i].empty())
           write_hash(i);
   }
 
