@@ -74,6 +74,8 @@ file(TO_CMAKE_PATH "${OHT_LOCALES_DIR}" LOCALES_DIR)
 
 file(GLOB LOCALES CONFIGURE_DEPENDS "${LOCALES_DIR}/*.json")
 
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${LOCALES})
+
 # TODO: Since we're using the undocumented RtlGetString, maybe the defaulting could be moved into code.
 file(READ "${LOCALES_DIR}/en-us.json" DEFAULT_LOCALE_JSON)
 
