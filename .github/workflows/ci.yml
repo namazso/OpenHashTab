@@ -55,6 +55,11 @@ jobs:
           Echo ("version_patch=" + $VersionPatch) >> $Env:GITHUB_OUTPUT;
 
       - name: Build all
+        env:
+          CI_VERSION: ${{ steps.checktag.outputs.version }}
+          CI_VERSION_MAJOR: ${{ steps.checktag.outputs.version_major }}
+          CI_VERSION_MINOR: ${{ steps.checktag.outputs.version_minor }}
+          CI_VERSION_PATCH: ${{ steps.checktag.outputs.version_patch }}
         run: |
           cd ${{ github.workspace }}
           .\build_all.ps1
