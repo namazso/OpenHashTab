@@ -35,14 +35,17 @@ set(COMPONENTS
         xxHash
         crc32
         crc64
-        mbedtls
         blake2sp
         BLAKE3
 )
 
+add_subdirectory(BoringSSL)
+
 add_library(Algorithms STATIC Dispatch.cpp)
 
 target_include_directories(Algorithms PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+
+target_link_libraries(Algorithms PRIVATE crypto decrepit)
 
 if ("v1" IN_LIST LEVELS)
     target_sources(Algorithms PRIVATE
@@ -75,6 +78,7 @@ foreach (ALGORITHMS_LEVEL IN LISTS LEVELS)
 
     add_library(Hasher_${ALGORITHMS_LEVEL} OBJECT Hasher2.cpp)
     target_compile_definitions(Hasher_${ALGORITHMS_LEVEL} PRIVATE "ALGORITHMS_ENTRY=${ENTRY}")
+    target_link_libraries(Hasher_${ALGORITHMS_LEVEL} PRIVATE crypto decrepit)
 
     foreach (COMPONENT IN LISTS COMPONENTS)
         add_subdirectory(${COMPONENT} "${ALGORITHMS_LEVEL}/${COMPONENT}")

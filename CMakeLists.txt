@@ -14,7 +14,7 @@
 # You should have received a copy of the GNU General Public License
 # along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 
-cmake_minimum_required(VERSION 3.19)
+cmake_minimum_required(VERSION 3.28)
 
 project(OpenHashTab C CXX ASM)
 
@@ -23,9 +23,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 add_compile_options(
-        -flto
-        /guard:cf
-        /Zi
+        "$<$<COMPILE_LANGUAGE:C,CXX>:-flto;/guard:cf;/Zi>"
 )
 
 add_link_options(

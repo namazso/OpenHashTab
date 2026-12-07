@@ -184,6 +184,7 @@ $WinSdkDir = If ($Env:WindowsSdkDir) { $Env:WindowsSdkDir } Else { $(Get-Item "h
 $Cmake = Get-Command "cmake";
 $Dotnet = Get-Command "dotnet";
 $Ninja = (Get-Command "ninja").Path;
+$Nasm = (Get-Command "nasm").Path;
 $LlvmPath = (Get-Item (Get-Command "clang").Path).Directory.FullName;
 
 If (Test-Path "Env:CI_VERSION") {
@@ -205,14 +206,17 @@ Write-Host "Using Visual Studio at: $VSRoot"
 
 $x86_Environment = Get-CmdEnvironment -ScriptPath "$VSRoot\VC\Auxiliary\Build\vcvarsamd64_x86.bat";
 $x86_Environment["CFLAGS"] = "--target=i686-pc-windows-msvc";
+$x86_Environment["ASMFLAGS"] = "--target=i686-pc-windows-msvc";
 $x86_Environment["CXXFLAGS"] = "--target=i686-pc-windows-msv";
 $x86_Environment["LDFLAGS"] = "--target=i686-pc-windows-msv";
 $x64_Environment = Get-CmdEnvironment -ScriptPath "$VSRoot\VC\Auxiliary\Build\vcvars64.bat";
 $x64_Environment["CFLAGS"] = "--target=x86_64-pc-windows-msvc";
+$x64_Environment["ASMFLAGS"] = "--target=x86_64-pc-windows-msvc";
 $x64_Environment["CXXFLAGS"] = "--target=x86_64-pc-windows-msvc";
 $x64_Environment["LDFLAGS"] = "--target=x86_64-pc-windows-msvc";
 $ARM64_Environment = Get-CmdEnvironment -ScriptPath "$VSRoot\VC\Auxiliary\Build\vcvarsamd64_arm64.bat";
 $ARM64_Environment["CFLAGS"] = "--target=arm64-pc-windows-msvc";
+$ARM64_Environment["ASMFLAGS"] = "--target=arm64-pc-windows-msvc";
 $ARM64_Environment["CXXFLAGS"] = "--target=arm64-pc-windows-msvc";
 $ARM64_Environment["LDFLAGS"] = "--target=arm64-pc-windows-msvc";
 
@@ -234,10 +238,13 @@ $OhtVersionNumeric = "$OhtVersionMajor.$OhtVersionMinor.$OhtVersionPatch";
 "x86", "x64", "arm64" | ForEach-Object {
     If ($_ -eq "x86") {
         $Environment = $x86_Environment;
+        $SystemProcessor = "x86";
     } Elseif ($_ -eq "arm64") {
         $Environment = $ARM64_Environment;
+        $SystemProcessor = "ARM64";
     } Else {
         $Environment = $x64_Environment;
+        $SystemProcessor = "AMD64";
     }
 
     $Platform = $Environment["Platform"];
@@ -252,6 +259,9 @@ $OhtVersionNumeric = "$OhtVersionMajor.$OhtVersionMinor.$OhtVersionPatch";
         -B $BuildDir `
         "-DCMAKE_BUILD_TYPE=Release" `
         "-DCMAKE_MAKE_PROGRAM=$Ninja" `
+        "-DCMAKE_SYSTEM_NAME=Windows" `
+        "-DCMAKE_SYSTEM_PROCESSOR=$SystemProcessor" `
+        "-DCMAKE_ASM_NASM_COMPILER=$Nasm" `
         "-DCMAKE_MT=$Mt" `
         "-DCI_VERSION=$OhtVersion" `
         "-DCI_VERSION_MAJOR=$OhtVersionMajor" `

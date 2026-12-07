@@ -19,14 +19,11 @@
 #include <numeric>
 #include <limits>
 
-#include <mbedtls/md.h>
-#include <mbedtls/md2.h>
-#include <mbedtls/md4.h>
-#include <mbedtls/md5.h>
-#include <mbedtls/sha1.h>
-#include <mbedtls/sha256.h>
-#include <mbedtls/sha512.h>
-#include <mbedtls/ripemd160.h>
+#include <openssl/md4.h>
+#include <openssl/md5.h>
+#include <openssl/ripemd.h>
+#include <openssl/sha.h>
+#include <openssl/sha2.h>
 #include "blake2sp.h"
 #include "Hasher2.h"
 #include <Crc32.h>
@@ -70,31 +67,28 @@ void UpdateInBits(const void* data, size_t size, UpdateBits update_bits)
 template <
   typename Ctx,
   size_t Size,
-  void (*Init)(Ctx* ctx),
-  int (*StartsRet)(Ctx* ctx),
-  void (*Free)(Ctx* ctx),
-  int (*UpdateRet)(Ctx* ctx, const unsigned char*, size_t),
-  int (*FinishRet)(Ctx* ctx, unsigned char*)
+  int (*Init)(Ctx* ctx),
+  int (*UpdateFn)(Ctx* ctx, const void*, size_t),
+  int (*Final)(uint8_t*, Ctx* ctx)
 >
-class MbedHashContext final : public HashContext
+class BoringHashContext final : public HashContext
 {
   Ctx ctx{};
 
 public:
-  MbedHashContext()
+  BoringHashContext()
   {
     Init(&ctx);
-    StartsRet(&ctx);
   }
 
   void Update(const void* data, size_t size)
   {
-    UpdateRet(&ctx, (const unsigned char*)data, size);
+    UpdateFn(&ctx, data, size);
   }
 
   void Finish(uint8_t* out)
   {
-    FinishRet(&ctx, out);
+    Final(out, &ctx);
   }
 
   size_t GetOutputSize()
@@ -103,63 +97,14 @@ public:
   }
 };
 
-#define MBED_HASH_CONTEXT_TYPE(name, size) MbedHashContext<\
-  mbedtls_ ## name ## _context,\
-  (size),\
-  &mbedtls_ ## name ## _init,\
-  &mbedtls_ ## name ## _starts_ret,\
-  &mbedtls_ ## name ## _free,\
-  &mbedtls_ ## name ## _update_ret,\
-  &mbedtls_ ## name ## _finish_ret\
->
-
-template <bool is224>
-int sha256_starts_ret_binder(mbedtls_sha256_context* ctx) { return mbedtls_sha256_starts_ret(ctx, is224); }
-
-template <bool is384>
-int sha512_starts_ret_binder(mbedtls_sha512_context* ctx) { return mbedtls_sha512_starts_ret(ctx, is384); }
-
-using Md2HashContext = MBED_HASH_CONTEXT_TYPE(md2, 16);
-using Md4HashContext = MBED_HASH_CONTEXT_TYPE(md4, 16);
-using Md5HashContext = MBED_HASH_CONTEXT_TYPE(md5, 16);
-using RipeMD160HashContext = MBED_HASH_CONTEXT_TYPE(ripemd160, 20);
-using Sha1HashContext = MBED_HASH_CONTEXT_TYPE(sha1, 20);
-using Sha224HashContext = MbedHashContext<
-  mbedtls_sha256_context,
-  28,
-  &mbedtls_sha256_init,
-  &sha256_starts_ret_binder<true>,
-  &mbedtls_sha256_free,
-  &mbedtls_sha256_update_ret,
-  &mbedtls_sha256_finish_ret
->;
-using Sha256HashContext = MbedHashContext<
-  mbedtls_sha256_context,
-  32,
-  &mbedtls_sha256_init,
-  &sha256_starts_ret_binder<false>,
-  &mbedtls_sha256_free,
-  &mbedtls_sha256_update_ret,
-  &mbedtls_sha256_finish_ret
->;
-using Sha384HashContext = MbedHashContext<
-  mbedtls_sha512_context,
-  48,
-  &mbedtls_sha512_init,
-  &sha512_starts_ret_binder<true>,
-  &mbedtls_sha512_free,
-  &mbedtls_sha512_update_ret,
-  &mbedtls_sha512_finish_ret
->;
-using Sha512HashContext = MbedHashContext<
-  mbedtls_sha512_context,
-  64,
-  &mbedtls_sha512_init,
-  &sha512_starts_ret_binder<false>,
-  &mbedtls_sha512_free,
-  &mbedtls_sha512_update_ret,
-  &mbedtls_sha512_finish_ret
->;
+using Md4HashContext = BoringHashContext<MD4_CTX, MD4_DIGEST_LENGTH, &MD4_Init, &MD4_Update, &MD4_Final>;
+using Md5HashContext = BoringHashContext<MD5_CTX, MD5_DIGEST_LENGTH, &MD5_Init, &MD5_Update, &MD5_Final>;
+using RipeMD160HashContext = BoringHashContext<RIPEMD160_CTX, RIPEMD160_DIGEST_LENGTH, &RIPEMD160_Init, &RIPEMD160_Update, &RIPEMD160_Final>;
+using Sha1HashContext = BoringHashContext<SHA_CTX, SHA_DIGEST_LENGTH, &SHA1_Init, &SHA1_Update, &SHA1_Final>;
+using Sha224HashContext = BoringHashContext<SHA256_CTX, SHA224_DIGEST_LENGTH, &SHA224_Init, &SHA224_Update, &SHA224_Final>;
+using Sha256HashContext = BoringHashContext<SHA256_CTX, SHA256_DIGEST_LENGTH, &SHA256_Init, &SHA256_Update, &SHA256_Final>;
+using Sha384HashContext = BoringHashContext<SHA512_CTX, SHA384_DIGEST_LENGTH, &SHA384_Init, &SHA384_Update, &SHA384_Final>;
+using Sha512HashContext = BoringHashContext<SHA512_CTX, SHA512_DIGEST_LENGTH, &SHA512_Init, &SHA512_Update, &SHA512_Final>;
 
 class Blake2SpHashContext final : public HashContext
 {
@@ -246,9 +191,9 @@ public:
 template <bool ExtraNullVersion>
 class ED2kHashContext final : public HashContext
 {
-  mbedtls_md4_context current_chunk{};
-  mbedtls_md4_context root_hash{};
-  uint8_t last_chunk_hash[16] = { 0x31, 0xd6, 0xcf, 0xe0, 0xd1, 0x6a, 0xe9, 0x31, 0xb7, 0x3c, 0x59, 0xd7, 0xe0, 0xc0, 0x89, 0xc0 };
+  MD4_CTX current_chunk{};
+  MD4_CTX root_hash{};
+  uint8_t last_chunk_hash[MD4_DIGEST_LENGTH] = { 0x31, 0xd6, 0xcf, 0xe0, 0xd1, 0x6a, 0xe9, 0x31, 0xb7, 0x3c, 0x59, 0xd7, 0xe0, 0xc0, 0x89, 0xc0 };
   uint64_t hashed{};
 
   constexpr static auto k_chunk_size = 9728000;
@@ -258,29 +203,23 @@ class ED2kHashContext final : public HashContext
     if (size == 0)
       return;
 
-    mbedtls_md4_update_ret(&current_chunk, (const uint8_t*)data, size);
+    MD4_Update(&current_chunk, data, size);
     hashed += size;
 
     if (hashed % k_chunk_size == 0)
     {
-      mbedtls_md4_finish_ret(&current_chunk, last_chunk_hash);
+      MD4_Final(last_chunk_hash, &current_chunk);
+      MD4_Init(&current_chunk);
 
-      mbedtls_md4_free(&current_chunk);
-      mbedtls_md4_init(&current_chunk);
-      mbedtls_md4_starts_ret(&current_chunk);
-
-      mbedtls_md4_update_ret(&root_hash, last_chunk_hash, sizeof(last_chunk_hash));
+      MD4_Update(&root_hash, last_chunk_hash, sizeof(last_chunk_hash));
     }
   }
 
 public:
   ED2kHashContext()
   {
-    mbedtls_md4_init(&current_chunk);
-    mbedtls_md4_starts_ret(&current_chunk);
-
-    mbedtls_md4_init(&root_hash);
-    mbedtls_md4_starts_ret(&root_hash);
+    MD4_Init(&current_chunk);
+    MD4_Init(&root_hash);
   }
 
   void Update(const void* data, size_t size)
@@ -301,7 +240,7 @@ public:
   {
     if (hashed < k_chunk_size)
     {
-      mbedtls_md4_finish_ret(&current_chunk, out);
+      MD4_Final(out, &current_chunk);
       return;
     }
 
@@ -314,24 +253,22 @@ public:
       }
       if (hashed % k_chunk_size == 0)
       {
-        mbedtls_md4_finish_ret(&root_hash, out);
+        MD4_Final(out, &root_hash);
         return;
       }
     }
 
-    mbedtls_md4_context copy_root_hash;
-    mbedtls_md4_clone(&copy_root_hash, &root_hash);
+    auto copy_root_hash = root_hash;
 
-    uint8_t partial_chunk[16]{};
-    mbedtls_md4_finish_ret(&current_chunk, partial_chunk);
-    mbedtls_md4_update_ret(&copy_root_hash, partial_chunk, sizeof(partial_chunk));
-    mbedtls_md4_finish_ret(&copy_root_hash, out);
-    mbedtls_md4_free(&copy_root_hash);
+    uint8_t partial_chunk[MD4_DIGEST_LENGTH]{};
+    MD4_Final(partial_chunk, &current_chunk);
+    MD4_Update(&copy_root_hash, partial_chunk, sizeof(partial_chunk));
+    MD4_Final(out, &copy_root_hash);
   }
 
   size_t GetOutputSize()
   {
-    return 16;
+    return MD4_DIGEST_LENGTH;
   }
 };
 
