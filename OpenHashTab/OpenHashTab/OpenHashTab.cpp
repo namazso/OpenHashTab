@@ -307,7 +307,7 @@ HRESULT COpenHashTabShlExt::GetCommandString(
     return E_INVALIDARG;
 
   if (uType == GCS_HELPTEXTW) {
-    wcscpy_s((LPWSTR)pszName, cchMax, L"Is this even displayed anywhere??");
+    lstrcpynW(reinterpret_cast<LPWSTR>(pszName), utl::GetString(IDS_HASHES).c_str(), static_cast<int>(cchMax));
     return S_OK;
   }
 
