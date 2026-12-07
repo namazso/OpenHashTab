@@ -126,6 +126,7 @@ FileHashTask::FileHashTask(Coordinator* prop_page, const std::wstring& path, Pro
 
   _file_size = static_cast<uint64_t>(fi.nFileSizeHigh) << 32 | fi.nFileSizeLow;
   _file_index = static_cast<uint64_t>(fi.nFileIndexHigh) << 32 | fi.nFileIndexLow;
+  _creation_time = fi.ftCreationTime;
 
   // TODO: use this in queue so a lot of files from a slower device can't slow down another faster device
   _volume_serial = fi.dwVolumeSerialNumber;
@@ -162,12 +163,9 @@ void FileHashTask::SetCancelled() {
 FileHashTask::~FileHashTask() {
   assert(_block == nullptr);
 
-  if (_handle != INVALID_HANDLE_VALUE)
-    CloseHandle(_handle);
+  CloseFile();
   if (_threadpool_hash_work)
     CloseThreadpoolWork(_threadpool_hash_work);
-  if (_threadpool_io)
-    CloseThreadpoolIo(_threadpool_io);
 }
 
 void FileHashTask::StartProcessing() {
@@ -304,7 +302,18 @@ void FileHashTask::FinishedBlock() {
   ProcessReadQueue(reuse_block);
 }
 
+void FileHashTask::CloseFile() {
+  if (const auto handle = _handle.exchange(INVALID_HANDLE_VALUE); handle != INVALID_HANDLE_VALUE)
+    CloseHandle(handle);
+  if (_threadpool_io) {
+    CloseThreadpoolIo(_threadpool_io);
+    _threadpool_io = nullptr;
+  }
+}
+
 void FileHashTask::Finish() {
+  CloseFile();
+
   if (!_error) {
     // If we expect a hash but none match, write no match to all algos
     _match_state = _file_info.expected_hashes.empty() ? MatchState_None : MatchState_Mismatch;

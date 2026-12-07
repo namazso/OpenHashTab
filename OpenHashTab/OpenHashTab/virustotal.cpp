@@ -74,8 +74,7 @@ std::list<vt::Result> vt::Query(const std::list<FileHashTask*>& files, size_t al
 
       const auto hash = utl::HashBytesToString<char>(h->GetHashResult()[algo]);
 
-      FILETIME ft{};
-      GetFileTime(h->GetHandle(), &ft, nullptr, nullptr);
+      const auto ft = h->GetCreationTime();
       SYSTEMTIME st{};
       FileTimeToSystemTime(&ft, &st);
 

@@ -66,7 +66,7 @@ class FileHashTask {
 
   hash_results_t _hash_results;
 
-  HANDLE _handle;
+  std::atomic<HANDLE> _handle;
 
   Coordinator* _prop_page;
 
@@ -77,6 +77,8 @@ class FileHashTask {
 
   uint64_t _file_index;
   uint32_t _volume_serial;
+
+  FILETIME _creation_time{};
 
   DWORD _error{ERROR_SUCCESS};
 
@@ -115,6 +117,8 @@ private:
 
   void FinishedBlock();
 
+  void CloseFile();
+
   // Do NOT use "this" after calling Finish(), as it might be deleted
   // This may be the last reference to Coordinator, which then deletes us in destructor.
   void Finish();
@@ -138,7 +142,7 @@ public:
 
   uint64_t GetSize() const { return _file_size; }
 
-  HANDLE GetHandle() const { return _handle; }
+  FILETIME GetCreationTime() const { return _creation_time; }
 
   const hash_results_t& GetHashResult() const { return _hash_results; }
 
