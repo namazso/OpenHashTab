@@ -23,7 +23,7 @@ utl::Version utl::GetLatestVersion() {
   r.user_agent = L"OpenHashTab_Update_Checker";
   r.server_name = L"api.github.com";
   r.method = L"GET";
-  r.uri = L"/repos/namazso/OpenHashTab/tags";
+  r.uri = L"/repos/namazso/OpenHashTab/releases/latest";
   r.headers = L"Content-Type: application/json\r\nAccept: application/vnd.github.v3+json\r\n";
 
   const auto reply = DoHTTPS(r);
@@ -53,18 +53,17 @@ utl::Version utl::GetLatestVersion() {
       reply.body.c_str()
     ));
 
-  const json_t* j_child;
-  const json_t* j_name;
+  const json_t* j_tag;
 
-  if (json_getType(j_root) != JSON_ARRAY || !((j_child = json_getChild(j_root))) || json_getType(j_child) != JSON_OBJ || !((j_name = json_getProperty(j_child, "name"))) || json_getType(j_name) != JSON_TEXT)
+  if (json_getType(j_root) != JSON_OBJ || !((j_tag = json_getProperty(j_root, "tag_name"))) || json_getType(j_tag) != JSON_TEXT)
     throw std::runtime_error(FormatString(
       "Malformed reply. Body: %s",
       reply.body.c_str()
     ));
 
-  const auto ver = json_getValue(j_name);
+  const auto ver = json_getValue(j_tag);
   Version v{};
-  if (3 != sscanf_s(ver, "v%hu.%hu.%hu", &v.major, &v.minor, &v.patch))
+  if (3 != sscanf_s(*ver == 'v' ? ver + 1 : ver, "%hu.%hu.%hu", &v.major, &v.minor, &v.patch))
     throw std::runtime_error(FormatString(
       "Malformed version number: %s",
       ver
