@@ -55,6 +55,10 @@ void FileHashTask::BlockFree(uint8_t* p) {
   ++s_allocations_remaining;
 }
 
+bool FileHashTask::IsAnyBlockInUse() {
+  return s_allocations_remaining != k_max_allocations;
+}
+
 VOID NTAPI FileHashTask::HashWorkCallback(
   _Inout_ PTP_CALLBACK_INSTANCE instance,
   _Inout_opt_ PVOID ctx,
@@ -225,8 +229,16 @@ bool FileHashTask::ReadBlockAsync(uint8_t* reuse_block) {
     }
   }
 
+  if (!IsAnyBlockInUse()) {
+    _error = ERROR_NOT_ENOUGH_MEMORY;
+    Finish();
+    return true;
+  }
+
   // If we just ran out of memory or outstanding async ios, requeue
   g_read_queue.enqueue(this);
+  if (!IsAnyBlockInUse())
+    ProcessReadQueue();
   return false;
 }
 

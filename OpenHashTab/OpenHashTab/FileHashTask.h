@@ -33,6 +33,7 @@ class FileHashTask {
   static uint8_t* BlockTryAllocate();
   static void BlockReset(uint8_t* p);
   static void BlockFree(uint8_t* p);
+  static bool IsAnyBlockInUse();
 
   static VOID NTAPI HashWorkCallback(
     _Inout_ PTP_CALLBACK_INSTANCE instance,
