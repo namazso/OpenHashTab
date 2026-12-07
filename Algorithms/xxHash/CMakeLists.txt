@@ -1,7 +1,3 @@
-cmake_minimum_required(VERSION 3.14)
+add_library(xxHash_${ALGORITHMS_LEVEL} OBJECT xxhash.c)
 
-project(xxHash)
-
-add_library(${PROJECT_NAME} STATIC xxhash.c)
-
-target_include_directories(${PROJECT_NAME} PUBLIC xxHash)
+target_include_directories(xxHash_${ALGORITHMS_LEVEL} PUBLIC xxHash)

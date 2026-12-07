@@ -1,7 +1,3 @@
-cmake_minimum_required(VERSION 3.14)
-
-project(XKCP)
-
 set(CMAKE_C_STANDARD 11)
 
 set(COMMON_FILES
@@ -38,7 +34,23 @@ set(ARM64_FILES
         XKCP/lib/low/Ketje/OptimizedLE/Ket.c
         )
 
-set(AVX2_FILES
+set(V2_FILES
+        XKCP/lib/low/KeccakP-200/ref/KeccakP-200-reference.c
+        XKCP/lib/low/KeccakP-400/ref/KeccakP-400-reference.c
+        XKCP/lib/low/KeccakP-800/plain/KeccakP-800-opt32.c
+        XKCP/lib/low/KeccakP-1600/plain-64bits/KeccakP-1600-opt64.c
+        XKCP/lib/low/KeccakP-1600-times2/SIMD128/KeccakP-1600-times2-SIMD128.c
+        XKCP/lib/low/KeccakP-1600-times4/fallback-on2/KeccakP-1600-times4-on2.c
+        XKCP/lib/low/KeccakP-1600-times8/fallback-on2/KeccakP-1600-times8-on2.c
+        XKCP/lib/low/Xoodoo/SSE2/Xoodoo-SIMD128.c
+        XKCP/lib/low/Xoodoo/SSE2/Xoodyak-full-block-SIMD128.c
+        XKCP/lib/low/Xoodoo-times4/SSSE3/Xoodoo-times4-SIMD128.c
+        XKCP/lib/low/Xoodoo-times8/fallback-on1/Xoodoo-times8-on1.c
+        XKCP/lib/low/Xoodoo-times16/fallback-on1/Xoodoo-times16-on1.c
+        XKCP/lib/low/Ketje/SnP-compliant/Ket.c
+        )
+
+set(V3_FILES
         XKCP/lib/low/KeccakP-200/ref/KeccakP-200-reference.c
         XKCP/lib/low/KeccakP-400/ref/KeccakP-400-reference.c
         XKCP/lib/low/KeccakP-800/plain/KeccakP-800-opt32.c
@@ -54,7 +66,7 @@ set(AVX2_FILES
         XKCP/lib/low/Ketje/SnP-compliant/Ket.c
         )
 
-set(AVX512_FILES
+set(V4_FILES
         XKCP/lib/low/KeccakP-200/ref/KeccakP-200-reference.c
         XKCP/lib/low/KeccakP-400/ref/KeccakP-400-reference.c
         XKCP/lib/low/KeccakP-800/plain/KeccakP-800-opt32.c
@@ -122,7 +134,28 @@ set(ARM64_INCLUDES
         XKCP/lib/low/Ketje/OptimizedLE
         )
 
-set(AVX2_INCLUDES
+set(V2_INCLUDES
+        XKCP/lib/low/KeccakP-200/ref
+        XKCP/lib/low/KeccakP-400/ref
+        XKCP/lib/low/KeccakP-800/plain
+        XKCP/lib/low/KeccakP-800/plain/ua
+        XKCP/lib/low/KeccakP-1600/common
+        XKCP/lib/low/KeccakP-1600/plain-64bits
+        XKCP/lib/low/common
+        XKCP/lib/low/KeccakP-1600/plain-64bits/ua
+        XKCP/lib/low/KeccakP-1600-times2/SIMD128
+        XKCP/lib/low/KeccakP-1600-times2/SIMD128/SSSE3-u2
+        XKCP/lib/low/KeccakP-1600-times4/fallback-on2
+        XKCP/lib/low/KeccakP-1600-times8/fallback-on2
+        XKCP/lib/low/Xoodoo
+        XKCP/lib/low/Xoodoo/SSE2
+        XKCP/lib/low/Xoodoo-times4/SSSE3
+        XKCP/lib/low/Xoodoo-times8/fallback-on1
+        XKCP/lib/low/Xoodoo-times16/fallback-on1
+        XKCP/lib/low/Ketje/SnP-compliant
+        )
+
+set(V3_INCLUDES
         XKCP/lib/low/KeccakP-200/ref
         XKCP/lib/low/KeccakP-400/ref
         XKCP/lib/low/KeccakP-800/plain
@@ -144,7 +177,7 @@ set(AVX2_INCLUDES
         XKCP/lib/low/Ketje/SnP-compliant
         )
 
-set(AVX512_INCLUDES
+set(V4_INCLUDES
         XKCP/lib/low/KeccakP-200/ref
         XKCP/lib/low/KeccakP-400/ref
         XKCP/lib/low/KeccakP-800/plain
@@ -185,26 +218,29 @@ set(GENERIC_INCLUDES
         XKCP/lib/low/Ketje/SnP-compliant
         )
 
-if ("${OHT_FLAVOR}" STREQUAL "ARM64")
+if (ALGORITHMS_LEVEL STREQUAL "arm64")
     set(FILES ${COMMON_FILES} ${ARM64_FILES})
     set(INCLUDES ${COMMON_INCLUDES} ${ARM64_INCLUDES})
-elseif ("${OHT_FLAVOR}" STREQUAL "SSE2" OR "${OHT_FLAVOR}" STREQUAL "x86")
+elseif (ALGORITHMS_LEVEL MATCHES "^(x86|v1)$")
     set(FILES ${COMMON_FILES} ${GENERIC_FILES})
     set(INCLUDES ${COMMON_INCLUDES} ${GENERIC_INCLUDES})
-elseif ("${OHT_FLAVOR}" STREQUAL "AVX2")
-    set(FILES ${COMMON_FILES} ${AVX2_FILES})
-    set(INCLUDES ${COMMON_INCLUDES} ${AVX2_INCLUDES})
-elseif ("${OHT_FLAVOR}" STREQUAL "AVX512")
-    set(FILES ${COMMON_FILES} ${AVX512_FILES})
-    set(INCLUDES ${COMMON_INCLUDES} ${AVX512_INCLUDES})
+elseif (ALGORITHMS_LEVEL STREQUAL "v2")
+    set(FILES ${COMMON_FILES} ${V2_FILES})
+    set(INCLUDES ${COMMON_INCLUDES} ${V2_INCLUDES})
+elseif (ALGORITHMS_LEVEL STREQUAL "v3")
+    set(FILES ${COMMON_FILES} ${V3_FILES})
+    set(INCLUDES ${COMMON_INCLUDES} ${V3_INCLUDES})
+elseif (ALGORITHMS_LEVEL STREQUAL "v4")
+    set(FILES ${COMMON_FILES} ${V4_FILES})
+    set(INCLUDES ${COMMON_INCLUDES} ${V4_INCLUDES})
 else ()
-    message(FATAL_ERROR "OHT_FLAVOR not set.")
+    message(FATAL_ERROR "Unsupported level ${ALGORITHMS_LEVEL}")
 endif ()
 
-add_library(${PROJECT_NAME} STATIC ${FILES})
+add_library(XKCP_${ALGORITHMS_LEVEL} OBJECT ${FILES})
 
-target_include_directories(${PROJECT_NAME} PUBLIC ${INCLUDES} ${CMAKE_CURRENT_SOURCE_DIR})
-target_compile_definitions(${PROJECT_NAME} PUBLIC
+target_include_directories(XKCP_${ALGORITHMS_LEVEL} PUBLIC ${INCLUDES} ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_definitions(XKCP_${ALGORITHMS_LEVEL} PUBLIC
         XKCP_has_Duplex_Keccak
         XKCP_has_FIPS202
         XKCP_has_KangarooTwelve

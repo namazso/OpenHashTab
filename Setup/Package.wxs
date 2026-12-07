@@ -3,7 +3,6 @@
 <?define ProductAuthor = "namazso"?>
 <?define ProductHelpLink = "https://github.com/namazso/OpenHashTab"?>
 <!--<?define BuildDirectory32 = "cmake-openhashtab-x86"?>-->
-<!--<?define AlgorithmsDllsDirectory = "AlgorithmsDlls"?>-->
 <?define CLSID = "{23B5BDD4-7669-42B8-9CDC-BEEBC8A5BAA9}"?>
 
 <?if $(sys.BUILDARCH) = x64?>
@@ -154,22 +153,6 @@
                 </RegistryKey>
                 <?endif?>
             </Component>
-            <Component Id="AlgorithmsDll_SSE2">
-                <File Id="AlgorithmsDll_SSE2.dll"
-                    Source="$(var.AlgorithmsDllsDirectory)\AlgorithmsDll_SSE2.dll" KeyPath="yes" />
-            </Component>
-            <Component Id="AlgorithmsDll_AVX2">
-                <File Id="AlgorithmsDll_AVX2.dll"
-                    Source="$(var.AlgorithmsDllsDirectory)\AlgorithmsDll_AVX2.dll" KeyPath="yes" />
-            </Component>
-            <Component Id="AlgorithmsDll_AVX512">
-                <File Id="AlgorithmsDll_AVX512.dll"
-                    Source="$(var.AlgorithmsDllsDirectory)\AlgorithmsDll_AVX512.dll" KeyPath="yes" />
-            </Component>
-            <Component Id="AlgorithmsDll_ARM64">
-                <File Id="AlgorithmsDll_ARM64.dll"
-                    Source="$(var.AlgorithmsDllsDirectory)\AlgorithmsDll_ARM64.dll" KeyPath="yes" />
-            </Component>
         </ComponentGroup>
         <?endif?>
 
@@ -187,10 +170,6 @@
                     <RegistryValue Type="string" Name="$(var.CLSID)" Value="$(var.ProductName)" />
                 </RegistryKey>
                 <?endif?>
-            </Component>
-            <Component Id="AlgorithmsDll_x86" Bitness="always32">
-                <File Id="AlgorithmsDll_x86.dll"
-                    Source="$(var.AlgorithmsDllsDirectory)\AlgorithmsDll_x86.dll" KeyPath="yes" />
             </Component>
         </ComponentGroup>
 
@@ -719,32 +698,12 @@
                 <File Id="OpenHashTab32.pdb" Source="$(var.BuildDirectory32)\OpenHashTab32.pdb"
                     KeyPath="yes" />
             </Component>
-            <Component Id="AlgorithmsDll_x86Pdb" Bitness="always32">
-                <File Id="AlgorithmsDll_x86.pdb"
-                    Source="$(var.AlgorithmsDllsDirectory)\AlgorithmsDll_x86.pdb" KeyPath="yes" />
-            </Component>
         </ComponentGroup>
         <?if $(var.Win64) = "yes"?>
         <ComponentGroup Id="Pdb64" Directory="INSTALLDIR">
             <Component Id="Pdb64">
                 <File Id="OpenHashTab64.pdb" Source="$(var.BuildDirectory)\OpenHashTab64.pdb"
                     KeyPath="yes" />
-            </Component>
-            <Component Id="AlgorithmsDll_SSE2Pdb">
-                <File Id="AlgorithmsDll_SSE2.pdb"
-                    Source="$(var.AlgorithmsDllsDirectory)\AlgorithmsDll_SSE2.pdb" KeyPath="yes" />
-            </Component>
-            <Component Id="AlgorithmsDll_AVX2Pdb">
-                <File Id="AlgorithmsDll_AVX2.pdb"
-                    Source="$(var.AlgorithmsDllsDirectory)\AlgorithmsDll_AVX2.pdb" KeyPath="yes" />
-            </Component>
-            <Component Id="AlgorithmsDll_AVX512Pdb">
-                <File Id="AlgorithmsDll_AVX512.pdb"
-                    Source="$(var.AlgorithmsDllsDirectory)\AlgorithmsDll_AVX512.pdb" KeyPath="yes" />
-            </Component>
-            <Component Id="AlgorithmsDll_ARM64Pdb">
-                <File Id="AlgorithmsDll_ARM64.pdb"
-                    Source="$(var.AlgorithmsDllsDirectory)\AlgorithmsDll_ARM64.pdb" KeyPath="yes" />
             </Component>
         </ComponentGroup>
         <?endif?>

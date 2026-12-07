@@ -229,40 +229,6 @@ foreach ($env in @($x86_Environment, $x64_Environment, $ARM64_Environment)) {
 
 Write-Host "bleh"
 
-New-Item -Path "install" -ItemType Directory -Force
-New-Item -Path "install\algorithms" -ItemType Directory -Force
-$AlgorithmsInstallDir = (Get-Item "install\algorithms").FullName;
-
-"x86", "SSE2", "AVX2", "AVX512", "ARM64" | ForEach-Object {
-    If ($_ -eq "x86") {
-        $Environment = $x86_Environment;
-    } Elseif ($_ -eq "ARM64") {
-        $Environment = $ARM64_Environment;
-    } Else {
-        $Environment = $x64_Environment;
-    }
-
-    $BuildDir = "build\algorithms-$_";
-
-    Set-Environment $Environment;
-    $Mt = (Get-Command "mt").Path;
-    Invoke-Native $Cmake `
-        -G Ninja `
-        -S Algorithms `
-        -B $BuildDir `
-        --install-prefix $AlgorithmsInstallDir `
-        "-DOHT_FLAVOR=$_" `
-        "-DCMAKE_BUILD_TYPE=Release" `
-        "-DCMAKE_MAKE_PROGRAM=$Ninja" `
-        "-DCMAKE_MT=$Mt"
-    Invoke-Native $Cmake --build $BuildDir
-    Invoke-Native $Cmake --install $BuildDir
-
-    If ($Env:AUTHENTICODE_SIGN) {
-        Invoke-Native $Env:AUTHENTICODE_SIGN "$((Get-Item "$AlgorithmsInstallDir\AlgorithmsDll_$_.dll").FullName)"
-    }
-}
-
 $OhtVersionNumeric = "$OhtVersionMajor.$OhtVersionMinor.$OhtVersionPatch";
 
 "x86", "x64", "arm64" | ForEach-Object {
@@ -282,14 +248,11 @@ $OhtVersionNumeric = "$OhtVersionMajor.$OhtVersionMinor.$OhtVersionPatch";
     $Mt = (Get-Command "mt").Path;
     Invoke-Native $Cmake `
         -G Ninja `
-        -S OpenHashTab `
+        -S . `
         -B $BuildDir `
         "-DCMAKE_BUILD_TYPE=Release" `
         "-DCMAKE_MAKE_PROGRAM=$Ninja" `
         "-DCMAKE_MT=$Mt" `
-        "-DOHT_ALGORITHMS_INSTALL_DIR=$AlgorithmsInstallDir" `
-        "-DOHT_ALGORITHMS_INCLUDE_DIR=$((Get-Item .\Algorithms).FullName)" `
-        "-DOHT_LOCALES_DIR=$((Get-Item .\Localization).FullName)" `
         "-DCI_VERSION=$OhtVersion" `
         "-DCI_VERSION_MAJOR=$OhtVersionMajor" `
         "-DCI_VERSION_MINOR=$OhtVersionMinor" `
@@ -309,8 +272,7 @@ $OhtVersionNumeric = "$OhtVersionMajor.$OhtVersionMinor.$OhtVersionPatch";
             -c $_ `
             "-property:ProductVersion=$OhtVersionNumeric" `
             "-property:BuildDirectory32=$((Get-Item $BuildDir32).FullName)" `
-            "-property:BuildDirectory=$((Get-Item $BuildDir).FullName)" `
-            "-property:AlgorithmsDllsDirectory=$AlgorithmsInstallDir" `
+            "-property:BuildDirectory=$((Get-Item $BuildDir).FullName)"
     }
 }
 

@@ -1,7 +1,3 @@
-cmake_minimum_required(VERSION 3.14)
+add_library(QuickXorHash_${ALGORITHMS_LEVEL} OBJECT QuickXorHash/quickxorhash.c)
 
-project(QuickXorHash)
-
-add_library(${PROJECT_NAME} STATIC QuickXorHash/quickxorhash.c)
-
-target_include_directories(${PROJECT_NAME} PUBLIC QuickXorHash)
+target_include_directories(QuickXorHash_${ALGORITHMS_LEVEL} PUBLIC QuickXorHash)

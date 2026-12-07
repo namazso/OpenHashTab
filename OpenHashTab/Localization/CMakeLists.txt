@@ -70,7 +70,7 @@ function(lang_json_to_include JSON DEFAULT_JSON LANGIDS OUT_VAR)
     set(${OUT_VAR} "${RESULT}" PARENT_SCOPE)
 endfunction()
 
-file(TO_CMAKE_PATH "${OHT_LOCALES_DIR}" LOCALES_DIR)
+set(LOCALES_DIR "${CMAKE_SOURCE_DIR}/Localization")
 
 file(GLOB LOCALES CONFIGURE_DEPENDS "${LOCALES_DIR}/*.json")
 

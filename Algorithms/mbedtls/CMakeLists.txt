@@ -1,8 +1,4 @@
-cmake_minimum_required(VERSION 3.14)
-
-project(mbedtls)
-
-add_library(${PROJECT_NAME} STATIC
+add_library(mbedtls_${ALGORITHMS_LEVEL} OBJECT
         mbedtls/library/md2.c
         mbedtls/library/md4.c
         mbedtls/library/md5.c
@@ -13,6 +9,6 @@ add_library(${PROJECT_NAME} STATIC
         mbedtls/library/sha512.c
         )
 
-target_include_directories(${PROJECT_NAME} PUBLIC mbedtls/include ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(mbedtls_${ALGORITHMS_LEVEL} PUBLIC mbedtls/include ${CMAKE_CURRENT_SOURCE_DIR})
 
-target_compile_definitions(${PROJECT_NAME} PUBLIC MBEDTLS_CONFIG_FILE="mbedtls_config.h")
+target_compile_definitions(mbedtls_${ALGORITHMS_LEVEL} PUBLIC MBEDTLS_CONFIG_FILE="mbedtls_config.h")

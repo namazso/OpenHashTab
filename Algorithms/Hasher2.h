@@ -171,3 +171,14 @@ inline HashBox HashAlgorithm::MakeContext(const uint64_t* params_) const
 {
   return { *this, params_ };
 }
+
+struct HashAlgorithmTable
+{
+  const HashAlgorithm* algorithms;
+  size_t count;
+
+  const HashAlgorithm* begin() const { return algorithms; }
+  const HashAlgorithm* end() const { return algorithms + count; }
+};
+
+HashAlgorithmTable GetHashAlgorithms();

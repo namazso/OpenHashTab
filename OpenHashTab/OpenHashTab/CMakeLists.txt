@@ -30,11 +30,11 @@ endif()
 
 target_link_libraries(OpenHashTab PRIVATE
         Localization
-        AlgorithmsDlls
         LegacyAlgorithms
         ctre
         concurrentqueue
         tiny-json
+        delayimp.lib
         ntdll.lib
         winhttp.lib
         )
@@ -60,8 +60,3 @@ target_link_options(OpenHashTab PRIVATE
         )
 
 target_precompile_headers(OpenHashTab PRIVATE stdafx.h)
-
-add_custom_command(TARGET OpenHashTab POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_RUNTIME_DLLS:OpenHashTab> $<TARGET_FILE_DIR:OpenHashTab>
-        COMMAND_EXPAND_LISTS
-        )

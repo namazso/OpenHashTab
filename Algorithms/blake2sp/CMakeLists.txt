@@ -1,7 +1,3 @@
-cmake_minimum_required(VERSION 3.14)
+add_library(blake2sp_${ALGORITHMS_LEVEL} OBJECT blake2sp.c)
 
-project(blake2sp)
-
-add_library(${PROJECT_NAME} STATIC blake2sp.c)
-
-target_include_directories(${PROJECT_NAME} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(blake2sp_${ALGORITHMS_LEVEL} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

@@ -878,8 +878,4 @@ constexpr HashAlgorithm k_algorithms[] = {
   make_algorithm<QuickXorHashContext>("QuickXorHash", false),
 };
 
-constexpr const HashAlgorithm* k_algorithms_begin = std::begin(k_algorithms);
-constexpr const HashAlgorithm* k_algorithms_end = std::end(k_algorithms);
-
-extern "C" const HashAlgorithm* get_algorithms_begin() { return k_algorithms_begin; }
-extern "C" const HashAlgorithm* get_algorithms_end() { return k_algorithms_end; }
+extern "C" HashAlgorithmTable ALGORITHMS_ENTRY() { return { k_algorithms, std::size(k_algorithms) }; }

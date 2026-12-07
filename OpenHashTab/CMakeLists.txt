@@ -14,34 +14,6 @@
 # You should have received a copy of the GNU General Public License
 # along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 
-cmake_minimum_required(VERSION 3.15)
-
-project(OpenHashTab)
-
-set(CMAKE_CXX_STANDARD 20)
-
-set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-
-add_compile_options(
-        -flto
-        /guard:cf
-        /Zi
-)
-
-add_link_options(
-        /BREPRO
-        /PDBALTPATH:%_PDB%
-        /FILEALIGN:0x1000
-        /cetcompat
-        /guard:cf
-        /OPT:REF
-        /OPT:ICF=10
-        /DEBUG
-)
-
-set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
-set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
-
 # https://gitlab.kitware.com/cmake/cmake/-/issues/25012
 # https://github.com/llvm/llvm-project/issues/63426
 set(CMAKE_RC_FLAGS "-C65001")
@@ -69,8 +41,6 @@ add_compile_options(
         $<$<CONFIG:Debug>:-fsanitize=undefined>
         $<$<CONFIG:Debug>:-fsanitize-trap>
 )
-
-add_subdirectory(AlgorithmsDlls)
 
 add_subdirectory(Localization)
 
