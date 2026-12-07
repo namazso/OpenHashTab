@@ -139,8 +139,6 @@ namespace utl {
 
   long FloorIconSize(long size);
 
-  HICON SetIconButton(HWND button, int resource);
-
   bool AreFilesTheSame(HANDLE a, HANDLE b);
 
   std::wstring MakePathLongCompatible(std::wstring file);
@@ -180,6 +178,14 @@ namespace utl {
   using UniquePalette = UniqueObject<HPALETTE>;
   using UniqueFont = UniqueObject<HFONT>;
   using UniqueBitmap = UniqueObject<HBITMAP>;
+
+  struct IconDeleter {
+    void operator()(HICON icon) const { DestroyIcon(icon); }
+  };
+
+  using UniqueIcon = std::unique_ptr<std::remove_pointer_t<HICON>, IconDeleter>;
+
+  UniqueIcon SetIconButton(HWND button, int resource);
 
   UniqueFont GetDPIScaledFont(const wchar_t* face_name = nullptr);
 

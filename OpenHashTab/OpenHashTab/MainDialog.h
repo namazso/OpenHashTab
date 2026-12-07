@@ -34,6 +34,9 @@ class MainDialog {
   HWND _hwnd{};
   utl::UniqueFont _font{utl::GetDPIScaledFont()};
   utl::UniqueFont _mono_font{utl::GetDPIScaledFont(L"Lucida Console")};
+  utl::UniqueIcon _summary_icon{};
+  utl::UniqueIcon _vt_icon{};
+  utl::UniqueIcon _settings_icon{};
   Coordinator* _prop_page;
   wnd::WindowLayoutAdapter _adapter{_hwnd, IDD_OPENHASHTAB_PROPPAGE};
 

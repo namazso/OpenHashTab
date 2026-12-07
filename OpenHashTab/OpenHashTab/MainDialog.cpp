@@ -336,9 +336,9 @@ INT_PTR MainDialog::OnInitDialog(UINT, WPARAM, LPARAM) {
 
   utl::SetFontForChildren(_hwnd, _font.get());
 
-  utl::SetIconButton(_hwnd_BUTTON_SUMMARY, IDI_ICON_SUM);
-  utl::SetIconButton(_hwnd_BUTTON_VT, IDI_ICON_VT);
-  utl::SetIconButton(_hwnd_BUTTON_SETTINGS, IDI_ICON_COG);
+  _summary_icon = utl::SetIconButton(_hwnd_BUTTON_SUMMARY, IDI_ICON_SUM);
+  _vt_icon = utl::SetIconButton(_hwnd_BUTTON_VT, IDI_ICON_VT);
+  _settings_icon = utl::SetIconButton(_hwnd_BUTTON_SETTINGS, IDI_ICON_COG);
 
   utl::SetWindowTextStringFromTable(_hwnd_STATIC_CHECK_AGAINST, IDS_CHECK_AGAINST);
   utl::SetWindowTextStringFromTable(_hwnd_STATIC_EXPORT_TO, IDS_EXPORT_TO);

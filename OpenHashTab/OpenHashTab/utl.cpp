@@ -141,7 +141,7 @@ long utl::FloorIconSize(long size) {
   return size;
 }
 
-HICON utl::SetIconButton(HWND button, int resource) {
+utl::UniqueIcon utl::SetIconButton(HWND button, int resource) {
   RECT rect{};
   GetWindowRect(button, &rect);
   const auto max_raw = std::min(rect.right - rect.left, rect.bottom - rect.top);
@@ -157,7 +157,7 @@ HICON utl::SetIconButton(HWND button, int resource) {
   );
 
   SendMessageW(button, BM_SETIMAGE, (WPARAM)IMAGE_ICON, (LPARAM)icon);
-  return (HICON)icon;
+  return UniqueIcon{static_cast<HICON>(icon)};
 }
 
 bool utl::AreFilesTheSame(HANDLE a, HANDLE b) {
