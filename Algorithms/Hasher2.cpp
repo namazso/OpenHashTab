@@ -15,6 +15,7 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #include "Hasher2.h"
 
+#include <cstring>
 #include <new>
 #include <numeric>
 #include <limits>
@@ -24,27 +25,22 @@
 #include <openssl/ripemd.h>
 #include <openssl/sha.h>
 #include <openssl/sha2.h>
-#include "blake2sp.h"
 #include "Hasher2.h"
-#include <Crc32.h>
 #include <blake3.h>
 extern "C" {
 #include "KeccakHash.h"
 #include "KangarooTwelve.h"
 #include "SP800-185.h"
 }
-#include "crc64.h"
-#include <quickxorhash.h>
+#include "firstparty/blake2sp.h"
+#include "firstparty/crc32.h"
+#include "firstparty/crc64.h"
+#include "firstparty/quickxorhash.h"
+#include "firstparty/streebog.h"
 
 #define XXH_STATIC_LINKING_ONLY
 
 #include <xxhash.h>
-
-extern "C" {
-#define uint512_u uint512_u_STREEBOG
-#include <gost3411-2012-core.h>
-#undef uint512_u
-}
 
 class HashContext{};
 
@@ -108,27 +104,22 @@ using Sha512HashContext = BoringHashContext<SHA512_CTX, SHA512_DIGEST_LENGTH, &S
 
 class Blake2SpHashContext final : public HashContext
 {
-  CBlake2sp ctx{};
+  Blake2sp ctx{};
 
 public:
-  Blake2SpHashContext()
-  {
-    Blake2sp_Init(&ctx);
-  }
-
   void Update(const void* data, size_t size)
   {
-    Blake2sp_Update(&ctx, (const unsigned char*)data, size);
+    ctx.Update(data, size);
   }
 
   void Finish(uint8_t* out)
   {
-    Blake2sp_Final(&ctx, out);
+    ctx.Finish(out);
   }
 
   size_t GetOutputSize()
   {
-    return BLAKE2S_DIGEST_SIZE;
+    return Blake2sp::k_digest_size;
   }
 };
 
@@ -141,7 +132,7 @@ public:
 
   void Update(const void* data, size_t size)
   {
-    crc = crc32_fast(data, size, crc);
+    crc = Crc32(crc, data, size);
   }
 
   void Finish(uint8_t* out)
@@ -167,7 +158,7 @@ public:
 
   void Update(const void* data, size_t size)
   {
-    crc = crc64(crc, data, size);
+    crc = Crc64(crc, data, size);
   }
 
   void Finish(uint8_t* out)
@@ -631,22 +622,17 @@ public:
 template <unsigned Bits>
 class GOST34112012HashContext final : public HashContext
 {
-  GOST34112012Context ctx{};
+  Streebog ctx{Bits / 8};
 
 public:
-  GOST34112012HashContext()
-  {
-    GOST34112012Init(&ctx, Bits);
-  }
-
   void Update(const void* data, size_t size)
   {
-    GOST34112012Update(&ctx, (const unsigned char*)data, size);
+    ctx.Update(data, size);
   }
 
   void Finish(uint8_t* out)
   {
-    GOST34112012Final(&ctx, out);
+    ctx.Finish(out);
   }
 
   size_t GetOutputSize()
@@ -660,27 +646,22 @@ using GOST34112012_512HashContext = GOST34112012HashContext<512>;
 
 class QuickXorHashContext final : public HashContext
 {
-  qxhash ctx{};
+  QuickXorHash ctx{};
 
 public:
-  QuickXorHashContext()
-  {
-    qxhash_init(&ctx);
-  }
-
   void Update(const void* data, size_t size)
   {
-    qxhash_update(&ctx, (const uint8_t*)data, size);
+    ctx.Update(data, size);
   }
 
   void Finish(uint8_t* out)
   {
-    qxhash_final(&ctx, out);
+    ctx.Finish(out);
   }
 
   size_t GetOutputSize()
   {
-    return QUICKXORHASH_SIZE;
+    return QuickXorHash::k_digest_size;
   }
 };
 

@@ -21,7 +21,7 @@ elseif (CMAKE_C_COMPILER_ARCHITECTURE_ID MATCHES "^(x64|ARM64EC)$")
     set(LEVEL_OPTIONS_v1 /clang:-march=x86-64)
     set(LEVEL_OPTIONS_v2 /clang:-march=x86-64-v2)
     set(LEVEL_OPTIONS_v3 /clang:-march=x86-64-v3)
-    set(LEVEL_OPTIONS_v4 /clang:-march=x86-64-v4)
+    set(LEVEL_OPTIONS_v4 /clang:-march=x86-64-v4 /clang:-mno-gather)
 elseif (CMAKE_C_COMPILER_ARCHITECTURE_ID STREQUAL "ARM64")
     set(LEVELS arm64)
 else ()
@@ -30,13 +30,9 @@ endif ()
 
 set(COMPONENTS
         XKCP
-        QuickXorHash
-        streebog
         xxHash
-        crc32
-        crc64
-        blake2sp
         BLAKE3
+        firstparty
 )
 
 add_subdirectory(BoringSSL)

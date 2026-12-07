@@ -7,15 +7,6 @@
 [submodule "Algorithms/XKCP/XKCP"]
 	path = Algorithms/XKCP/XKCP
 	url = https://github.com/XKCP/XKCP.git
-[submodule "Algorithms/streebog/streebog"]
-	path = Algorithms/streebog/streebog
-	url = https://github.com/adegtyarev/streebog.git
-[submodule "Algorithms/crc32/crc32"]
-	path = Algorithms/crc32/crc32
-	url = https://github.com/stbrumme/crc32.git
-[submodule "Algorithms/QuickXorHash/QuickXorHash"]
-	path = Algorithms/QuickXorHash/QuickXorHash
-	url = https://github.com/namazso/QuickXorHash.git
 [submodule "OpenHashTab/compile-time-regular-expressions"]
 	path = OpenHashTab/compile-time-regular-expressions
 	url = https://github.com/hanickadot/compile-time-regular-expressions.git
