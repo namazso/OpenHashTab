@@ -115,7 +115,8 @@ ProcessedFileList ProcessEverything(std::list<std::wstring> list, const Settings
           if (filesum.first.empty())
             continue;
 
-          const auto path = sumfile_base_path + utl::UTF8ToWide(filesum.first.c_str());
+          const auto name = utl::UTF8ToWide(filesum.first.c_str());
+          const auto path = std::filesystem::path{name}.is_absolute() ? name : sumfile_base_path + name;
 
           // absolutize paths we found in the sumfile
           fsl_absolute.emplace_back(path, std::move(filesum.second));

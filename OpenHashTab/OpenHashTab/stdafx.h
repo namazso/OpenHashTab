@@ -74,6 +74,7 @@
 #include <atomic>
 #include <cassert>
 #include <cstdint>
+#include <filesystem>
 #include <list>
 #include <memory>
 #include <mutex>
