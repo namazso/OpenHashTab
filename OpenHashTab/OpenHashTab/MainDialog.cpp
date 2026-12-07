@@ -58,15 +58,9 @@ static HashColorType HashColorTypeForFile(FileHashTask* file, size_t hasher) {
 
 static const Exporter* GetSelectedExporter(HWND combo) {
   const auto sel = ComboBox_GetCurSel(combo);
-  const auto len = ComboBox_GetLBTextLen(combo, sel);
-  std::wstring wname;
-  wname.resize(len);
-  ComboBox_GetLBText(combo, sel, wname.data());
-  const auto name = utl::WideToUTF8(wname.c_str());
-  for (const auto exporter : Exporter::k_exporters)
-    if (name == exporter->GetName())
-      return exporter;
-  return nullptr;
+  if (sel == CB_ERR)
+    return nullptr;
+  return reinterpret_cast<const Exporter*>(ComboBox_GetItemData(combo, sel));
 }
 
 static std::wstring ListView_GetItemTextStr(HWND hwnd, int item, int subitem) {
@@ -398,8 +392,10 @@ INT_PTR MainDialog::OnInitDialog(UINT, WPARAM, LPARAM) {
   _prop_page->AddFiles();
 
   for (const auto& exporter : Exporter::k_exporters)
-    if (exporter->IsEnabled(&_prop_page->settings))
-      ComboBox_AddString(_hwnd_COMBO_EXPORT, utl::UTF8ToWide(exporter->GetName()).c_str());
+    if (exporter->IsEnabled(&_prop_page->settings)) {
+      const auto item = ComboBox_AddString(_hwnd_COMBO_EXPORT, utl::UTF8ToWide(exporter->GetName()).c_str());
+      ComboBox_SetItemData(_hwnd_COMBO_EXPORT, item, exporter);
+    }
 
   ComboBox_SetCurSel(_hwnd_COMBO_EXPORT, 0);
 
