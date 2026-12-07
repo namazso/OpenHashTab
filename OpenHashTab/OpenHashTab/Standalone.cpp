@@ -61,6 +61,9 @@ extern "C" __declspec(dllexport) int APIENTRY StandaloneEntryW(
   UNREFERENCED_PARAMETER(hWnd);
   UNREFERENCED_PARAMETER(hRunDLLInstance);
 
+  if (!*lpCmdLine)
+    return 0;
+
   auto argc = 0;
   const auto argv = CommandLineToArgvW(lpCmdLine, &argc);
   const std::list<std::wstring> files{argv, argv + argc};
