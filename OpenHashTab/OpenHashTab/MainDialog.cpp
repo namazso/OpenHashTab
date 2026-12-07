@@ -181,12 +181,11 @@ void MainDialog::ListDoubleClick(int item, int subitem) {
   // It's possible it will hold an error message
   const auto hash = ListView_GetItemTextStr(list, item, ColIndex_Hash);
   if (subitem == ColIndex_Hash) {
-    utl::SetClipboardText(_hwnd, hash);
+    CopyToClipboard(hash);
   } else {
     const auto name = ListView_GetItemTextStr(list, item, ColIndex_Filename);
-    utl::SetClipboardText(_hwnd, std::wstring{hash} + L" *" + name);
+    CopyToClipboard(std::wstring{hash} + L" *" + name);
   }
-  SetTempStatus(utl::GetString(IDS_COPIED).c_str(), 1000);
 }
 
 void MainDialog::ListPopupMenu(POINT pt) {
@@ -230,13 +229,12 @@ void MainDialog::ListPopupMenu(POINT pt) {
 
   if (selection == IDM_COPY_HASH || selection == IDM_COPY_FILE) {
     const auto col = selection == IDM_COPY_HASH ? ColIndex_Hash : ColIndex_Filename;
-    utl::SetClipboardText(_hwnd, ListView_GetItemTextStr(list, item, col));
+    CopyToClipboard(ListView_GetItemTextStr(list, item, col));
   } else if (selection == IDM_COPY_LINE) {
     const auto str = ListView_GetItemTextStr(list, item, ColIndex_Filename)
                      + L"\t" + ListView_GetItemTextStr(list, item, ColIndex_Algorithm)
                      + L"\t" + ListView_GetItemTextStr(list, item, ColIndex_Hash);
-    utl::SetClipboardText(_hwnd, str);
-    return;
+    CopyToClipboard(str);
   } else {
     std::wstringstream clipboard;
     for (auto i = 0; i < count; ++i) {
@@ -245,10 +243,8 @@ void MainDialog::ListPopupMenu(POINT pt) {
         << ListView_GetItemTextStr(list, i, ColIndex_Algorithm) << L"\t"
         << ListView_GetItemTextStr(list, i, ColIndex_Hash) << L"\r\n";
     }
-    utl::SetClipboardText(_hwnd, clipboard.str());
+    CopyToClipboard(clipboard.str());
   }
-
-  SetTempStatus(utl::GetString(IDS_COPIED).c_str(), 1000);
 }
 
 void MainDialog::ListSort(ColIndex col, bool desc) {
@@ -281,6 +277,11 @@ std::string MainDialog::GetSumfileAsString(const Exporter* exporter, bool for_cl
   for (const auto& file : _prop_page->GetFiles())
     files.push_back(file.get());
   return exporter->GetExportString(&_prop_page->settings, for_clipboard, files);
+}
+
+void MainDialog::CopyToClipboard(std::wstring_view text) {
+  if (utl::SetClipboardText(_hwnd, text) == ERROR_SUCCESS)
+    SetTempStatus(utl::GetString(IDS_COPIED).c_str(), 1000);
 }
 
 void MainDialog::SetTempStatus(LPCWSTR status, UINT time) {
