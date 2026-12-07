@@ -98,10 +98,9 @@ void Coordinator::ProcessFiles() {
     SendNotifyMessageW(_window, wnd::WM_USER_ALL_FILES_FINISHED, wnd::k_user_magic_wparam, 0);
     return;
   }
-  for (const auto& task : _file_tasks) {
-    ++_files_not_finished;
+  _files_not_finished = static_cast<unsigned>(_file_tasks.size());
+  for (const auto& task : _file_tasks)
     task->StartProcessing();
-  }
 }
 
 void Coordinator::Cancel(bool wait) {
