@@ -300,6 +300,20 @@ void MainDialog::UpdateDefaultStatus(bool force_reset) {
   }
 }
 
+LRESULT CALLBACK MainDialog::HashEditSubclassProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam, UINT_PTR id, DWORD_PTR ref) {
+  if (msg == WM_NCDESTROY)
+    RemoveWindowSubclass(hwnd, &HashEditSubclassProc, id);
+
+  if (msg != WM_PASTE)
+    return DefSubclassProc(hwnd, msg, wparam, lparam);
+
+  const auto dialog = reinterpret_cast<MainDialog*>(ref);
+  dialog->_pasting = true;
+  const auto ret = DefSubclassProc(hwnd, msg, wparam, lparam);
+  dialog->_pasting = false;
+  return ret;
+}
+
 INT_PTR MainDialog::DlgProc(UINT msg, WPARAM wparam, LPARAM lparam) {
   DebugMsg("DlgProc uMsg: %04X wParam: %08X lParam: %016X\n", msg, wparam, lparam);
 
@@ -367,6 +381,8 @@ INT_PTR MainDialog::OnInitDialog(UINT, WPARAM, LPARAM) {
   }
 
   SendMessageW(_hwnd_PROGRESS, PBM_SETRANGE32, 0, Coordinator::k_progress_resolution);
+
+  SetWindowSubclass(_hwnd_EDIT_HASH, &HashEditSubclassProc, 0, reinterpret_cast<DWORD_PTR>(this));
 
   if (_prop_page->settings.clipboard_autoenable) {
     const auto clip = utl::GetClipboardText(_hwnd);
@@ -478,8 +494,10 @@ INT_PTR MainDialog::OnAllFilesFinished(UINT, WPARAM, LPARAM) {
     const auto find_hash = utl::FindHashInString(std::wstring_view{clip});
     if (find_hash.size() >= 4) // at least 4 bytes for a valid hash
     {
+      _pasting = true;
       SetWindowTextW(_hwnd_EDIT_HASH, (clip.c_str()));
       OnHashEditChanged(0, 0, 0); // fake a change as if the user pasted it
+      _pasting = false;
     }
   }
 
@@ -651,11 +669,10 @@ INT_PTR MainDialog::OnHashEditChanged(UINT, WPARAM, LPARAM) {
     _prop_page->settings.checkagainst_strict
       ? utl::HashStringToBytes(std::wstring_view{edit_str})
       : utl::FindHashInString(std::wstring_view{edit_str});
-  if (!find_hash.empty() && _prop_page->settings.checkagainst_autoformat && !_inhibit_reformat) {
-    _inhibit_reformat = true;
+  if (!find_hash.empty() && _prop_page->settings.checkagainst_autoformat && _pasting) {
+    _pasting = false;
     const auto hash_str = utl::HashBytesToString<wchar_t>(find_hash, _prop_page->settings.display_uppercase);
     SetWindowTextW(_hwnd_EDIT_HASH, hash_str.c_str());
-    _inhibit_reformat = false;
   }
   HashColorType color = HashColorType::Unknown;
   std::wstring text{};

@@ -68,11 +68,12 @@ class MainDialog {
   bool _temporary_status{};
   bool _finished{};
   // volatile because reentrancy, and clang-tidy doesn't recognize that
-  volatile bool _inhibit_reformat{};
+  volatile bool _pasting{};
   HashColorType _check_against_color{HashColorType::Unknown};
   utl::UniqueBrush _check_against_brush{};
 
   static INT_PTR CustomDrawListView(LPARAM lparam, HWND list);
+  static LRESULT CALLBACK HashEditSubclassProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam, UINT_PTR id, DWORD_PTR ref);
 
   std::string GetSumfileAsString(const Exporter* exporter, bool for_clipboard);
   void AddItemToFileList(LPCWSTR filename, LPCWSTR algorithm, LPCWSTR hash, LPARAM lparam);
