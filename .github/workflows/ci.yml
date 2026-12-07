@@ -38,7 +38,7 @@ jobs:
           } Else {
               $IsRelease = "no";
               $Version = (git describe --dirty --broken --always);
-              If($Version -match "([0-9]*)\.([0-9]*)\.([0-9]*)-.*") {
+              If($Version -match "([0-9]+)\.([0-9]+)\.([0-9]+)") {
                   $VersionMajor = $Matches[1];
                   $VersionMinor = $Matches[2];
                   $VersionPatch = $Matches[3];
