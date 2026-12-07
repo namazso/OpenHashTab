@@ -16,10 +16,14 @@
 #define _ENABLE_EXTENDED_ALIGNED_STORAGE
 
 #include <cassert>
+#include <string>
 
 #include "Hasher.h"
 
 #include <Windows.h>
+
+#include <delayimp.h>
+
 #if defined(_M_IX86) || defined(_M_X64)
 #include <immintrin.h>
 #endif
@@ -237,6 +241,29 @@ const HashAlgorithm* get_algorithms_end(CPUFeatureLevel level) {
 #else
 #error "Unsupported architecture"
 #endif
+
+static FARPROC WINAPI load_from_module_directory(unsigned notify, PDelayLoadInfo info) {
+  if (notify != dliNotePreLoadLibrary)
+    return nullptr;
+
+  HMODULE module{};
+  GetModuleHandleExW(
+    GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+    reinterpret_cast<LPCWSTR>(&load_from_module_directory),
+    &module
+  );
+
+  std::wstring path(MAX_PATH, L'\0');
+  DWORD length;
+  while ((length = GetModuleFileNameW(module, path.data(), static_cast<DWORD>(path.size()))) == path.size())
+    path.resize(path.size() * 2);
+  path.resize(length);
+  path.resize(path.rfind(L'\\') + 1);
+  path.append(info->szDll, info->szDll + strlen(info->szDll));
+  return reinterpret_cast<FARPROC>(LoadLibraryW(path.c_str()));
+}
+
+extern "C" const PfnDliHook __pfnDliNotifyHook2 = load_from_module_directory;
 
 struct AlgorithmsDll {
   const HashAlgorithm* algorithms_begin{};
