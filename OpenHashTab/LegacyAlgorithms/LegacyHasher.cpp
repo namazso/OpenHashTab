@@ -31,9 +31,23 @@
 enum : uint32_t {
   OSXSAVE_CPUID_MASK = (1u << 26) | (1u << 27),
   AVX_CPUID_MASK = 1u << 28,
+  FMA_CPUID_MASK = 1u << 12,
+  MOVBE_CPUID_MASK = 1u << 22,
+  POPCNT_CPUID_MASK = 1u << 23,
+  F16C_CPUID_MASK = 1u << 29,
+  LZCNT_CPUID_MASK = 1u << 5,
+  BMI1_CPUID_MASK = 1u << 3,
   AVX2_CPUID_MASK = 1u << 5,
+  BMI2_CPUID_MASK = 1u << 8,
   AVX512F_CPUID_MASK = 1u << 16,
+  AVX512DQ_CPUID_MASK = 1u << 17,
+  AVX512CD_CPUID_MASK = 1u << 28,
+  AVX512BW_CPUID_MASK = 1u << 30,
   AVX512VL_CPUID_MASK = 1u << 31,
+
+  AVX2_DLL_LEAF1_ECX_MASK = FMA_CPUID_MASK | MOVBE_CPUID_MASK | POPCNT_CPUID_MASK | F16C_CPUID_MASK,
+  AVX2_DLL_LEAF7_EBX_MASK = BMI1_CPUID_MASK | AVX2_CPUID_MASK | BMI2_CPUID_MASK,
+  AVX512_DLL_LEAF7_EBX_MASK = AVX512F_CPUID_MASK | AVX512DQ_CPUID_MASK | AVX512CD_CPUID_MASK | AVX512BW_CPUID_MASK | AVX512VL_CPUID_MASK,
 
   AVX_XGETBV_MASK = (1u << 2) | (1u << 1),
   AVX512_XGETBV_MASK = (7u << 5) | (1u << 2) | (1u << 1)
@@ -94,6 +108,17 @@ static CPUFeatureLevel get_cpu_level() {
   // AVX supported
   best = CPU_AVX;
 
+  if ((abcd[2] & AVX2_DLL_LEAF1_ECX_MASK) != AVX2_DLL_LEAF1_ECX_MASK)
+    return best;
+
+  __cpuidex(abcdi, static_cast<int>(0x80000000), 0);
+  if (static_cast<uint32_t>(abcdi[0]) < 0x80000001)
+    return best;
+
+  __cpuidex(abcdi, static_cast<int>(0x80000001), 0);
+  if ((static_cast<uint32_t>(abcdi[2]) & LZCNT_CPUID_MASK) != LZCNT_CPUID_MASK)
+    return best;
+
   // CPUID check for AVX2 features
   __cpuidex(abcdi, 7, 0);
   abcd[0] = (uint32_t)abcdi[0];
@@ -102,18 +127,14 @@ static CPUFeatureLevel get_cpu_level() {
   abcd[3] = (uint32_t)abcdi[3];
 
   // Validate that AVX2 is supported by the CPU
-  if ((abcd[1] & AVX2_CPUID_MASK) != AVX2_CPUID_MASK)
+  if ((abcd[1] & AVX2_DLL_LEAF7_EBX_MASK) != AVX2_DLL_LEAF7_EBX_MASK)
     return best;
 
   // AVX2 supported
   best = CPU_AVX2;
 
-  // Check if AVX512F is supported by the CPU
-  if ((abcd[1] & AVX512F_CPUID_MASK) != AVX512F_CPUID_MASK)
-    return best;
-
-  // Check if AVX512VL is supported by the CPU
-  if ((abcd[1] & AVX512VL_CPUID_MASK) != AVX512VL_CPUID_MASK)
+  // Check if AVX512 is supported by the CPU
+  if ((abcd[1] & AVX512_DLL_LEAF7_EBX_MASK) != AVX512_DLL_LEAF7_EBX_MASK)
     return best;
 
   // Validate that the OS supports ZMM registers
