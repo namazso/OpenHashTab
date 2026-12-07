@@ -243,6 +243,8 @@ INT_PTR SettingsDialog::DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam) {
   case WM_NOTIFY:
     if (pnmhdr->idFrom == IDC_ALGORITHM_LIST && pnmhdr->code == LVN_ITEMCHANGED && _done_setup) {
       const auto pnmlv = reinterpret_cast<LPNMLISTVIEW>(lParam);
+      if (!(pnmlv->uChanged & LVIF_STATE) || !((pnmlv->uOldState ^ pnmlv->uNewState) & LVIS_STATEIMAGEMASK))
+        return TRUE;
       const auto idx = pnmlv->iItem;
       const auto list = pnmhdr->hwndFrom;
       const auto check = static_cast<bool>(ListView_GetCheckState(list, idx));
