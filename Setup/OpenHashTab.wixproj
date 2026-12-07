@@ -39,6 +39,7 @@
     <PropertyGroup>
         <DefineConstants>$(DefineConstants);ProductVersion=$(ProductVersion);BuildDirectory=$(BuildDirectory);BuildDirectory32=$(BuildDirectory32);AlgorithmsDllsDirectory=$(AlgorithmsDllsDirectory)</DefineConstants>
         <Pedantic>true</Pedantic>
+        <SuppressIces>ICE61</SuppressIces>
         <IntermediateOutputPath>$(SolutionDir)build\wix_$(Configuration)_$(Platform)\</IntermediateOutputPath>
         <OutputPath>$(SolutionDir)install\</OutputPath>
         <TargetName>OpenHashTab_$(Configuration)_$(Platform)</TargetName>

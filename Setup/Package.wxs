@@ -46,6 +46,9 @@
         Scope="$(var.InstallerScope)"
         UpgradeCode="$(var.ProductUpgradeCode)">
 
+        <MajorUpgrade AllowSameVersionUpgrades="yes"
+            DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
+
         <Property Id='ARPHELPLINK' Value='$(var.ProductHelpLink)' />
         <?if $(var.Win64) = "yes"?>
         <Property Id="PACKAGE_IS_WIN64" Value="1" Secure="yes" />
