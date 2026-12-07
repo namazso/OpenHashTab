@@ -108,8 +108,10 @@ std::wstring utl::GetString(UINT id) {
   static ULONG langid_override = detail::GetSettingDWORD("LangIdOverride", 0);
   PCWCH v{};
   USHORT len{};
-  if (!NT_SUCCESS(load_string(GetInstance(), (USHORT)id, langid_override, &v, &len)) && langid_override != 0)
-    load_string(GetInstance(), (USHORT)id, 0, &v, &len);
+  const ULONG langids[] = {langid_override, static_cast<ULONG>(MAKELANGID(PRIMARYLANGID(langid_override), SUBLANG_NEUTRAL)), 0};
+  for (const auto langid : langids)
+    if (NT_SUCCESS(load_string(GetInstance(), (USHORT)id, langid, &v, &len)))
+      break;
   return {v, v + len};
 }
 

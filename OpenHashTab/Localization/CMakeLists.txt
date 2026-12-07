@@ -33,9 +33,16 @@ function(sanitize_string IN_VAR OUT_VAR)
     set(${OUT_VAR} "${OUT}" PARENT_SCOPE)
 endfunction()
 
-function(lang_json_to_include JSON DEFAULT_JSON OUT_VAR)
+function(lang_json_to_include JSON DEFAULT_JSON LANGIDS OUT_VAR)
     string(JSON LANGID GET "${JSON}" langid)
     string(JSON SUBLANGID GET "${JSON}" sublangid)
+
+    list(FILTER LANGIDS INCLUDE REGEX "^${LANGID}$")
+    list(LENGTH LANGIDS LANGID_COUNT)
+    if (LANGID_COUNT EQUAL 1 AND NOT "${JSON}" STREQUAL "${DEFAULT_JSON}")
+        set(SUBLANGID "SUBLANG_NEUTRAL")
+    endif ()
+
     string(JSON STRINGS GET "${JSON}" strings)
     string(JSON DEFAULT_STRINGS GET "${DEFAULT_JSON}" strings)
     string(JSON STRINGS_COUNT LENGTH "${DEFAULT_STRINGS}")
@@ -72,9 +79,17 @@ file(READ "${LOCALES_DIR}/en-us.json" DEFAULT_LOCALE_JSON)
 
 set(LOCALE_INCLUDE_CONTENT "#define LANGUAGES_IMPL \\\n")
 
+set(LOCALE_LANGIDS "")
+
 foreach (LOCALE ${LOCALES})
     file(READ "${LOCALE}" LOCALE_JSON)
-    lang_json_to_include("${LOCALE_JSON}" "${DEFAULT_LOCALE_JSON}" INCL)
+    string(JSON LANGID GET "${LOCALE_JSON}" langid)
+    list(APPEND LOCALE_LANGIDS "${LANGID}")
+endforeach ()
+
+foreach (LOCALE ${LOCALES})
+    file(READ "${LOCALE}" LOCALE_JSON)
+    lang_json_to_include("${LOCALE_JSON}" "${DEFAULT_LOCALE_JSON}" "${LOCALE_LANGIDS}" INCL)
     string(APPEND LOCALE_INCLUDE_CONTENT ${INCL})
 endforeach ()
 
