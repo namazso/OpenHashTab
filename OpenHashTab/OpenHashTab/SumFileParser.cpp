@@ -21,7 +21,22 @@
 
 static auto k_regex_hex = ctre::match<R"(([0-9a-fA-F]{8,512}) [ \*](.++))">;
 static auto k_regex_b64 = ctre::match<R"(([0-9a-zA-Z=+\/,\-_]{6,512}) [ \*](.++))">;
-static auto k_regex_sfv = ctre::match<R"(([^ ]++)\s++([0-9a-fA-F]{8}))">;
+
+static constexpr std::string_view k_blanks = "\t\f\v ";
+static constexpr size_t k_sfv_hash_length = 8;
+
+static std::pair<std::string_view, std::string_view> SplitSfvLine(std::string_view line) {
+  const auto hash_end = line.find_last_not_of(k_blanks);
+  if (hash_end == std::string_view::npos)
+    return {};
+  const auto separator = line.find_last_of(k_blanks, hash_end);
+  if (separator == std::string_view::npos || hash_end - separator != k_sfv_hash_length)
+    return {};
+  const auto file_end = line.find_last_not_of(k_blanks, separator);
+  if (file_end == std::string_view::npos)
+    return {};
+  return {line.substr(0, file_end + 1), line.substr(separator + 1, k_sfv_hash_length)};
+}
 
 class SumFileParser2 {
   enum class CommentStyle {
@@ -54,26 +69,22 @@ public:
       return true;
     }
 
-    if ((_hash == HashStyle::Unknown || _hash == HashStyle::Sfv)) {
-      if (auto [whole, file_match, hash_str] = k_regex_sfv(sv); whole) {
-        _hash = HashStyle::Sfv;
-        // According to wikipedia delimiter is always space.
-        auto file = std::string(file_match);
-        const auto notspace = file.find_last_not_of(' ');
-        file.resize(notspace == std::string_view::npos ? 0 : notspace + 1);
-        auto hash = utl::HashStringToBytes(std::string_view{hash_str});
-        if (!hash.empty()) {
-          files.emplace_back(std::move(file), std::move(hash));
-          return true;
-        }
-      }
-    }
-
     if ((_hash == HashStyle::Unknown || _hash == HashStyle::Hex)) {
       if (auto [whole, hash_str, file] = k_regex_hex(sv); whole) {
         _hash = HashStyle::Hex;
         auto hash = utl::HashStringToBytes(std::string_view{hash_str});
         if (!hash.empty()) {
+          files.emplace_back(file, std::move(hash));
+          return true;
+        }
+      }
+    }
+
+    if ((_hash == HashStyle::Unknown || _hash == HashStyle::Sfv)) {
+      if (const auto [file, hash_str] = SplitSfvLine(sv); !file.empty()) {
+        auto hash = utl::HashStringToBytes(hash_str);
+        if (!hash.empty()) {
+          _hash = HashStyle::Sfv;
           files.emplace_back(file, std::move(hash));
           return true;
         }
