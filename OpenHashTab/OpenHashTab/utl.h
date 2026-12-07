@@ -145,6 +145,8 @@ namespace utl {
 
   std::wstring MakePathLongCompatible(std::wstring file);
 
+  std::wstring StripLongPathPrefix(std::wstring file);
+
   HANDLE OpenForRead(const std::wstring& file, bool async = false);
 
   DWORD SetClipboardText(HWND hwnd, std::wstring_view text);

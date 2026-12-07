@@ -197,6 +197,16 @@ std::wstring utl::MakePathLongCompatible(std::wstring file) {
   return file;
 }
 
+std::wstring utl::StripLongPathPrefix(std::wstring file) {
+  static constexpr std::wstring_view prefix = L"\\\\?\\";
+  static constexpr std::wstring_view unc_prefix = L"\\\\?\\UNC\\";
+  if (file.starts_with(unc_prefix))
+    file.replace(0, unc_prefix.size(), L"\\\\");
+  else if (file.starts_with(prefix))
+    file.erase(0, prefix.size());
+  return file;
+}
+
 HANDLE utl::OpenForRead(const std::wstring& file, bool async) {
   return CreateFileW(
     MakePathLongCompatible(file).c_str(),

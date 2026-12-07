@@ -56,6 +56,12 @@ static std::wstring NormalizePath(std::wstring_view path) {
   }
 }
 
+static std::wstring RelativeToBase(const std::wstring& normalized, const std::wstring& base_path) {
+  if (!base_path.empty() && normalized.starts_with(base_path))
+    return normalized.substr(base_path.size());
+  return utl::StripLongPathPrefix(normalized);
+}
+
 static std::wstring AbsolutePath(const std::wstring& path) {
   const auto pbuf = std::make_unique<wchar_t[]>(PATHCCH_MAX_CCH);
   const auto ret = GetFullPathNameW(
@@ -153,12 +159,7 @@ ProcessedFileList ProcessEverything(std::list<std::wstring> list, const Settings
   for (const auto& entry : fsl_absolute) {
     const auto normalized = NormalizePath(entry.first);
 
-    std::wstring relative_path;
-
-    if (normalized.rfind(pfl.base_path, 0) == 0)
-      relative_path = normalized.substr(pfl.base_path.size());
-    else
-      relative_path = normalized;
+    auto relative_path = RelativeToBase(normalized, pfl.base_path);
 
     const auto exist = pfl.files.find(normalized);
     if (exist != pfl.files.end())
@@ -228,10 +229,7 @@ not_a_directory:
         }
       }
 
-      if (normalized.rfind(pfl.base_path, 0) == 0)
-        fi.relative_path = normalized.substr(pfl.base_path.size());
-      else
-        fi.relative_path = normalized;
+      fi.relative_path = RelativeToBase(normalized, pfl.base_path);
 
       const auto exist = pfl.files.find(normalized);
       if (exist == pfl.files.end())
