@@ -223,12 +223,12 @@ bool FileHashTask::ReadBlockAsync(uint8_t* reuse_block) {
 }
 
 void FileHashTask::OverlappedCompletionRoutine(ULONG error_code, ULONG_PTR bytes_transferred) {
-  UNREFERENCED_PARAMETER(bytes_transferred);
-
   uint8_t* reuse_block = nullptr;
 
   if (_cancelled)
     error_code = ERROR_CANCELLED;
+  else if (error_code == ERROR_SUCCESS && bytes_transferred != GetCurrentBlockSize())
+    error_code = ERROR_HANDLE_EOF;
 
   if (error_code != ERROR_SUCCESS) {
     _error = error_code;
