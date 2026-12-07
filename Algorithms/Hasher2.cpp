@@ -51,6 +51,22 @@ extern "C" {
 
 class HashContext{};
 
+template <typename UpdateBits>
+void UpdateInBits(const void* data, size_t size, UpdateBits update_bits)
+{
+  constexpr auto k_max_size = std::numeric_limits<size_t>::max() / 8;
+
+  auto bytes = (const BitSequence*)data;
+  while (size)
+  {
+    const auto part = std::min(size, k_max_size);
+
+    update_bits(bytes, part * 8);
+    bytes += part;
+    size -= part;
+  }
+}
+
 template <
   typename Ctx,
   size_t Size,
@@ -543,7 +559,7 @@ public:
 
   void Update(const void* data, size_t size)
   {
-    Keccak_HashUpdate(&ctx, (const BitSequence*)data, size * 8);
+    UpdateInBits(data, size, [this](const BitSequence* bytes, BitLength bits) { Keccak_HashUpdate(&ctx, bytes, bits); });
   }
 
   void Finish(uint8_t* out)
@@ -621,7 +637,7 @@ public:
 
   void Update(const void* data, size_t size)
   {
-    ParallelHash128_Update(&ctx, (const unsigned char*)data, size * 8);
+    UpdateInBits(data, size, [this](const BitSequence* bytes, BitLength bits) { ParallelHash128_Update(&ctx, bytes, bits); });
   }
 
   void Finish(uint8_t* out)
@@ -661,7 +677,7 @@ public:
 
   void Update(const void* data, size_t size)
   {
-    ParallelHash256_Update(&ctx, (const unsigned char*)data, size * 8);
+    UpdateInBits(data, size, [this](const BitSequence* bytes, BitLength bits) { ParallelHash256_Update(&ctx, bytes, bits); });
   }
 
   void Finish(uint8_t* out)
