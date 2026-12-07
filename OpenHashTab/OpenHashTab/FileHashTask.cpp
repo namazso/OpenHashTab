@@ -218,7 +218,7 @@ bool FileHashTask::ReadBlockAsync(uint8_t* reuse_block) {
 
     // If we got some unknown error don't reschedule, fail instead
     if (error != ERROR_INVALID_USER_BUFFER && error != ERROR_NOT_ENOUGH_MEMORY) {
-      assert(_error);
+      assert(error != ERROR_SUCCESS);
       _error = error;
       Finish();
       return true;
