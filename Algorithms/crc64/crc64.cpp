@@ -39,7 +39,7 @@ uint64_t crc64(uint64_t crc, const void* buf_, size_t len)
   buf += to_align;
   len -= to_align;
 
-  uint32_t off = 0;
+  size_t off = 0;
 
   for (; off < len - (len % 8); off += 8)
   {
