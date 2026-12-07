@@ -150,6 +150,11 @@ FileHashTask::FileHashTask(Coordinator* prop_page, const std::wstring& path, Pro
   }
 }
 
+void FileHashTask::SetCancelled() {
+  _cancelled = true;
+  CancelIoEx(_handle, &_overlapped);
+}
+
 FileHashTask::~FileHashTask() {
   assert(_block == nullptr);
 
@@ -167,6 +172,9 @@ void FileHashTask::StartProcessing() {
 }
 
 bool FileHashTask::ReadBlockAsync(uint8_t* reuse_block) {
+  if (_cancelled && _error == ERROR_SUCCESS)
+    _error = ERROR_CANCELLED;
+
   if (_error != ERROR_SUCCESS) {
     if (reuse_block)
       BlockFree(reuse_block);
@@ -257,7 +265,7 @@ void FileHashTask::DoHashRound() {
   const auto ctx_index = --_hash_start_counter;
   auto& ctx = _hash_contexts[ctx_index];
   const auto block_size = GetCurrentBlockSize();
-  if (ctx.IsInitialized())
+  if (ctx.IsInitialized() && !_cancelled)
     ctx.Update(_block, block_size);
   const auto locks_on_this = --_hash_finish_counter;
   if (locks_on_this == 0)
