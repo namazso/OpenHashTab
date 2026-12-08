@@ -512,6 +512,7 @@ INT_PTR MainDialog::OnFileProgress(UINT, WPARAM, LPARAM lparam) {
 }
 
 INT_PTR MainDialog::OnStatusUpdateTimer(UINT, WPARAM, LPARAM) {
+  KillTimer(_hwnd, k_status_update_timer_id);
   UpdateDefaultStatus(true);
   return FALSE;
 }
