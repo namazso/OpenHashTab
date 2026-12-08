@@ -2,7 +2,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "BLAKE3/c/blake3_impl.h"
+#include "blake3_impl.h"
 
 #if defined(_M_IX86) ||  defined(_M_X64)
 #include <immintrin.h>
@@ -38,6 +38,16 @@ void blake3_compress_xof(const uint32_t cv[8],
 #else
   blake3_compress_xof_portable(cv, block, block_len, counter, flags, out);
 #endif
+}
+
+void blake3_xof_many(const uint32_t cv[8],
+                     const uint8_t block[BLAKE3_BLOCK_LEN],
+                     uint8_t block_len, uint64_t counter, uint8_t flags,
+                     uint8_t out[64], size_t outblocks) {
+  // The Windows assembly does not have blake3_xof_many_avx512.
+  for (size_t i = 0; i < outblocks; ++i) {
+    blake3_compress_xof(cv, block, block_len, counter + i, flags, out + 64 * i);
+  }
 }
 
 void blake3_hash_many(const uint8_t *const *inputs, size_t num_inputs,

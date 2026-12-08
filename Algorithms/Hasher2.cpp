@@ -514,12 +514,12 @@ public:
     if (params[0] % 8 != 0 || params[0] > std::numeric_limits<size_t>::max())
       return 0;
     KangarooTwelve_Instance ctx{};
-    return KangarooTwelve_Initialize(&ctx, params[0]) == 0 ? (size_t)(params[0] / 8) : 0;
+    return KangarooTwelve_Initialize(&ctx, 128, params[0]) == 0 ? (size_t)(params[0] / 8) : 0;
   }
 
   KangarooTwelveHashContext(const uint64_t* params)
   {
-    KangarooTwelve_Initialize(&ctx, (size_t)(params[0] / 8));
+    KangarooTwelve_Initialize(&ctx, 128, (size_t)(params[0] / 8));
   }
 
   void Update(const void* data, size_t size)

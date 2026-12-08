@@ -1,267 +1,79 @@
 set(CMAKE_C_STANDARD 11)
 
-set(COMMON_FILES
-        XKCP/lib/high/KangarooTwelve/KangarooTwelve.c
-        XKCP/lib/high/Keccak/FIPS202/KeccakHash.c
-        XKCP/lib/high/Keccak/FIPS202/SimpleFIPS202.c
-        XKCP/lib/high/Keccak/KeccakDuplex.c
-        XKCP/lib/high/Keccak/KeccakSponge.c
-        XKCP/lib/high/Keccak/PRG/KeccakPRG.c
-        XKCP/lib/high/Keccak/SP800-185/SP800-185.c
-        XKCP/lib/high/Ketje/Ketjev2.c
-        XKCP/lib/high/Keyak/Keyakv2.c
-        XKCP/lib/high/Kravatte/Kravatte.c
-        XKCP/lib/high/Kravatte/KravatteModes.c
-        XKCP/lib/high/TurboSHAKE/TurboSHAKE.c
-        XKCP/lib/high/Xoodyak/Xoodyak.c
-        XKCP/lib/high/Xoofff/Xoofff.c
-        XKCP/lib/high/Xoofff/XoofffModes.c
+set(LIB ${xkcp_SOURCE_DIR}/lib)
+
+set(FILES
+        ${LIB}/high/KangarooTwelve/KangarooTwelve.c
+        ${LIB}/high/Keccak/FIPS202/KeccakHash.c
+        ${LIB}/high/Keccak/KeccakSponge.c
+        ${LIB}/high/Keccak/SP800-185/SP800-185.c
+        ${LIB}/high/TurboSHAKE/TurboSHAKE.c
         )
 
-set(ARM64_FILES
-        XKCP/lib/low/KeccakP-200/ref/KeccakP-200-reference.c
-        XKCP/lib/low/KeccakP-400/ref/KeccakP-400-reference.c
-        XKCP/lib/low/KeccakP-800/plain/KeccakP-800-opt32.c
-        XKCP/lib/low/KeccakP-1600/plain-64bits/KeccakP-1600-opt64.c
-        XKCP/lib/low/KeccakP-1600-times2/fallback-on1/KeccakP-1600-times2-on1.c
-        XKCP/lib/low/KeccakP-1600-times4/fallback-on1/KeccakP-1600-times4-on1.c
-        XKCP/lib/low/KeccakP-1600-times8/fallback-on1/KeccakP-1600-times8-on1.c
-        XKCP/lib/low/Xoodoo/plain/Xoodoo-optimized.c
-        XKCP/lib/low/Xoodoo/plain/Xoodyak-full-blocks.c
-        XKCP/lib/low/Xoodoo-times4/fallback-on1/Xoodoo-times4-on1.c
-        XKCP/lib/low/Xoodoo-times8/fallback-on1/Xoodoo-times8-on1.c
-        XKCP/lib/low/Xoodoo-times16/fallback-on1/Xoodoo-times16-on1.c
-        XKCP/lib/low/Ketje/OptimizedLE/Ket.c
+set(INCLUDES
+        ${LIB}/common
+        ${LIB}/high/common
+        ${LIB}/high/KangarooTwelve
+        ${LIB}/high/Keccak
+        ${LIB}/high/Keccak/FIPS202
+        ${LIB}/high/Keccak/SP800-185
+        ${LIB}/high/TurboSHAKE
+        ${LIB}/low/common
+        ${LIB}/low/KeccakP-1600/common
         )
 
-set(V2_FILES
-        XKCP/lib/low/KeccakP-200/ref/KeccakP-200-reference.c
-        XKCP/lib/low/KeccakP-400/ref/KeccakP-400-reference.c
-        XKCP/lib/low/KeccakP-800/plain/KeccakP-800-opt32.c
-        XKCP/lib/low/KeccakP-1600/plain-64bits/KeccakP-1600-opt64.c
-        XKCP/lib/low/KeccakP-1600-times2/SIMD128/KeccakP-1600-times2-SIMD128.c
-        XKCP/lib/low/KeccakP-1600-times4/fallback-on2/KeccakP-1600-times4-on2.c
-        XKCP/lib/low/KeccakP-1600-times8/fallback-on2/KeccakP-1600-times8-on2.c
-        XKCP/lib/low/Xoodoo/SSE2/Xoodoo-SIMD128.c
-        XKCP/lib/low/Xoodoo/SSE2/Xoodyak-full-block-SIMD128.c
-        XKCP/lib/low/Xoodoo-times4/SSSE3/Xoodoo-times4-SIMD128.c
-        XKCP/lib/low/Xoodoo-times8/fallback-on1/Xoodoo-times8-on1.c
-        XKCP/lib/low/Xoodoo-times16/fallback-on1/Xoodoo-times16-on1.c
-        XKCP/lib/low/Ketje/SnP-compliant/Ket.c
-        )
+set(DEFINITIONS XKCP_has_KeccakP1600)
 
-set(V3_FILES
-        XKCP/lib/low/KeccakP-200/ref/KeccakP-200-reference.c
-        XKCP/lib/low/KeccakP-400/ref/KeccakP-400-reference.c
-        XKCP/lib/low/KeccakP-800/plain/KeccakP-800-opt32.c
-        XKCP/lib/low/KeccakP-1600/plain-64bits/KeccakP-1600-opt64.c
-        XKCP/lib/low/KeccakP-1600-times2/SIMD128/KeccakP-1600-times2-SIMD128.c
-        XKCP/lib/low/KeccakP-1600-times4/AVX2/KeccakP-1600-times4-SIMD256.c
-        XKCP/lib/low/KeccakP-1600-times8/fallback-on4/KeccakP-1600-times8-on4.c
-        XKCP/lib/low/Xoodoo/SSE2/Xoodoo-SIMD128.c
-        XKCP/lib/low/Xoodoo/SSE2/Xoodyak-full-block-SIMD128.c
-        XKCP/lib/low/Xoodoo-times4/SSSE3/Xoodoo-times4-SIMD128.c
-        XKCP/lib/low/Xoodoo-times8/AVX2/Xoodoo-times8-SIMD256.c
-        XKCP/lib/low/Xoodoo-times16/fallback-on1/Xoodoo-times16-on1.c
-        XKCP/lib/low/Ketje/SnP-compliant/Ket.c
-        )
-
-set(V4_FILES
-        XKCP/lib/low/KeccakP-200/ref/KeccakP-200-reference.c
-        XKCP/lib/low/KeccakP-400/ref/KeccakP-400-reference.c
-        XKCP/lib/low/KeccakP-800/plain/KeccakP-800-opt32.c
-        XKCP/lib/low/KeccakP-1600/AVX512/C/KeccakP-1600-AVX512.c
-        XKCP/lib/low/KeccakP-1600-times2/AVX512/KeccakP-1600-times2-SIMD512.c
-        XKCP/lib/low/KeccakP-1600-times4/AVX512/KeccakP-1600-times4-SIMD512.c
-        XKCP/lib/low/KeccakP-1600-times8/AVX512/KeccakP-1600-times8-SIMD512.c
-        XKCP/lib/low/Xoodoo/AVX512/Xoodoo-SIMD512.c
-        XKCP/lib/low/Xoodoo/AVX512/Xoodyak-full-block-SIMD512.c
-        XKCP/lib/low/Xoodoo-times4/AVX512/Xoodoo-times4-SIMD512.c
-        XKCP/lib/low/Xoodoo-times8/AVX512/Xoodoo-times8-SIMD512.c
-        XKCP/lib/low/Xoodoo-times16/AVX512/Xoodoo-times16-SIMD512.c
-        XKCP/lib/low/Ketje/SnP-compliant/Ket.c
-        )
-
-set(GENERIC_FILES
-        XKCP/lib/low/KeccakP-200/ref/KeccakP-200-reference.c
-        XKCP/lib/low/KeccakP-400/ref/KeccakP-400-reference.c
-        XKCP/lib/low/KeccakP-800/plain/KeccakP-800-opt32.c
-        XKCP/lib/low/KeccakP-1600/plain-64bits/KeccakP-1600-opt64.c
-        XKCP/lib/low/KeccakP-1600-times2/fallback-on1/KeccakP-1600-times2-on1.c
-        XKCP/lib/low/KeccakP-1600-times4/fallback-on1/KeccakP-1600-times4-on1.c
-        XKCP/lib/low/KeccakP-1600-times8/fallback-on1/KeccakP-1600-times8-on1.c
-        XKCP/lib/low/Xoodoo/plain/Xoodoo-optimized.c
-        XKCP/lib/low/Xoodoo/plain/Xoodyak-full-blocks.c
-        XKCP/lib/low/Xoodoo-times4/fallback-on1/Xoodoo-times4-on1.c
-        XKCP/lib/low/Xoodoo-times8/fallback-on1/Xoodoo-times8-on1.c
-        XKCP/lib/low/Xoodoo-times16/fallback-on1/Xoodoo-times16-on1.c
-        XKCP/lib/low/Ketje/SnP-compliant/Ket.c
-        )
-
-set(COMMON_INCLUDES
-        XKCP/lib/common
-        XKCP/lib/high/common
-        XKCP/lib/high/KangarooTwelve
-        XKCP/lib/high/Keccak
-        XKCP/lib/high/Keccak/FIPS202
-        XKCP/lib/high/Keccak/PRG
-        XKCP/lib/high/Keccak/SP800-185
-        XKCP/lib/high/Ketje
-        XKCP/lib/high/Keyak
-        XKCP/lib/high/Kravatte
-        XKCP/lib/high/TurboSHAKE
-        XKCP/lib/high/Xoodyak
-        XKCP/lib/high/Xoofff
-        )
-
-set(ARM64_INCLUDES
-        XKCP/lib/low/KeccakP-200/ref
-        XKCP/lib/low/KeccakP-400/ref
-        XKCP/lib/low/KeccakP-800/plain
-        XKCP/lib/low/KeccakP-800/plain/ua
-        XKCP/lib/low/KeccakP-1600/common
-        XKCP/lib/low/KeccakP-1600/plain-64bits
-        XKCP/lib/low/common
-        XKCP/lib/low/KeccakP-1600/plain-64bits/ua
-        XKCP/lib/low/KeccakP-1600-times2/fallback-on1
-        XKCP/lib/low/KeccakP-1600-times4/fallback-on1
-        XKCP/lib/low/KeccakP-1600-times8/fallback-on1
-        XKCP/lib/low/Xoodoo
-        XKCP/lib/low/Xoodoo/plain
-        XKCP/lib/low/Xoodoo-times4/fallback-on1
-        XKCP/lib/low/Xoodoo-times8/fallback-on1
-        XKCP/lib/low/Xoodoo-times16/fallback-on1
-        XKCP/lib/low/Ketje/OptimizedLE
-        )
-
-set(V2_INCLUDES
-        XKCP/lib/low/KeccakP-200/ref
-        XKCP/lib/low/KeccakP-400/ref
-        XKCP/lib/low/KeccakP-800/plain
-        XKCP/lib/low/KeccakP-800/plain/ua
-        XKCP/lib/low/KeccakP-1600/common
-        XKCP/lib/low/KeccakP-1600/plain-64bits
-        XKCP/lib/low/common
-        XKCP/lib/low/KeccakP-1600/plain-64bits/ua
-        XKCP/lib/low/KeccakP-1600-times2/SIMD128
-        XKCP/lib/low/KeccakP-1600-times2/SIMD128/SSSE3-u2
-        XKCP/lib/low/KeccakP-1600-times4/fallback-on2
-        XKCP/lib/low/KeccakP-1600-times8/fallback-on2
-        XKCP/lib/low/Xoodoo
-        XKCP/lib/low/Xoodoo/SSE2
-        XKCP/lib/low/Xoodoo-times4/SSSE3
-        XKCP/lib/low/Xoodoo-times8/fallback-on1
-        XKCP/lib/low/Xoodoo-times16/fallback-on1
-        XKCP/lib/low/Ketje/SnP-compliant
-        )
-
-set(V3_INCLUDES
-        XKCP/lib/low/KeccakP-200/ref
-        XKCP/lib/low/KeccakP-400/ref
-        XKCP/lib/low/KeccakP-800/plain
-        XKCP/lib/low/KeccakP-800/plain/ua
-        XKCP/lib/low/KeccakP-1600/common
-        XKCP/lib/low/KeccakP-1600/plain-64bits
-        XKCP/lib/low/common
-        XKCP/lib/low/KeccakP-1600/plain-64bits/ua
-        XKCP/lib/low/KeccakP-1600-times2/SIMD128
-        XKCP/lib/low/KeccakP-1600-times2/SIMD128/SSSE3-u2
-        XKCP/lib/low/KeccakP-1600-times4/AVX2
-        XKCP/lib/low/KeccakP-1600-times4/AVX2/u12
-        XKCP/lib/low/KeccakP-1600-times8/fallback-on4
-        XKCP/lib/low/Xoodoo
-        XKCP/lib/low/Xoodoo/SSE2
-        XKCP/lib/low/Xoodoo-times4/SSSE3
-        XKCP/lib/low/Xoodoo-times8/AVX2
-        XKCP/lib/low/Xoodoo-times16/fallback-on1
-        XKCP/lib/low/Ketje/SnP-compliant
-        )
-
-set(V4_INCLUDES
-        XKCP/lib/low/KeccakP-200/ref
-        XKCP/lib/low/KeccakP-400/ref
-        XKCP/lib/low/KeccakP-800/plain
-        XKCP/lib/low/KeccakP-800/plain/ua
-        XKCP/lib/low/KeccakP-1600/AVX512/C/u12
-        XKCP/lib/low/KeccakP-1600/AVX512/C
-        XKCP/lib/low/KeccakP-1600-times2/AVX512
-        XKCP/lib/low/KeccakP-1600-times2/AVX512/AVX512u12
-        XKCP/lib/low/KeccakP-1600-times4/AVX512
-        XKCP/lib/low/KeccakP-1600-times4/AVX512/AVX512u12
-        XKCP/lib/low/KeccakP-1600-times8/AVX512
-        XKCP/lib/low/KeccakP-1600-times8/AVX512/u12
-        XKCP/lib/low/Xoodoo
-        XKCP/lib/low/Xoodoo/AVX512
-        XKCP/lib/low/Xoodoo-times4/AVX512
-        XKCP/lib/low/Xoodoo-times8/AVX512
-        XKCP/lib/low/Xoodoo-times16/AVX512
-        XKCP/lib/low/Ketje/SnP-compliant
-        )
-
-set(GENERIC_INCLUDES
-        XKCP/lib/low/KeccakP-200/ref
-        XKCP/lib/low/KeccakP-400/ref
-        XKCP/lib/low/KeccakP-800/plain
-        XKCP/lib/low/KeccakP-800/plain/ua
-        XKCP/lib/low/KeccakP-1600/common
-        XKCP/lib/low/KeccakP-1600/plain-64bits
-        XKCP/lib/low/common
-        XKCP/lib/low/KeccakP-1600/plain-64bits/ua
-        XKCP/lib/low/KeccakP-1600-times2/fallback-on1
-        XKCP/lib/low/KeccakP-1600-times4/fallback-on1
-        XKCP/lib/low/KeccakP-1600-times8/fallback-on1
-        XKCP/lib/low/Xoodoo
-        XKCP/lib/low/Xoodoo/plain
-        XKCP/lib/low/Xoodoo-times4/fallback-on1
-        XKCP/lib/low/Xoodoo-times8/fallback-on1
-        XKCP/lib/low/Xoodoo-times16/fallback-on1
-        XKCP/lib/low/Ketje/SnP-compliant
-        )
-
-if (ALGORITHMS_LEVEL STREQUAL "arm64")
-    set(FILES ${COMMON_FILES} ${ARM64_FILES})
-    set(INCLUDES ${COMMON_INCLUDES} ${ARM64_INCLUDES})
-elseif (ALGORITHMS_LEVEL MATCHES "^(x86|v1)$")
-    set(FILES ${COMMON_FILES} ${GENERIC_FILES})
-    set(INCLUDES ${COMMON_INCLUDES} ${GENERIC_INCLUDES})
-elseif (ALGORITHMS_LEVEL STREQUAL "v2")
-    set(FILES ${COMMON_FILES} ${V2_FILES})
-    set(INCLUDES ${COMMON_INCLUDES} ${V2_INCLUDES})
-elseif (ALGORITHMS_LEVEL STREQUAL "v3")
-    set(FILES ${COMMON_FILES} ${V3_FILES})
-    set(INCLUDES ${COMMON_INCLUDES} ${V3_INCLUDES})
-elseif (ALGORITHMS_LEVEL STREQUAL "v4")
-    set(FILES ${COMMON_FILES} ${V4_FILES})
-    set(INCLUDES ${COMMON_INCLUDES} ${V4_INCLUDES})
+# The parallel permutations are optional, the high level code is serial without them.
+if (ALGORITHMS_LEVEL STREQUAL "v4")
+    list(APPEND FILES
+            ${LIB}/low/KeccakP-1600/AVX512/C/KeccakP-1600-AVX512.c
+            ${LIB}/low/KeccakP-1600-times2/AVX512/KeccakP-1600-times2-AVX512.c
+            ${LIB}/low/KeccakP-1600-times4/AVX512/KeccakP-1600-times4-AVX512.c
+            ${LIB}/low/KeccakP-1600-times8/AVX512/KeccakP-1600-times8-AVX512.c
+            )
+    list(APPEND INCLUDES
+            ${LIB}/low/KeccakP-1600/AVX512/C
+            ${LIB}/low/KeccakP-1600-times2/AVX512
+            ${LIB}/low/KeccakP-1600-times2/AVX512/SnP
+            ${LIB}/low/KeccakP-1600-times4/AVX512
+            ${LIB}/low/KeccakP-1600-times4/AVX512/SnP
+            ${LIB}/low/KeccakP-1600-times8/AVX512
+            ${LIB}/low/KeccakP-1600-times8/AVX512/SnP
+            )
+    list(APPEND DEFINITIONS
+            XKCP_has_KeccakP1600times2
+            XKCP_has_KeccakP1600times4
+            XKCP_has_KeccakP1600times8
+            )
 else ()
-    message(FATAL_ERROR "Unsupported level ${ALGORITHMS_LEVEL}")
+    list(APPEND FILES ${LIB}/low/KeccakP-1600/plain-64bits/KeccakP-1600-opt64.c)
+    list(APPEND INCLUDES
+            ${LIB}/low/KeccakP-1600/plain-64bits
+            ${LIB}/low/KeccakP-1600/plain-64bits/SnP
+            )
+endif ()
+
+if (ALGORITHMS_LEVEL MATCHES "^(v2|v3)$")
+    list(APPEND FILES ${LIB}/low/KeccakP-1600-times2/SIMD128/KeccakP-1600-times2-SIMD128.c)
+    list(APPEND INCLUDES
+            ${LIB}/low/KeccakP-1600-times2/SIMD128
+            ${LIB}/low/KeccakP-1600-times2/SIMD128/SnP
+            )
+    list(APPEND DEFINITIONS XKCP_has_KeccakP1600times2)
+endif ()
+
+if (ALGORITHMS_LEVEL STREQUAL "v3")
+    list(APPEND FILES ${LIB}/low/KeccakP-1600-times4/AVX2/KeccakP-1600-times4-AVX2.c)
+    list(APPEND INCLUDES
+            ${LIB}/low/KeccakP-1600-times4/AVX2
+            ${LIB}/low/KeccakP-1600-times4/AVX2/SnP
+            )
+    list(APPEND DEFINITIONS XKCP_has_KeccakP1600times4)
 endif ()
 
 add_library(XKCP_${ALGORITHMS_LEVEL} OBJECT ${FILES})
 
+# config.h is empty, the definitions configure the library instead.
 target_include_directories(XKCP_${ALGORITHMS_LEVEL} PUBLIC ${INCLUDES} ${CMAKE_CURRENT_SOURCE_DIR})
-target_compile_definitions(XKCP_${ALGORITHMS_LEVEL} PUBLIC
-        XKCP_has_Duplex_Keccak
-        XKCP_has_FIPS202
-        XKCP_has_KangarooTwelve
-        XKCP_has_KeccakP1600
-        XKCP_has_KeccakP1600times2
-        XKCP_has_KeccakP1600times4
-        XKCP_has_KeccakP1600times8
-        XKCP_has_KeccakP200
-        XKCP_has_KeccakP400
-        XKCP_has_KeccakP800
-        XKCP_has_Ketje
-        XKCP_has_Keyak
-        XKCP_has_Kravatte
-        XKCP_has_PRG_Keccak
-        XKCP_has_SP800_185
-        XKCP_has_Sponge_Keccak
-        XKCP_has_TurboSHAKE
-        XKCP_has_Xoodoo
-        XKCP_has_Xoodootimes16
-        XKCP_has_Xoodootimes4
-        XKCP_has_Xoodootimes8
-        XKCP_has_Xoodyak
-        XKCP_has_Xoofff
-        )
+target_compile_definitions(XKCP_${ALGORITHMS_LEVEL} PUBLIC ${DEFINITIONS})

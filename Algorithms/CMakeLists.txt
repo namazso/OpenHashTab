@@ -37,6 +37,30 @@ set(COMPONENTS
 
 add_subdirectory(BoringSSL)
 
+include(FetchContent)
+
+# Only the sources are fetched, the components build them once per level.
+FetchContent_Declare(
+        blake3
+        URL https://github.com/BLAKE3-team/BLAKE3/archive/refs/tags/1.8.9.tar.gz
+        URL_HASH SHA256=e5c4e4cc0cf38530aa34ed9db3579e0bcfb8a130029f724196a7e8ec9be69748
+)
+
+# XKCP does not make releases, so this is a commit from master.
+FetchContent_Declare(
+        xkcp
+        URL https://github.com/XKCP/XKCP/archive/d789b57c26dd7d5f628f7527c2bd006bc33b6a93.tar.gz
+        URL_HASH SHA256=46089d678147f0abee156272d4cc75303b723176bf4e2edc32a3df84013f54e4
+)
+
+FetchContent_Declare(
+        xxhash
+        URL https://github.com/Cyan4973/xxHash/archive/refs/tags/v0.8.4.tar.gz
+        URL_HASH SHA256=5738270935e7c3d38a79b3adf7c9692566ce7895a25f67de43ad52ab504acd32
+)
+
+FetchContent_MakeAvailable(blake3 xkcp xxhash)
+
 add_library(Algorithms STATIC Dispatch.cpp)
 
 target_include_directories(Algorithms PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
@@ -45,10 +69,10 @@ target_link_libraries(Algorithms PRIVATE crypto)
 
 if ("v1" IN_LIST LEVELS)
     target_sources(Algorithms PRIVATE
-            BLAKE3/BLAKE3/c/blake3_sse2_x86-64_windows_gnu.S
-            BLAKE3/BLAKE3/c/blake3_sse41_x86-64_windows_gnu.S
-            BLAKE3/BLAKE3/c/blake3_avx2_x86-64_windows_gnu.S
-            BLAKE3/BLAKE3/c/blake3_avx512_x86-64_windows_gnu.S
+            ${blake3_SOURCE_DIR}/c/blake3_sse2_x86-64_windows_gnu.S
+            ${blake3_SOURCE_DIR}/c/blake3_sse41_x86-64_windows_gnu.S
+            ${blake3_SOURCE_DIR}/c/blake3_avx2_x86-64_windows_gnu.S
+            ${blake3_SOURCE_DIR}/c/blake3_avx512_x86-64_windows_gnu.S
     )
 endif ()
 
