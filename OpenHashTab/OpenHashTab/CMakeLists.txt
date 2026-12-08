@@ -16,9 +16,23 @@
 
 file(GLOB FILES CONFIGURE_DEPENDS *.cpp *.rc *.manifest)
 
-configure_file(Version.h.in Version.h @ONLY)
+find_package(Git QUIET)
+
+add_custom_target(Version
+        COMMAND "${CMAKE_COMMAND}"
+        "-DGIT_EXECUTABLE=${GIT_EXECUTABLE}"
+        "-DSOURCE_DIR=${CMAKE_SOURCE_DIR}"
+        "-DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/Version.h.in"
+        "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/Version.h"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/Version.cmake"
+        BYPRODUCTS "${CMAKE_CURRENT_BINARY_DIR}/Version.h"
+        COMMENT "Updating the version"
+        VERBATIM
+)
 
 add_library(OpenHashTab SHARED ${FILES})
+
+add_dependencies(OpenHashTab Version)
 
 target_include_directories(OpenHashTab PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 

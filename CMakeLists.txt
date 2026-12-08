@@ -16,26 +16,7 @@
 
 cmake_minimum_required(VERSION 3.28)
 
-find_package(Git QUIET)
-if (Git_FOUND)
-    execute_process(
-            COMMAND "${GIT_EXECUTABLE}" describe --tags --always --dirty
-            WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
-            OUTPUT_VARIABLE OHT_VERSION
-            OUTPUT_STRIP_TRAILING_WHITESPACE
-            ERROR_QUIET
-    )
-endif ()
-if (NOT OHT_VERSION)
-    set(OHT_VERSION "(unknown)")
-endif ()
-if (OHT_VERSION MATCHES "^v?([0-9]+[.][0-9]+[.][0-9]+)")
-    set(OHT_VERSION_NUMBER ${CMAKE_MATCH_1})
-else ()
-    set(OHT_VERSION_NUMBER 0.0.0)
-endif ()
-
-project(OpenHashTab VERSION ${OHT_VERSION_NUMBER} LANGUAGES C CXX ASM)
+project(OpenHashTab LANGUAGES C CXX ASM)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
