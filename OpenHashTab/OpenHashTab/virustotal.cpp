@@ -142,6 +142,8 @@ vt::Reports vt::Query(const std::string& query) {
 
   Reports reports;
   for (auto j_child = json_getChild(j_data); j_child; j_child = json_getSibling(j_child)) {
+    if (json_getType(j_child) != JSON_OBJ)
+      continue;
     const auto j_found = json_getProperty(j_child, "found");
     const auto j_hash = json_getProperty(j_child, "hash");
     if (j_found && j_hash && json_getType(j_found) == JSON_BOOLEAN && json_getType(j_hash) == JSON_TEXT) {
