@@ -283,7 +283,7 @@ std::wstring utl::SaveDialog(HWND hwnd, const wchar_t* defpath, const wchar_t* d
   of.lpstrFile = name.get();
   of.nMaxFile = PATHCCH_MAX_CCH;
   of.lpstrInitialDir = defpath;
-  of.Flags = OFN_EXPLORER | OFN_OVERWRITEPROMPT;
+  of.Flags = OFN_EXPLORER | OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR;
   if (!GetSaveFileNameW(&of)) {
     const auto error = CommDlgExtendedError();
     // if error is 0 the user just cancelled the action
