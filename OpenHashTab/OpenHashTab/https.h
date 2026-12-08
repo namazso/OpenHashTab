@@ -33,6 +33,8 @@ struct HTTPResult {
     DWORD http_code;
     DWORD error_location;
   };
+
+  [[nodiscard]] std::string BodyExcerpt() const;
 };
 
 HTTPResult DoHTTPS(const HTTPRequest& r);

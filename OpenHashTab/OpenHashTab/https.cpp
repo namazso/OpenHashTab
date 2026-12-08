@@ -31,6 +31,11 @@ static HINTERNET OpenSession(const wchar_t* user_agent) {
   return nullptr;
 }
 
+std::string HTTPResult::BodyExcerpt() const {
+  static constexpr size_t k_max_size = 512;
+  return body.size() > k_max_size ? body.substr(0, k_max_size) + "..." : body;
+}
+
 HTTPResult DoHTTPS(const HTTPRequest& r) {
   HTTPResult result{};
 

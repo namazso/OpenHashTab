@@ -120,7 +120,7 @@ vt::Reports vt::Query(const std::string& query) {
     throw std::runtime_error(utl::FormatString(
       "HTTP Status %d received. Server says: %s",
       reply.http_code,
-      reply.body.c_str()
+      reply.BodyExcerpt().c_str()
     ));
 
 
@@ -130,14 +130,14 @@ vt::Reports vt::Query(const std::string& query) {
   if (!root)
     throw std::runtime_error(utl::FormatString(
       "JSON parse error. Body: %s",
-      reply.body.c_str()
+      reply.BodyExcerpt().c_str()
     ));
 
   const auto j_data = json_getProperty(root, "data");
   if (!j_data || json_getType(j_data) != JSON_ARRAY)
     throw std::runtime_error(utl::FormatString(
       "Malformed reply. Body: %s",
-      reply.body.c_str()
+      reply.BodyExcerpt().c_str()
     ));
 
   Reports reports;

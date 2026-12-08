@@ -40,7 +40,7 @@ utl::Version utl::GetLatestVersion() {
     throw std::runtime_error(FormatString(
       "HTTP Status %d received. Server says: %s",
       reply.http_code,
-      reply.body.c_str()
+      reply.BodyExcerpt().c_str()
     ));
 
 
@@ -50,7 +50,7 @@ utl::Version utl::GetLatestVersion() {
   if (!j_root)
     throw std::runtime_error(FormatString(
       "JSON parse error. Body: %s",
-      reply.body.c_str()
+      reply.BodyExcerpt().c_str()
     ));
 
   const json_t* j_tag;
@@ -58,7 +58,7 @@ utl::Version utl::GetLatestVersion() {
   if (json_getType(j_root) != JSON_OBJ || !((j_tag = json_getProperty(j_root, "tag_name"))) || json_getType(j_tag) != JSON_TEXT)
     throw std::runtime_error(FormatString(
       "Malformed reply. Body: %s",
-      reply.body.c_str()
+      reply.BodyExcerpt().c_str()
     ));
 
   const auto ver = json_getValue(j_tag);
