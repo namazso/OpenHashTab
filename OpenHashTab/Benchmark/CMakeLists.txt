@@ -14,10 +14,6 @@
 # You should have received a copy of the GNU General Public License
 # along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 
-cmake_minimum_required(VERSION 3.14)
+add_executable(Benchmark Benchmark.cpp)
 
-project(Benchmark)
-
-add_executable(${PROJECT_NAME} Benchmark.cpp)
-
-target_link_libraries(${PROJECT_NAME} PRIVATE LegacyAlgorithms)
+target_link_libraries(Benchmark PRIVATE LegacyAlgorithms)

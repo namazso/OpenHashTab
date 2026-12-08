@@ -17,6 +17,7 @@
 
 #include "Settings.h"
 #include "utl.h"
+#include "Version.h"
 
 struct SettingCheckbox {
   RegistrySetting<bool> Settings::*setting;
@@ -114,7 +115,7 @@ INT_PTR SettingsDialog::DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam) {
     const auto icon = LoadIconW(utl::GetInstance(), MAKEINTRESOURCEW(IDI_ICON_COG));
     SendMessageW(_hwnd, WM_SETICON, ICON_BIG, (LPARAM)icon);
 
-    SetWindowTextW(_hwnd_PROJECT_NAME, L"OpenHashTab " CI_VERSION);
+    SetWindowTextW(_hwnd_PROJECT_NAME, L"OpenHashTab " OHT_VERSION);
 
     utl::SetWindowTextStringFromTable(_hwnd, IDS_SETTINGS_TITLE);
     utl::SetWindowTextStringFromTable(_hwnd_BUTTON_CHECK_FOR_UPDATES, IDS_CHECK_FOR_UPDATES);
@@ -177,7 +178,7 @@ INT_PTR SettingsDialog::DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam) {
     }
     if (code == BN_CLICKED && id == IDC_BUTTON_CHECK_FOR_UPDATES) {
       try {
-        static constexpr auto current = utl::Version{CI_VERSION_MAJOR, CI_VERSION_MINOR, CI_VERSION_PATCH};
+        static constexpr auto current = utl::Version{OHT_VERSION_MAJOR, OHT_VERSION_MINOR, OHT_VERSION_PATCH};
         if constexpr (current.AsNumber() == 0) {
           MessageBoxW(
             _hwnd,

@@ -14,8 +14,6 @@
 # You should have received a copy of the GNU General Public License
 # along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 
-cmake_minimum_required(VERSION 3.19)
-
 function(sanitize_string IN_VAR OUT_VAR)
     set(OUT "")
     string(LENGTH "${IN_VAR}" LEN)
@@ -97,9 +95,7 @@ endforeach ()
 
 set(LOCALE_INCLUDE_DIR "${CMAKE_CURRENT_BINARY_DIR}/locale")
 
-file(MAKE_DIRECTORY ${LOCALE_INCLUDE_DIR})
-
-file(WRITE "${LOCALE_INCLUDE_DIR}/Localization.h" "${LOCALE_INCLUDE_CONTENT}")
+file(CONFIGURE OUTPUT "${LOCALE_INCLUDE_DIR}/Localization.h" CONTENT "${LOCALE_INCLUDE_CONTENT}" @ONLY)
 
 add_library(Localization INTERFACE)
 

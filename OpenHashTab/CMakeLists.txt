@@ -18,14 +18,37 @@
 # https://github.com/llvm/llvm-project/issues/63426
 set(CMAKE_RC_FLAGS "-C65001")
 
+include(FetchContent)
+
+FetchContent_Declare(
+        ctre
+        URL https://github.com/hanickadot/compile-time-regular-expressions/archive/e34c26ba149b9fd9c34aa0f678e39739641a0d1e.tar.gz
+        URL_HASH SHA256=2bf1482da366c7f0461e5cbbdb7a65474cdefe0eb7f8d994c6d79121f09e1806
+        EXCLUDE_FROM_ALL
+        SYSTEM
+)
+
+FetchContent_Declare(
+        concurrentqueue
+        URL https://github.com/cameron314/concurrentqueue/archive/a989e7e55335ffb231be81bf8575b89fb392c6e3.tar.gz
+        URL_HASH SHA256=4016e89548f64bfc04e910d4f960fcab88708aef1d1b6656c761dc596fc6b5a5
+        EXCLUDE_FROM_ALL
+        SYSTEM
+)
+
+FetchContent_Declare(
+        tiny-json
+        URL https://github.com/rafagafe/tiny-json/archive/025cdde5f2574290d8b2a8524bc257db2829bb7c.tar.gz
+        URL_HASH SHA256=af663dcb8a49f472be11864e22b55e6501b4b6bbe7f7b0d8a51a20cfa9b2a522
+)
+
 set(CTRE_BUILD_TESTS OFF)
 set(CTRE_BUILD_PACKAGE OFF)
-add_subdirectory(compile-time-regular-expressions)
 
-add_subdirectory(concurrentqueue)
+FetchContent_MakeAvailable(ctre concurrentqueue tiny-json)
 
-add_library(tiny-json STATIC tiny-json/tiny-json.c)
-target_include_directories(tiny-json PUBLIC tiny-json)
+add_library(tiny-json STATIC ${tiny-json_SOURCE_DIR}/tiny-json.c)
+target_include_directories(tiny-json PUBLIC ${tiny-json_SOURCE_DIR})
 
 add_compile_options(
         -Wall

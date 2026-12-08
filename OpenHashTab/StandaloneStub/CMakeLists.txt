@@ -14,9 +14,7 @@
 # You should have received a copy of the GNU General Public License
 # along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 
-project(StandaloneStub)
+add_executable(StandaloneStub StandaloneStub.cpp StandaloneStub.rc)
 
-add_executable(${PROJECT_NAME} StandaloneStub.cpp StandaloneStub.rc)
-
-target_link_libraries(${PROJECT_NAME} OpenHashTab)
-target_link_options(${PROJECT_NAME} PRIVATE /subsystem:windows)
+target_link_libraries(StandaloneStub OpenHashTab)
+target_link_options(StandaloneStub PRIVATE /subsystem:windows)

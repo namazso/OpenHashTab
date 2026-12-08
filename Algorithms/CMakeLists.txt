@@ -91,6 +91,9 @@ get_filename_component(TOOLCHAIN_DIR "${CMAKE_C_COMPILER}" DIRECTORY)
 find_program(LLVM_READOBJ llvm-readobj HINTS "${TOOLCHAIN_DIR}" REQUIRED)
 
 separate_arguments(C_FLAGS NATIVE_COMMAND "${CMAKE_C_FLAGS}")
+if (CMAKE_C_COMPILER_TARGET)
+    list(PREPEND C_FLAGS "--target=${CMAKE_C_COMPILER_TARGET}")
+endif ()
 
 foreach (ALGORITHMS_LEVEL IN LISTS LEVELS)
     set(ENTRY "get_algorithms_${ALGORITHMS_LEVEL}")

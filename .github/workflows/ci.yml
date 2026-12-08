@@ -1,86 +1,47 @@
-name: release
+name: CI
 
 on:
   push:
+    branches:
+      - master
     tags:
       - "*.*.*"
-    branches:
-      - "*"
+  pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   build:
-    name: build-windows
     runs-on: windows-2025
 
     steps:
       - name: Checkout
         uses: actions/checkout@v6
         with:
-          submodules: recursive
           fetch-depth: 0
-
-      - name: Install 26100 SDK and WDK
-        run: |
-          winget install --source winget --exact --id Microsoft.WindowsSDK.10.0.26100 --disable-interactivity --accept-source-agreements
-          winget install --source winget --exact --id Microsoft.WindowsWDK.10.0.26100 --disable-interactivity --accept-source-agreements
-          echo "WindowsTargetPlatformVersion=10.0.26100.0" >> $Env:GITHUB_ENV
 
       - name: Install NASM
         run: |
           winget install --source winget --exact --id NASM.NASM --disable-interactivity --accept-source-agreements
           echo "$Env:ProgramFiles\NASM" >> $Env:GITHUB_PATH
 
-      - name: Figure out if we're running for a tag
-        id: checktag
+      - name: Install WiX
         run: |
-          cd ${{ github.workspace }}
-          If($Env:GITHUB_REF -match "([0-9]+)\.([0-9]+)\.([0-9]+)") {
-              $IsRelease = "yes";
-              $Version = $Matches[0];
-              $VersionMajor = $Matches[1];
-              $VersionMinor = $Matches[2];
-              $VersionPatch = $Matches[3];
-          } Else {
-              $IsRelease = "no";
-              $Version = (git describe --dirty --broken --always);
-              If($Version -match "([0-9]+)\.([0-9]+)\.([0-9]+)") {
-                  $VersionMajor = $Matches[1];
-                  $VersionMinor = $Matches[2];
-                  $VersionPatch = $Matches[3];
-              } Else {
-                  $VersionMajor = 0;
-                  $VersionMinor = 0;
-                  $VersionPatch = 0;
-              }
-          }
-          Echo ("is_release=" + $IsRelease) >> $Env:GITHUB_OUTPUT;
-          Echo ("version=" + $Version) >> $Env:GITHUB_OUTPUT;
-          Echo ("version_major=" + $VersionMajor) >> $Env:GITHUB_OUTPUT;
-          Echo ("version_minor=" + $VersionMinor) >> $Env:GITHUB_OUTPUT;
-          Echo ("version_patch=" + $VersionPatch) >> $Env:GITHUB_OUTPUT;
+          dotnet tool install --global wix --version 6.0.1
+          wix extension add --global WixToolset.UI.wixext/6.0.1 WixToolset.Util.wixext/6.0.1
 
-      - name: Build all
-        env:
-          CI_VERSION: ${{ steps.checktag.outputs.version }}
-          CI_VERSION_MAJOR: ${{ steps.checktag.outputs.version_major }}
-          CI_VERSION_MINOR: ${{ steps.checktag.outputs.version_minor }}
-          CI_VERSION_PATCH: ${{ steps.checktag.outputs.version_patch }}
-        run: |
-          cd ${{ github.workspace }}
-          .\build_all.ps1
+      - name: Build
+        run: .\build_all.ps1
 
       - name: Upload installers
         uses: actions/upload-artifact@v5
         with:
           name: installers
-          path: |
-            .\install\*.msi
+          path: build/installer/*.msi
 
       - name: Upload unpacked
         uses: actions/upload-artifact@v5
         with:
           name: unpacked
-          path: |
-            .\build\oht-*\*.dll
-            .\build\oht-*\*.exe
-            .\build\oht-*\*.pdb
+          path: build/*/bin

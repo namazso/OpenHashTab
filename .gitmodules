@@ -1,9 +1,0 @@
-[submodule "OpenHashTab/compile-time-regular-expressions"]
-	path = OpenHashTab/compile-time-regular-expressions
-	url = https://github.com/hanickadot/compile-time-regular-expressions.git
-[submodule "OpenHashTab/concurrentqueue"]
-	path = OpenHashTab/concurrentqueue
-	url = https://github.com/cameron314/concurrentqueue.git
-[submodule "OpenHashTab/tiny-json"]
-	path = OpenHashTab/tiny-json
-	url = https://github.com/rafagafe/tiny-json.git

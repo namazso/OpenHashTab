@@ -1,0 +1,65 @@
+{
+    "version": 6,
+    "configurePresets": [
+        {
+            "name": "base",
+            "hidden": true,
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/${presetName}",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release",
+                "CMAKE_SYSTEM_NAME": "Windows",
+                "CMAKE_C_COMPILER": "clang-cl",
+                "CMAKE_CXX_COMPILER": "clang-cl",
+                "CMAKE_RC_COMPILER": "llvm-rc",
+                "CMAKE_EXE_LINKER_FLAGS_INIT": "/lldignoreenv",
+                "CMAKE_SHARED_LINKER_FLAGS_INIT": "/lldignoreenv",
+                "CMAKE_MODULE_LINKER_FLAGS_INIT": "/lldignoreenv"
+            }
+        },
+        {
+            "name": "x86",
+            "inherits": "base",
+            "cacheVariables": {
+                "CMAKE_SYSTEM_PROCESSOR": "x86",
+                "CMAKE_C_COMPILER_TARGET": "i686-pc-windows-msvc",
+                "CMAKE_CXX_COMPILER_TARGET": "i686-pc-windows-msvc",
+                "CMAKE_ASM_COMPILER_TARGET": "i686-pc-windows-msvc"
+            }
+        },
+        {
+            "name": "x64",
+            "inherits": "base",
+            "cacheVariables": {
+                "CMAKE_SYSTEM_PROCESSOR": "AMD64",
+                "CMAKE_C_COMPILER_TARGET": "x86_64-pc-windows-msvc",
+                "CMAKE_CXX_COMPILER_TARGET": "x86_64-pc-windows-msvc",
+                "CMAKE_ASM_COMPILER_TARGET": "x86_64-pc-windows-msvc"
+            }
+        },
+        {
+            "name": "ARM64",
+            "inherits": "base",
+            "cacheVariables": {
+                "CMAKE_SYSTEM_PROCESSOR": "ARM64",
+                "CMAKE_C_COMPILER_TARGET": "aarch64-pc-windows-msvc",
+                "CMAKE_CXX_COMPILER_TARGET": "aarch64-pc-windows-msvc",
+                "CMAKE_ASM_COMPILER_TARGET": "aarch64-pc-windows-msvc"
+            }
+        }
+    ],
+    "buildPresets": [
+        {
+            "name": "x86",
+            "configurePreset": "x86"
+        },
+        {
+            "name": "x64",
+            "configurePreset": "x64"
+        },
+        {
+            "name": "ARM64",
+            "configurePreset": "ARM64"
+        }
+    ]
+}

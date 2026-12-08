@@ -70,7 +70,7 @@ Add a `DWORD` named `ForceDisableVT` to `HKEY_LOCAL_MACHINE\SOFTWARE\OpenHashTab
 
 [Latest release](https://github.com/namazso/OpenHashTab/releases/latest)
 
-[Latest development build](https://nightly.link/namazso/OpenHashTab/workflows/ci/master/setup.zip)
+[Latest development build](https://nightly.link/namazso/OpenHashTab/workflows/ci/master/installers.zip)
 
 [Development builds](https://github.com/namazso/OpenHashTab/actions?query=branch%3Amaster)
 
@@ -86,7 +86,18 @@ Translate the project at [Weblate](https://hosted.weblate.org/projects/openhasht
 
 ## Building
 
-See [build_all.ps1](build_all.ps1)
+Requirements:
+
+* Visual Studio 2022 or later with the MSVC build tools and ATL for x86, x64 and ARM64, and the Windows SDK
+* LLVM, CMake 3.28 or later, Ninja and NASM on `PATH`
+* For the installers: PowerShell 7.4 or later and WiX Toolset 6 with its UI and Util extensions, see the [CI workflow](.github/workflows/ci.yml) for the exact commands
+
+Each architecture has a CMake preset (`x86`, `x64`, `ARM64`). They work from any shell, a developer command prompt is not needed:
+
+    cmake --preset x64
+    cmake --build --preset x64
+
+The binaries end up in `build\x64\bin`. [build_all.ps1](build_all.ps1) builds all three architectures and packages them into the installers in `build\installer`. If the `AUTHENTICODE_SIGN` environment variable names a command, it is run with the path of every binary and installer to sign it.
 
 ## Relationship to HashTab
 
@@ -112,4 +123,4 @@ All original code in this repo is licensed under the following license, unless e
     You should have received a copy of the GNU General Public License
     along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 
-This software also contains or uses code from various other sources, for a complete list see [InstallerLicense.rtf](InstallerLicense.rtf)
+This software also contains or uses code from various other sources, for a complete list see [InstallerLicense.rtf](Setup/InstallerLicense.rtf)

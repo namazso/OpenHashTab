@@ -14,12 +14,8 @@
 # You should have received a copy of the GNU General Public License
 # along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 
-cmake_minimum_required(VERSION 3.14)
+add_library(LegacyAlgorithms STATIC LegacyHasher.cpp)
 
-project(LegacyAlgorithms)
+target_include_directories(LegacyAlgorithms PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
-add_library(${PROJECT_NAME} STATIC LegacyHasher.cpp)
-
-target_include_directories(${PROJECT_NAME} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-
-target_link_libraries(${PROJECT_NAME} PUBLIC Algorithms)
+target_link_libraries(LegacyAlgorithms PUBLIC Algorithms)
