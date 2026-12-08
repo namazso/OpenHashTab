@@ -21,13 +21,16 @@ struct Settings;
 namespace vt {
   bool CheckForToS(Settings* settings, HWND hwnd);
 
-  struct Result {
+  struct Report {
     std::string permalink;
-    FileHashTask* file{};
     int positives{};
     int total{};
     bool found{};
   };
 
-  std::list<Result> Query(const std::list<FileHashTask*>& files, size_t algo);
+  using Reports = std::unordered_map<std::string, Report>;
+
+  std::string MakeQuery(const std::list<FileHashTask*>& files, size_t algo);
+
+  Reports Query(const std::string& query);
 }

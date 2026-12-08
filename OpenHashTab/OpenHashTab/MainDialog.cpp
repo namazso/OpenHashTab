@@ -340,6 +340,7 @@ INT_PTR MainDialog::DlgProc(UINT msg, WPARAM wparam, LPARAM lparam) {
     { &MainDialog::OnNeedAdjust,        WM_WINDOWPOSCHANGED },
     { &MainDialog::OnAllFilesFinished,  wnd::WM_USER_ALL_FILES_FINISHED, wnd::Match_w, wnd::k_user_magic_wparam },
     { &MainDialog::OnFileProgress,      wnd::WM_USER_FILE_PROGRESS, wnd::Match_w, wnd::k_user_magic_wparam },
+    { &MainDialog::OnVTFinished,        wnd::WM_USER_VT_FINISHED, wnd::Match_w, wnd::k_user_magic_wparam },
     { &MainDialog::OnStatusUpdateTimer, WM_TIMER,   wnd::Match_w,   k_status_update_timer_id },
     { &MainDialog::OnHashListNotify,    WM_NOTIFY,  wnd::Match_w,   IDC_HASH_LIST },
     { &MainDialog::OnHashEditChanged,   WM_COMMAND, wnd::Match_wlh, MAKELONG(IDC_EDIT_HASH, EN_CHANGE) },
@@ -624,25 +625,45 @@ INT_PTR MainDialog::OnVTClicked(UINT, WPARAM, LPARAM) {
         MB_ICONERROR | MB_OK
       );
     } else {
-      try {
-        const auto result = vt::Query(l, *algo);
-        for (const auto& r : result)
-          AddItemToFileList(
-            r.file->GetDisplayName().c_str(),
-            r.found ? utl::FormatString(L"VT (%d/%d)", r.positives, r.total).c_str() : L"VT",
-            r.found ? utl::UTF8ToWide(r.permalink.c_str()).c_str() : utl::GetString(IDS_VT_NOT_FOUND).c_str(),
-            (LPARAM)0
-          );
-        Button_Enable(_hwnd_BUTTON_VT, false);
-      } catch (const std::runtime_error& e) {
-        MessageBoxW(
-          _hwnd,
-          utl::UTF8ToWide(e.what()).c_str(),
-          L"Runtime error",
-          MB_ICONERROR | MB_OK
-        );
-      }
+      Button_Enable(_hwnd_BUTTON_VT, false);
+      _vt_algorithm = static_cast<size_t>(*algo);
+      _vt_reports = wnd::RunInBackground(_hwnd, wnd::WM_USER_VT_FINISHED, [query = vt::MakeQuery(l, _vt_algorithm)] {
+        return vt::Query(query);
+      });
     }
+  }
+
+  return FALSE;
+}
+
+INT_PTR MainDialog::OnVTFinished(UINT, WPARAM, LPARAM) {
+  if (!_vt_reports.valid())
+    return FALSE;
+
+  try {
+    const auto reports = _vt_reports.get();
+    for (const auto& file : _prop_page->GetFiles()) {
+      if (file->GetError())
+        continue;
+      const auto report = reports.find(utl::HashBytesToString<char>(file->GetHashResult()[_vt_algorithm]));
+      if (report == reports.end())
+        continue;
+      const auto& r = report->second;
+      AddItemToFileList(
+        file->GetDisplayName().c_str(),
+        r.found ? utl::FormatString(L"VT (%d/%d)", r.positives, r.total).c_str() : L"VT",
+        r.found ? utl::UTF8ToWide(r.permalink.c_str()).c_str() : utl::GetString(IDS_VT_NOT_FOUND).c_str(),
+        (LPARAM)0
+      );
+    }
+  } catch (const std::runtime_error& e) {
+    Button_Enable(_hwnd_BUTTON_VT, true);
+    MessageBoxW(
+      _hwnd,
+      utl::UTF8ToWide(e.what()).c_str(),
+      L"Runtime error",
+      MB_ICONERROR | MB_OK
+    );
   }
 
   return FALSE;

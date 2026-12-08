@@ -75,6 +75,7 @@
 #include <cassert>
 #include <cstdint>
 #include <filesystem>
+#include <future>
 #include <list>
 #include <memory>
 #include <mutex>

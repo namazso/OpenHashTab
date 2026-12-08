@@ -22,8 +22,31 @@ namespace wnd {
 
   enum UserWindowMessages : UINT {
     WM_USER_ALL_FILES_FINISHED = WM_USER,
-    WM_USER_FILE_PROGRESS
+    WM_USER_FILE_PROGRESS,
+    WM_USER_VT_FINISHED,
+    WM_USER_UPDATE_CHECK_FINISHED
   };
+
+  template <typename Fn>
+  std::future<std::invoke_result_t<Fn>> RunInBackground(HWND hwnd, UINT message, Fn fn) {
+    struct Task {
+      std::packaged_task<std::invoke_result_t<Fn>()> work;
+      HWND hwnd;
+      UINT message;
+    };
+
+    const PTP_SIMPLE_CALLBACK callback = [](PTP_CALLBACK_INSTANCE, void* context) {
+      const std::unique_ptr<Task> task{static_cast<Task*>(context)};
+      task->work();
+      PostMessageW(task->hwnd, task->message, k_user_magic_wparam, 0);
+    };
+
+    const auto task = new Task{std::packaged_task<std::invoke_result_t<Fn>()>{std::move(fn)}, hwnd, message};
+    auto result = task->work.get_future();
+    if (!TrySubmitThreadpoolCallback(callback, task, utl::GetCallbackEnvironment()))
+      callback(nullptr, task);
+    return result;
+  }
 
 #define MAKE_IDC_MEMBER(hwnd, name) HWND _hwnd_##name = GetDlgItem(hwnd, IDC_##name)
 

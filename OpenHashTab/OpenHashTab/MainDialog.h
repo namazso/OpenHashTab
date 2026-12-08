@@ -16,6 +16,7 @@
 #pragma once
 #include "hash_colors.h"
 #include "utl.h"
+#include "virustotal.h"
 #include "wnd.h"
 
 class Exporter;
@@ -71,6 +72,8 @@ class MainDialog {
   volatile bool _pasting{};
   HashColorType _check_against_color{HashColorType::Unknown};
   utl::UniqueBrush _check_against_brush{};
+  std::future<vt::Reports> _vt_reports{};
+  size_t _vt_algorithm{};
 
   static INT_PTR CustomDrawListView(LPARAM lparam, HWND list);
   static LRESULT CALLBACK HashEditSubclassProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam, UINT_PTR id, DWORD_PTR ref);
@@ -103,6 +106,7 @@ private:
   INT_PTR OnExportClicked(UINT, WPARAM, LPARAM);
   INT_PTR OnCancelClicked(UINT, WPARAM, LPARAM);
   INT_PTR OnVTClicked(UINT, WPARAM, LPARAM);
+  INT_PTR OnVTFinished(UINT, WPARAM, LPARAM);
   INT_PTR OnSummaryClicked(UINT, WPARAM, LPARAM);
   INT_PTR OnClose(UINT, WPARAM, LPARAM);
   INT_PTR OnNeedAdjust(UINT, WPARAM, LPARAM);

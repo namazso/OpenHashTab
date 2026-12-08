@@ -57,55 +57,54 @@ static std::string EscapeJsonString(std::string_view str) {
   return escaped;
 }
 
-std::list<vt::Result> vt::Query(const std::list<FileHashTask*>& files, size_t algo) {
-  std::string query_str;
-  {
-    std::stringstream query;
-    query << "[";
-    bool first = true;
-    for (const auto& h : files) {
-      if (h->GetError() != 0)
-        continue;
+std::string vt::MakeQuery(const std::list<FileHashTask*>& files, size_t algo) {
+  std::stringstream query;
+  query << "[";
+  bool first = true;
+  for (const auto& h : files) {
+    if (h->GetError() != 0)
+      continue;
 
-      if (first)
-        first = false;
-      else
-        query << ",";
+    if (first)
+      first = false;
+    else
+      query << ",";
 
-      const auto hash = utl::HashBytesToString<char>(h->GetHashResult()[algo]);
+    const auto hash = utl::HashBytesToString<char>(h->GetHashResult()[algo]);
 
-      const auto ft = h->GetCreationTime();
-      SYSTEMTIME st{};
-      FileTimeToSystemTime(&ft, &st);
+    const auto ft = h->GetCreationTime();
+    SYSTEMTIME st{};
+    FileTimeToSystemTime(&ft, &st);
 
-      query << utl::FormatString(R"({
+    query << utl::FormatString(R"({
         "autostart_location": "",
         "autostart_entry": "",
         "hash": "%s",
         "image_path": "%s",
         "creation_datetime": "%04u-%02u-%02u %02u:%02u:%02u"
         })",
-                                 hash.c_str(),
-                                 EscapeJsonString(utl::WideToUTF8(h->GetDisplayName().c_str())).c_str(),
-                                 st.wYear,
-                                 st.wMonth,
-                                 st.wDay,
-                                 st.wHour,
-                                 st.wMinute,
-                                 st.wSecond);
-    }
-    query << "]";
-    query_str = query.str();
+                               hash.c_str(),
+                               EscapeJsonString(utl::WideToUTF8(h->GetDisplayName().c_str())).c_str(),
+                               st.wYear,
+                               st.wMonth,
+                               st.wDay,
+                               st.wHour,
+                               st.wMinute,
+                               st.wSecond);
   }
+  query << "]";
+  return query.str();
+}
 
+vt::Reports vt::Query(const std::string& query) {
   HTTPRequest r{};
   r.user_agent = L"" VT_USERAGENT;
   r.server_name = L"www.virustotal.com";
   r.method = L"POST";
   r.uri = L"/partners/sysinternals/file-reports?\x0061\x0070\x0069\x006b\x0065\x0079=" VT_MAGICNUMBERS;
   r.headers = L"Content-Type: application/json\r\n";
-  r.body = query_str.c_str();
-  r.body_size = static_cast<DWORD>(query_str.size());
+  r.body = query.c_str();
+  r.body_size = static_cast<DWORD>(query.size());
 
   const auto reply = DoHTTPS(r);
 
@@ -141,12 +140,12 @@ std::list<vt::Result> vt::Query(const std::list<FileHashTask*>& files, size_t al
       reply.body.c_str()
     ));
 
-  std::unordered_map<std::string, Result> result_map;
+  Reports reports;
   for (auto j_child = json_getChild(j_data); j_child; j_child = json_getSibling(j_child)) {
     const auto j_found = json_getProperty(j_child, "found");
     const auto j_hash = json_getProperty(j_child, "hash");
     if (j_found && j_hash && json_getType(j_found) == JSON_BOOLEAN && json_getType(j_hash) == JSON_TEXT) {
-      Result res{};
+      Report res{};
       if (json_getBoolean(j_found)) {
         res.found = true;
         const auto j_permalink = json_getProperty(j_child, "permalink");
@@ -160,19 +159,9 @@ std::list<vt::Result> vt::Query(const std::list<FileHashTask*>& files, size_t al
         if (j_total && json_getType(j_total) == JSON_INTEGER)
           res.total = static_cast<int>(json_getInteger(j_total));
       }
-      result_map[json_getValue(j_hash)] = res;
+      reports[json_getValue(j_hash)] = res;
     }
   }
 
-  std::list<Result> result;
-  for (const auto f : files) {
-    const auto res = result_map.find(utl::HashBytesToString<char>(f->GetHashResult()[algo]));
-    if (res != end(result_map)) {
-      auto copy = res->second;
-      copy.file = f;
-      result.push_back(copy);
-    }
-  }
-
-  return result;
+  return reports;
 }

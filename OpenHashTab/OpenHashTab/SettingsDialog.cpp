@@ -52,6 +52,8 @@ static constexpr SettingCheckbox s_boxes[] =
 
 #undef CTLSTR
 
+static constexpr utl::Version k_current_version{OHT_VERSION_MAJOR, OHT_VERSION_MINOR, OHT_VERSION_PATCH};
+
 static bool DoColorButton(HWND owner, RegistrySetting<COLORREF>& setting) {
   static COLORREF defcolors[16] = {
     RGB(45, 170, 23),
@@ -177,40 +179,16 @@ INT_PTR SettingsDialog::DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam) {
       return TRUE;
     }
     if (code == BN_CLICKED && id == IDC_BUTTON_CHECK_FOR_UPDATES) {
-      try {
-        static constexpr auto current = utl::Version{OHT_VERSION_MAJOR, OHT_VERSION_MINOR, OHT_VERSION_PATCH};
-        if constexpr (current.AsNumber() == 0) {
-          MessageBoxW(
-            _hwnd,
-            utl::GetString(IDS_UPDATE_DISABLED_IN_DEV_BUILD).c_str(),
-            utl::GetString(IDS_ERROR).c_str(),
-            MB_OK | MB_ICONERROR
-          );
-        } else if (const auto v = utl::GetLatestVersion(); v > current)
-          utl::FormattedMessageBox(
-            _hwnd,
-            utl::GetString(IDS_UPDATE_AVAILABLE_TITLE).c_str(),
-            MB_OK | MB_ICONINFORMATION,
-            utl::GetString(IDS_UPDATE_AVAILABLE_TEXT).c_str(),
-            v.major,
-            v.minor,
-            v.patch
-          );
-        else
-          MessageBoxW(
-            _hwnd,
-            utl::GetString(IDS_UPDATE_NEWEST_TEXT).c_str(),
-            utl::GetString(IDS_UPDATE_NEWEST_TITLE).c_str(),
-            MB_OK
-          );
-
-      } catch (const std::runtime_error& e) {
+      if constexpr (k_current_version.AsNumber() == 0) {
         MessageBoxW(
           _hwnd,
-          utl::UTF8ToWide(e.what()).c_str(),
-          L"Runtime error",
-          MB_ICONERROR | MB_OK
+          utl::GetString(IDS_UPDATE_DISABLED_IN_DEV_BUILD).c_str(),
+          utl::GetString(IDS_ERROR).c_str(),
+          MB_OK | MB_ICONERROR
         );
+      } else {
+        Button_Enable(_hwnd_BUTTON_CHECK_FOR_UPDATES, false);
+        _latest_version = wnd::RunInBackground(_hwnd, wnd::WM_USER_UPDATE_CHECK_FINISHED, &utl::GetLatestVersion);
       }
       break;
     }
@@ -267,6 +245,38 @@ INT_PTR SettingsDialog::DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam) {
         SW_SHOW
       );
       return TRUE;
+    }
+    break;
+
+  case wnd::WM_USER_UPDATE_CHECK_FINISHED:
+    if (wParam == wnd::k_user_magic_wparam && _latest_version.valid()) {
+      Button_Enable(_hwnd_BUTTON_CHECK_FOR_UPDATES, true);
+      try {
+        if (const auto v = _latest_version.get(); v > k_current_version)
+          utl::FormattedMessageBox(
+            _hwnd,
+            utl::GetString(IDS_UPDATE_AVAILABLE_TITLE).c_str(),
+            MB_OK | MB_ICONINFORMATION,
+            utl::GetString(IDS_UPDATE_AVAILABLE_TEXT).c_str(),
+            v.major,
+            v.minor,
+            v.patch
+          );
+        else
+          MessageBoxW(
+            _hwnd,
+            utl::GetString(IDS_UPDATE_NEWEST_TEXT).c_str(),
+            utl::GetString(IDS_UPDATE_NEWEST_TITLE).c_str(),
+            MB_OK
+          );
+      } catch (const std::runtime_error& e) {
+        MessageBoxW(
+          _hwnd,
+          utl::UTF8ToWide(e.what()).c_str(),
+          L"Runtime error",
+          MB_ICONERROR | MB_OK
+        );
+      }
     }
     break;
 
