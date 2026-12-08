@@ -53,7 +53,6 @@ static constexpr uint64_t as_param[] = {Params...};
 
 LegacyHashAlgorithm::AlgorithmsType& LegacyHashAlgorithm::Algorithms() {
   // these are what I found with a quick FTP search
-  static const char* const no_exts[] = {nullptr};
   static const char* const crc32_exts[] = {"crc32", "sfv", nullptr};
   static const char* const md5_exts[] = {"md5", "md5sum", "md5sums", nullptr};
   static const char* const ripemd160_exts[] = {"ripemd160", "ripemd160sum", nullptr};
@@ -76,11 +75,20 @@ LegacyHashAlgorithm::AlgorithmsType& LegacyHashAlgorithm::Algorithms() {
   static const char* const xxh3_64_exts[] = {"xxh3-64", "xxh3", "xxh3sum", "xxhash3sum", nullptr};
   static const char* const xxh3_128_exts[] = {"xxh3-128", "xxh128", "xxh128sum", "xxhash128sum", nullptr};
   static const char* const md4_exts[] = {"md4", "md4sum", "md4sums", nullptr};
+  static const char* const crc64_exts[] = {"crc64", nullptr};
+  static const char* const k12_256_exts[] = {"k12-256", nullptr};
+  static const char* const k12_512_exts[] = {"k12-512", nullptr};
+  static const char* const blake3_512_exts[] = {"blake3-512", nullptr};
+  static const char* const gost12_256_exts[] = {"gost12-256", nullptr};
+  static const char* const gost12_512_exts[] = {"gost12-512", nullptr};
+  static const char* const ed2k_exts[] = {"ed2k", nullptr};
+  static const char* const ed2k_old_exts[] = {"ed2k-old", nullptr};
+  static const char* const quickxorhash_exts[] = {"quickxorhash", nullptr};
 
   static LegacyHashAlgorithm algorithms[] =
     {
       {"CRC32", 4, crc32_exts, "CRC32"},
-      {"CRC64", 8, no_exts, "CRC64"},
+      {"CRC64", 8, crc64_exts, "CRC64"},
       {"XXH32", 4, xxh32_exts, "XXH32"},
       {"XXH64", 8, xxh64_exts, "XXH64"},
       {"XXH3-64", 8, xxh3_64_exts, "XXH3-64", nullptr, "XXH3_"},
@@ -99,15 +107,15 @@ LegacyHashAlgorithm::AlgorithmsType& LegacyHashAlgorithm::Algorithms() {
       {"SHA3-384", 48, sha3_384_exts, "Keccak", as_param<832, 768, 384, 0x06>},
       {"SHA3-512", 64, sha3_512_exts, "Keccak", as_param<576, 1024, 512, 0x06>},
       {"K12-264", 33, k12_264_exts, "K12", as_param<264>},
-      {"K12-256", 32, no_exts, "K12", as_param<256>},
-      {"K12-512", 64, no_exts, "K12", as_param<512>},
+      {"K12-256", 32, k12_256_exts, "K12", as_param<256>},
+      {"K12-512", 64, k12_512_exts, "K12", as_param<512>},
       {"BLAKE3", 32, blake3_exts, "BLAKE3", as_param<256>},
-      {"BLAKE3-512", 64, no_exts, "BLAKE3", as_param<512>},
-      {"GOST 2012 (256)", 32, no_exts, "GOST 2012 (256)"},
-      {"GOST 2012 (512)", 64, no_exts, "GOST 2012 (512)"},
-      {"eD2k", 16, no_exts, "eD2k"},
-      {"eD2k (Old)", 16, no_exts, "eD2k (Old)"},
-      {"QuickXorHash", 20, no_exts, "QuickXorHash"},
+      {"BLAKE3-512", 64, blake3_512_exts, "BLAKE3", as_param<512>},
+      {"GOST 2012 (256)", 32, gost12_256_exts, "GOST 2012 (256)"},
+      {"GOST 2012 (512)", 64, gost12_512_exts, "GOST 2012 (512)"},
+      {"eD2k", 16, ed2k_exts, "eD2k"},
+      {"eD2k (Old)", 16, ed2k_old_exts, "eD2k (Old)"},
+      {"QuickXorHash", 20, quickxorhash_exts, "QuickXorHash"},
   };
 
   return algorithms;

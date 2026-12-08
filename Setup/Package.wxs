@@ -225,6 +225,51 @@
                 <?define Extensions = "xxh128;xxh128sum;xxhash128sum;xxh3-128"?>
                 <?include FileType.wxi?>
 
+                <?define Description = "CRC64 Sum File"?>
+                <?define ContentType = "application/x-crc64sum"?>
+                <?define Extensions = "crc64"?>
+                <?include FileType.wxi?>
+
+                <?define Description = "KangarooTwelve-256 Sum File"?>
+                <?define ContentType = "application/x-k12-256sum"?>
+                <?define Extensions = "k12-256"?>
+                <?include FileType.wxi?>
+
+                <?define Description = "KangarooTwelve-512 Sum File"?>
+                <?define ContentType = "application/x-k12-512sum"?>
+                <?define Extensions = "k12-512"?>
+                <?include FileType.wxi?>
+
+                <?define Description = "BLAKE3-512 Sum File"?>
+                <?define ContentType = "application/x-blake3-512sum"?>
+                <?define Extensions = "blake3-512"?>
+                <?include FileType.wxi?>
+
+                <?define Description = "GOST 2012 (256) Sum File"?>
+                <?define ContentType = "application/x-gost12-256sum"?>
+                <?define Extensions = "gost12-256"?>
+                <?include FileType.wxi?>
+
+                <?define Description = "GOST 2012 (512) Sum File"?>
+                <?define ContentType = "application/x-gost12-512sum"?>
+                <?define Extensions = "gost12-512"?>
+                <?include FileType.wxi?>
+
+                <?define Description = "eD2k Sum File"?>
+                <?define ContentType = "application/x-ed2ksum"?>
+                <?define Extensions = "ed2k"?>
+                <?include FileType.wxi?>
+
+                <?define Description = "eD2k (Old) Sum File"?>
+                <?define ContentType = "application/x-ed2k-oldsum"?>
+                <?define Extensions = "ed2k-old"?>
+                <?include FileType.wxi?>
+
+                <?define Description = "QuickXorHash Sum File"?>
+                <?define ContentType = "application/x-quickxorhashsum"?>
+                <?define Extensions = "quickxorhash"?>
+                <?include FileType.wxi?>
+
                 <!-- corz checksum -->
                 <?define Description = "Checksum File"?>
                 <?define ContentType = "application/x-corz-checksum"?>

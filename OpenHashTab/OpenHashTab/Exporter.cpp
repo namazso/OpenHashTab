@@ -43,10 +43,7 @@ public:
 
   [[nodiscard]] const char* GetName() const override { return LegacyHashAlgorithm::Algorithms()[idx].GetName(); }
 
-  [[nodiscard]] const char* GetExtension() const override {
-    const auto v = LegacyHashAlgorithm::Algorithms()[idx].GetExtensions()[0];
-    return v ? v : "sums";
-  }
+  [[nodiscard]] const char* GetExtension() const override { return LegacyHashAlgorithm::Algorithms()[idx].GetExtensions()[0]; }
 };
 
 class SFVExporter : public Exporter {
