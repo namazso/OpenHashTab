@@ -240,34 +240,30 @@ HANDLE utl::OpenForRead(const std::wstring& file, bool async) {
 }
 
 DWORD utl::SetClipboardText(HWND hwnd, std::wstring_view text) {
-  DWORD error;
+  struct GlobalDeleter {
+    void operator()(HGLOBAL memory) const { GlobalFree(memory); }
+  };
 
-  if (OpenClipboard(hwnd)) {
-    EmptyClipboard();
+  std::unique_ptr<void, GlobalDeleter> memory{GlobalAlloc(GMEM_MOVEABLE, (text.size() + 1) * sizeof(wchar_t))};
+  if (!memory)
+    return GetLastError();
 
-    const auto len = text.length();
+  const auto buffer = static_cast<wchar_t*>(GlobalLock(memory.get()));
+  if (!buffer)
+    return GetLastError();
+  *std::copy(text.begin(), text.end(), buffer) = 0;
+  GlobalUnlock(memory.get());
 
-    if (const auto cb = GlobalAlloc(GMEM_MOVEABLE, (len + 1) * sizeof(wchar_t))) {
-      // Lock the handle and copy the text to the buffer.
-      if (const auto lcb = static_cast<LPWSTR>(GlobalLock(cb))) {
-        memcpy(lcb, text.data(), (len + 1) * sizeof(wchar_t));
-        lcb[len] = 0;
-        const auto ref = GlobalUnlock(cb);
-        error = GetLastError();
-        if (ref != 0 || error == ERROR_SUCCESS) {
-          // Place the handle on the clipboard.
-          if (SetClipboardData(CF_UNICODETEXT, cb) == nullptr)
-            error = GetLastError();
-        }
-      } else
-        error = GetLastError();
-    } else
-      error = GetLastError();
+  if (!OpenClipboard(hwnd))
+    return GetLastError();
 
-    CloseClipboard();
-  } else
+  DWORD error = ERROR_SUCCESS;
+  if (EmptyClipboard() && SetClipboardData(CF_UNICODETEXT, memory.get()))
+    (void)memory.release();
+  else
     error = GetLastError();
 
+  CloseClipboard();
   return error;
 }
 
