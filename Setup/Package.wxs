@@ -65,7 +65,7 @@
                 Name="UninstallString" Type="raw" />
         </Property>
 
-        <CustomAction Id="UninstallInnoSetup" Directory="INSTALLDIR" Execute="deferred"
+        <CustomAction Id="UninstallInnoSetup" Directory="TARGETDIR" Execute="deferred"
             Impersonate="$(var.Impersonate)"
             ExeCommand="[INNO_UNINSTALL] /VERYSILENT /SUPPRESSMSGBOXES /NORESTART" />
 
