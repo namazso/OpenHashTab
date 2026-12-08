@@ -586,7 +586,7 @@ INT_PTR MainDialog::OnExportClicked(UINT, WPARAM, LPARAM) {
     const auto path_and_basename = _prop_page->GetSumfileDefaultSavePathAndBaseName();
     const auto name = path_and_basename.second + L"." + ext;
     const auto is_shift = !!HIBYTE(GetKeyState(VK_SHIFT));
-    const auto sumfile_path = is_shift
+    const auto sumfile_path = is_shift && !path_and_basename.first.empty()
                                 ? path_and_basename.first + name
                                 : utl::SaveDialog(_hwnd, path_and_basename.first.c_str(), name.c_str());
     if (!sumfile_path.empty()) {
