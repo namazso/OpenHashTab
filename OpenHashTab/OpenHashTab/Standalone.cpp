@@ -52,7 +52,7 @@ int RunStandaloneDialog(const std::list<std::wstring>& files, HWND parent, int s
 }
 
 // rundll32 OpenHashTab.dll,StandaloneEntry <args>
-extern "C" __declspec(dllexport) int APIENTRY StandaloneEntryW(
+extern "C" int APIENTRY StandaloneEntryW(
   _In_opt_ HWND hWnd,
   _In_ HINSTANCE hRunDLLInstance,
   _In_ LPCWSTR lpCmdLine,

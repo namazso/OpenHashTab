@@ -51,6 +51,7 @@ target_compile_options(OpenHashTab PRIVATE
 target_link_options(OpenHashTab PRIVATE
         /EXPORT:DllCanUnloadNow
         /EXPORT:DllGetClassObject
+        /EXPORT:StandaloneEntryW
         /DELAYLOAD:winhttp.dll
         )
 
