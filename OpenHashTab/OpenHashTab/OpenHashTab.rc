@@ -200,16 +200,18 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "namazso"
       VALUE "FileDescription", "OpenHashTab Shell Extension"
+      VALUE "FileVersion", OHT_VERSION_NUMBER
       VALUE "InternalName", "OpenHashTab.dll"
       VALUE "LegalCopyright", "(c) namazso. Licensed under GNU GPLv3 or (at your option) later."
       VALUE "OriginalFilename", "OpenHashTab.dll"
       VALUE "ProductName", "OpenHashTab"
+      VALUE "ProductVersion", OHT_VERSION
     END
   END
 
   BLOCK "VarFileInfo"
   BEGIN
-    VALUE "Translation", 0x409, 1252
+    VALUE "Translation", 0x409, 1200
   END
 END
 
