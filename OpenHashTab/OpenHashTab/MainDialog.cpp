@@ -295,8 +295,18 @@ std::vector<std::vector<uint8_t>> MainDialog::FindHashes(std::wstring_view text)
 }
 
 void MainDialog::CopyToClipboard(std::wstring_view text) {
-  if (utl::SetClipboardText(_hwnd, text) == ERROR_SUCCESS)
+  const auto error = utl::SetClipboardText(_hwnd, text);
+  if (error == ERROR_SUCCESS)
     SetTempStatus(utl::GetString(IDS_COPIED).c_str(), 1000);
+  else
+    utl::FormattedMessageBox(
+      _hwnd,
+      L"Error",
+      MB_ICONERROR | MB_OK,
+      L"utl::SetClipboardText returned with error %08X: %s",
+      error,
+      utl::ErrorToString(error).c_str()
+    );
 }
 
 void MainDialog::SetTempStatus(LPCWSTR status, UINT time) {
@@ -770,7 +780,7 @@ INT_PTR MainDialog::OnClipboardClicked(UINT, WPARAM, LPARAM) {
   const auto exporter = GetSelectedExporter(_hwnd_COMBO_EXPORT);
   if (!_prop_page->GetFiles().empty() && exporter) {
     const auto str = GetSumfileAsString(exporter, true);
-    utl::SetClipboardText(_hwnd, utl::UTF8ToWide(str.c_str()));
+    CopyToClipboard(utl::UTF8ToWide(str.c_str()));
   }
 
   return FALSE;
