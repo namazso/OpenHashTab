@@ -67,8 +67,6 @@ LegacyHashAlgorithm::AlgorithmsType& LegacyHashAlgorithm::Algorithms() {
   static const char* const sha3_256_exts[] = {"sha3-256", nullptr};
   static const char* const sha3_384_exts[] = {"sha3-384", nullptr};
   static const char* const k12_264_exts[] = {"k12-264", nullptr};
-  static const char* const ph128_264_exts[] = {"ph128-264", nullptr};
-  static const char* const ph256_528_exts[] = {"ph256-528", nullptr};
   static const char* const blake3_exts[] = {"blake3", "blake3sum", nullptr};
   static const char* const blake2sp_exts[] = {"blake2sp", nullptr};
   static const char* const xxh32_exts[] = {"xxh32", nullptr};
@@ -101,8 +99,6 @@ LegacyHashAlgorithm::AlgorithmsType& LegacyHashAlgorithm::Algorithms() {
       {"K12-264", 33, k12_264_exts, "K12", as_param<264>},
       {"K12-256", 32, no_exts, "K12", as_param<256>},
       {"K12-512", 64, no_exts, "K12", as_param<512>},
-      {"PH128-264", 33, ph128_264_exts, "PH128", as_param<8192, 264>},
-      {"PH256-528", 66, ph256_528_exts, "PH256", as_param<8192, 528>},
       {"BLAKE3", 32, blake3_exts, "BLAKE3", as_param<256>},
       {"BLAKE3-512", 64, no_exts, "BLAKE3", as_param<512>},
       {"GOST 2012 (256)", 32, no_exts, "GOST 2012 (256)"},

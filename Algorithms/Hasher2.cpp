@@ -29,7 +29,6 @@
 extern "C" {
 #include "KeccakHash.h"
 #include "KangarooTwelve.h"
-#include "SP800-185.h"
 }
 #include "firstparty/blake2sp.h"
 #include "firstparty/crc32.h"
@@ -538,86 +537,6 @@ public:
   }
 };
 
-class ParallelHash128HashContext final : public HashContext
-{
-  ParallelHash_Instance ctx{};
-
-public:
-  constexpr static const char* k_params[] = {
-    "Block length",
-    "Bits"
-  };
-
-  static size_t ParamCheck(const uint64_t* params)
-  {
-    if (params[0] > std::numeric_limits<size_t>::max() || params[1] > std::numeric_limits<size_t>::max())
-      return 0;
-    ParallelHash_Instance ctx{};
-    const auto result = ParallelHash128_Initialize(&ctx, (size_t)params[0], (size_t)params[1], nullptr, 0);
-    return result == 0 ? (size_t)(params[1] / 8) : 0;
-  }
-
-  ParallelHash128HashContext(const uint64_t* params)
-  {
-    ParallelHash128_Initialize(&ctx, (size_t)params[0], (size_t)params[1], nullptr, 0);
-  }
-
-  void Update(const void* data, size_t size)
-  {
-    UpdateInBits(data, size, [this](const BitSequence* bytes, BitLength bits) { ParallelHash128_Update(&ctx, bytes, bits); });
-  }
-
-  void Finish(uint8_t* out)
-  {
-    ParallelHash128_Final(&ctx, out);
-  }
-
-  size_t GetOutputSize()
-  {
-    return ctx.fixedOutputLength / 8;
-  }
-};
-
-class ParallelHash256HashContext final : public HashContext
-{
-  ParallelHash_Instance ctx{};
-
-public:
-  constexpr static const char* k_params[] = {
-    "Block length",
-    "Bits"
-  };
-
-  static size_t ParamCheck(const uint64_t* params)
-  {
-    if (params[0] > std::numeric_limits<size_t>::max() || params[1] > std::numeric_limits<size_t>::max() || (size_t)params[1] % 8 != 0)
-      return 0;
-    ParallelHash_Instance ctx{};
-    const auto result = ParallelHash256_Initialize(&ctx, (size_t)params[0], (size_t)params[1], nullptr, 0);
-    return result == 0 ? (size_t)(params[1] / 8) : 0;
-  }
-
-  ParallelHash256HashContext(const uint64_t* params)
-  {
-    ParallelHash256_Initialize(&ctx, (size_t)params[0], (size_t)params[1], nullptr, 0);
-  }
-
-  void Update(const void* data, size_t size)
-  {
-    UpdateInBits(data, size, [this](const BitSequence* bytes, BitLength bits) { ParallelHash256_Update(&ctx, bytes, bits); });
-  }
-
-  void Finish(uint8_t* out)
-  {
-    ParallelHash256_Final(&ctx, out);
-  }
-
-  size_t GetOutputSize()
-  {
-    return ctx.fixedOutputLength / 8;
-  }
-};
-
 template <unsigned Bits>
 class GOST34112012HashContext final : public HashContext
 {
@@ -806,8 +725,6 @@ constexpr HashAlgorithm k_algorithms[] = {
   make_algorithm<Blake2SpHashContext>("BLAKE2sp", true),
   make_algorithm<KeccakHashContext>("Keccak", true),
   make_algorithm<KangarooTwelveHashContext>("K12", true),
-  make_algorithm<ParallelHash128HashContext>("PH128", true),
-  make_algorithm<ParallelHash256HashContext>("PH256", true),
   make_algorithm<Blake3HashContext>("BLAKE3", true),
   make_algorithm<GOST34112012_256HashContext>("GOST 2012 (256)", true),
   make_algorithm<GOST34112012_512HashContext>("GOST 2012 (512)", true),

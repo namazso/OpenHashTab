@@ -6,7 +6,6 @@ set(FILES
         ${LIB}/high/KangarooTwelve/KangarooTwelve.c
         ${LIB}/high/Keccak/FIPS202/KeccakHash.c
         ${LIB}/high/Keccak/KeccakSponge.c
-        ${LIB}/high/Keccak/SP800-185/SP800-185.c
         ${LIB}/high/TurboSHAKE/TurboSHAKE.c
         )
 
@@ -16,7 +15,6 @@ set(INCLUDES
         ${LIB}/high/KangarooTwelve
         ${LIB}/high/Keccak
         ${LIB}/high/Keccak/FIPS202
-        ${LIB}/high/Keccak/SP800-185
         ${LIB}/high/TurboSHAKE
         ${LIB}/low/common
         ${LIB}/low/KeccakP-1600/common

@@ -23,8 +23,8 @@
 
 class LegacyHashAlgorithm {
 public:
-  static constexpr auto k_count = 31;
-  static constexpr auto k_max_size = 66;
+  static constexpr auto k_count = 29;
+  static constexpr auto k_max_size = 64;
 
   using AlgorithmsType = LegacyHashAlgorithm[k_count];
 

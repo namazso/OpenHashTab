@@ -195,16 +195,6 @@
                 <?define Extensions = "k12-264"?>
                 <?include FileType.wxi?>
 
-                <?define Description = "ParallelHash128-264 Sum File"?>
-                <?define ContentType = "application/x-ph128-264sum"?>
-                <?define Extensions = "ph128-264"?>
-                <?include FileType.wxi?>
-
-                <?define Description = "ParallelHash256-528 Sum File"?>
-                <?define ContentType = "application/x-ph256-528sum"?>
-                <?define Extensions = "ph256-528"?>
-                <?include FileType.wxi?>
-
                 <?define Description = "BLAKE3 Sum File"?>
                 <?define ContentType = "application/x-blake3sum"?>
                 <?define Extensions = "blake3;blake3sum"?>

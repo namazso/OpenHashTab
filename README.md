@@ -8,7 +8,7 @@ OpenHashTab is a shell extension for conveniently calculating and checking file 
 
 ## Features
 
-* Support for 28 algorithms, see **Algorithms**
+* Support for 26 algorithms, see **Algorithms**
 * High performance hash calculation
 * Native Windows looks
 * High DPI screen support
@@ -63,7 +63,6 @@ Add a `DWORD` named `ForceDisableVT` to `HKEY_LOCAL_MACHINE\SOFTWARE\OpenHashTab
 * SHA-3 (SHA3-224, SHA3-256, SHA3-384, SHA3-512)
 * BLAKE3 (256 bit, 512 bit)
 * KangarooTwelve (264 bit, 256 bit, 512 bit)
-* ParallelHash128 (264 bit) and ParallelHash256 (528 bit)
 * Streebog (GOST R 34.11-12) (256 bit, 512 bit)
 
 ## Download
