@@ -20,6 +20,8 @@ namespace detail {
   DWORD GetMachineSettingDWORD(const char* name, DWORD default_value);
   DWORD GetSettingDWORD(const char* name, DWORD default_value);
   void SetSettingDWORD(const char* name, DWORD new_value);
+  // Empty if the value does not exist or is not a string.
+  std::wstring GetSettingString(const char* name);
 }
 
 // 4 byte arbitrary setting storage

@@ -31,71 +31,63 @@ function(sanitize_string IN_VAR OUT_VAR)
     set(${OUT_VAR} "${OUT}" PARENT_SCOPE)
 endfunction()
 
-function(lang_json_to_include JSON DEFAULT_JSON LANGIDS OUT_VAR)
-    string(JSON LANGID GET "${JSON}" langid)
-    string(JSON SUBLANGID GET "${JSON}" sublangid)
+set(STRINGS_FILE "${CMAKE_SOURCE_DIR}/Localization/strings.json")
 
-    list(FILTER LANGIDS INCLUDE REGEX "^${LANGID}$")
-    list(LENGTH LANGIDS LANGID_COUNT)
-    if (LANGID_COUNT EQUAL 1 AND NOT "${JSON}" STREQUAL "${DEFAULT_JSON}")
-        set(SUBLANGID "SUBLANG_NEUTRAL")
+# The locale that has to have every string. It is the first one in k_locales.
+set(DEFAULT_LOCALE "en")
+
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${STRINGS_FILE}")
+
+file(READ "${STRINGS_FILE}" STRINGS_JSON)
+string(JSON KEY_COUNT LENGTH "${STRINGS_JSON}")
+math(EXPR KEY_MAX "${KEY_COUNT} - 1")
+
+set(LOCALES "${DEFAULT_LOCALE}")
+
+foreach (KEY_IDX RANGE ${KEY_MAX})
+    string(JSON KEY MEMBER "${STRINGS_JSON}" ${KEY_IDX})
+    string(JSON STRINGS GET "${STRINGS_JSON}" "${KEY}" strings)
+
+    string(JSON DEFAULT_VALUE ERROR_VARIABLE VALUE_ERROR GET "${STRINGS}" "${DEFAULT_LOCALE}")
+    if ((NOT "${VALUE_ERROR}" STREQUAL "NOTFOUND") OR ("${DEFAULT_VALUE}" STREQUAL ""))
+        message(FATAL_ERROR "${STRINGS_FILE}: ${KEY} has no ${DEFAULT_LOCALE} string")
     endif ()
 
-    string(JSON STRINGS GET "${JSON}" strings)
-    string(JSON DEFAULT_STRINGS GET "${DEFAULT_JSON}" strings)
-    string(JSON STRINGS_COUNT LENGTH "${DEFAULT_STRINGS}")
-
-    set(RESULT "LANGUAGE ")
-    string(APPEND RESULT "${LANGID}")
-    string(APPEND RESULT ", ")
-    string(APPEND RESULT "${SUBLANGID}")
-    string(APPEND RESULT " \\\nSTRINGTABLE \\\nBEGIN \\\n")
-
-    math(EXPR STRINGS_MAX "${STRINGS_COUNT} - 1")
-
-    foreach (IDX RANGE ${STRINGS_MAX})
-        string(JSON KEY MEMBER "${DEFAULT_STRINGS}" "${IDX}")
-        string(JSON DEFAULT_VALUE GET "${DEFAULT_STRINGS}" "${KEY}")
-        string(JSON VALUE ERROR_VARIABLE VALUE_ERROR GET "${STRINGS}" "${KEY}")
-        if ((NOT "${VALUE_ERROR}" STREQUAL "NOTFOUND") OR ("${VALUE}" STREQUAL ""))
-            set(VALUE "${DEFAULT_VALUE}")
+    string(JSON LOCALE_COUNT LENGTH "${STRINGS}")
+    math(EXPR LOCALE_MAX "${LOCALE_COUNT} - 1")
+    foreach (LOCALE_IDX RANGE ${LOCALE_MAX})
+        string(JSON LOCALE MEMBER "${STRINGS}" ${LOCALE_IDX})
+        # Windows language names only have this shape, so anything else would never be picked.
+        if (NOT "${LOCALE}" MATCHES "^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$")
+            message(FATAL_ERROR "${STRINGS_FILE}: ${KEY} has a string for \"${LOCALE}\", which is not a language name like en-US")
         endif ()
-        sanitize_string("${VALUE}" VALUE)
-        string(APPEND RESULT "\tIDS_${KEY}\t\"${VALUE}\" \\\n")
+
+        string(JSON VALUE GET "${STRINGS}" "${LOCALE}")
+        # An empty string stands for a missing translation.
+        if (NOT "${VALUE}" STREQUAL "")
+            sanitize_string("${VALUE}" VALUE)
+            list(APPEND LOCALES "${LOCALE}")
+            string(APPEND CASES_${LOCALE} "  case IDS_${KEY}:\n    return L\"${VALUE}\";\n")
+        endif ()
     endforeach ()
-
-    string(APPEND RESULT "END \\\n")
-    set(${OUT_VAR} "${RESULT}" PARENT_SCOPE)
-endfunction()
-
-set(LOCALES_DIR "${CMAKE_SOURCE_DIR}/Localization")
-
-file(GLOB LOCALES CONFIGURE_DEPENDS "${LOCALES_DIR}/*.json")
-
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${LOCALES})
-
-# TODO: Since we're using the undocumented RtlGetString, maybe the defaulting could be moved into code.
-file(READ "${LOCALES_DIR}/en-us.json" DEFAULT_LOCALE_JSON)
-
-set(LOCALE_INCLUDE_CONTENT "#define LANGUAGES_IMPL \\\n")
-
-set(LOCALE_LANGIDS "")
-
-foreach (LOCALE ${LOCALES})
-    file(READ "${LOCALE}" LOCALE_JSON)
-    string(JSON LANGID GET "${LOCALE_JSON}" langid)
-    list(APPEND LOCALE_LANGIDS "${LANGID}")
 endforeach ()
 
+list(REMOVE_DUPLICATES LOCALES)
+
+set(LOCALE_INCLUDE_CONTENT "")
+set(LOCALE_TABLE "")
+
 foreach (LOCALE ${LOCALES})
-    file(READ "${LOCALE}" LOCALE_JSON)
-    lang_json_to_include("${LOCALE_JSON}" "${DEFAULT_LOCALE_JSON}" "${LOCALE_LANGIDS}" INCL)
-    string(APPEND LOCALE_INCLUDE_CONTENT ${INCL})
+    string(MAKE_C_IDENTIFIER "${LOCALE}" IDENTIFIER)
+    string(APPEND LOCALE_INCLUDE_CONTENT "static const wchar_t* strings_${IDENTIFIER}(UINT id) {\n  switch (id) {\n${CASES_${LOCALE}}  default:\n    return nullptr;\n  }\n}\n\n")
+    string(APPEND LOCALE_TABLE "  {L\"${LOCALE}\", strings_${IDENTIFIER}},\n")
 endforeach ()
+
+string(APPEND LOCALE_INCLUDE_CONTENT "static constexpr Locale k_locales[] = {\n${LOCALE_TABLE}};\n")
 
 set(LOCALE_INCLUDE_DIR "${CMAKE_CURRENT_BINARY_DIR}/locale")
 
-file(CONFIGURE OUTPUT "${LOCALE_INCLUDE_DIR}/Localization.h" CONTENT "${LOCALE_INCLUDE_CONTENT}" @ONLY)
+file(CONFIGURE OUTPUT "${LOCALE_INCLUDE_DIR}/Localization.inc" CONTENT "${LOCALE_INCLUDE_CONTENT}" @ONLY)
 
 add_library(Localization INTERFACE)
 

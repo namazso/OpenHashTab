@@ -65,6 +65,20 @@ void detail::SetSettingDWORD(const char* name, DWORD new_value) {
   );
 }
 
+std::wstring detail::GetSettingString(const char* name) {
+  const auto value_name = utl::UTF8ToWide(name);
+  std::wstring value;
+  DWORD size = 0;
+  if (RegGetValueW(HKEY_CURRENT_USER, k_reg_path, value_name.c_str(), RRF_RT_REG_SZ, nullptr, nullptr, &size) == ERROR_SUCCESS) {
+    value.resize(size / sizeof(wchar_t));
+    if (RegGetValueW(HKEY_CURRENT_USER, k_reg_path, value_name.c_str(), RRF_RT_REG_SZ, nullptr, value.data(), &size) != ERROR_SUCCESS)
+      value.clear();
+    // The size RegGetValueW asked for includes the terminator.
+    value.resize(wcslen(value.c_str()));
+  }
+  return value;
+}
+
 Settings::Settings() {
   bool defaults[LegacyHashAlgorithm::k_count]{};
   for (const auto name : {"MD5", "SHA-1", "SHA-256", "SHA-512"})

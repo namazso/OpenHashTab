@@ -1,6 +1,6 @@
 # OpenHashTab
 
-[![License](https://img.shields.io/github/license/namazso/OpenHashTab)](COPYING) [![Weblate translation status](https://hosted.weblate.org/widgets/openhashtab/-/main/svg-badge.svg)](https://hosted.weblate.org/projects/openhashtab/main/) [![Downloads](https://img.shields.io/github/downloads/namazso/OpenHashTab/total)](https://github.com/namazso/OpenHashTab/releases/latest) [![GitHub Version](https://img.shields.io/github/v/release/namazso/OpenHashTab)](https://github.com/namazso/OpenHashTab/releases/latest) [![Chocolatey Version](https://img.shields.io/chocolatey/v/openhashtab)](https://chocolatey.org/packages/openhashtab/) ![Commits since release](https://img.shields.io/github/commits-since/namazso/OpenHashTab/latest/master)
+[![License](https://img.shields.io/github/license/namazso/OpenHashTab)](COPYING) [![Downloads](https://img.shields.io/github/downloads/namazso/OpenHashTab/total)](https://github.com/namazso/OpenHashTab/releases/latest) [![GitHub Version](https://img.shields.io/github/v/release/namazso/OpenHashTab)](https://github.com/namazso/OpenHashTab/releases/latest) [![Chocolatey Version](https://img.shields.io/chocolatey/v/openhashtab)](https://chocolatey.org/packages/openhashtab/) ![Commits since release](https://img.shields.io/github/commits-since/namazso/OpenHashTab/latest/master)
 
 ## About
 
@@ -13,7 +13,6 @@ OpenHashTab is a shell extension for conveniently calculating and checking file 
 * Native Windows looks
 * High DPI screen support
 * Long path support\*
-* Multilingual (Consider contributing to translation!)
 * Check hashes against VirusTotal with a button
 * Hash checking against a checksum file (Supported: hex hash next to file, \*sum output (hex or base64), corz .hash, SFV)
 * Hash export to file or clipboard (Supported: \*sum output, corz .hash, SFV)
@@ -44,7 +43,7 @@ Most of the actions should be obvious. Some not-so-obvious features are listed h
 
 #### Override Windows language selection
 
-Add a `DWORD` named `LangIdOverride` to `HKEY_CURRENT_USER\SOFTWARE\OpenHashTab` (create if it does not exist) with your preferred [LCID](https://docs.microsoft.com/en-us/openspecs/windows_protocols/ms-lcid/70feba9f-294e-491e-b6eb-56532684c37f)
+Add a string value named `LanguageOverride` to `HKEY_CURRENT_USER\SOFTWARE\OpenHashTab` (create if it does not exist) with your preferred [language name](https://learn.microsoft.com/en-us/windows/win32/intl/language-names), for example `en-US`
 
 #### Disable VirusTotal button for all users on a machine
 
@@ -76,12 +75,6 @@ Add a `DWORD` named `ForceDisableVT` to `HKEY_LOCAL_MACHINE\SOFTWARE\OpenHashTab
 ## Screenshot
 
 ![Screenshot](https://github.com/namazso/OpenHashTab/assets/8676443/727943b2-8070-4dcc-b0a4-e1149fca0245) ![Algorithms](https://github.com/namazso/OpenHashTab/assets/8676443/878c9b30-ed94-4d8b-9370-75b3be02e2cb)
-
-## Translation
-
-![Weblate translation status](https://hosted.weblate.org/widgets/openhashtab/-/main/multi-auto.svg)
-
-Translate the project at [Weblate](https://hosted.weblate.org/projects/openhashtab/main/)
 
 ## Building
 

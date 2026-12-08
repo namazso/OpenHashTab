@@ -17,75 +17,66 @@
 
 #include "Settings.h"
 
-extern "C" NTSTATUS NTAPI LdrResSearchResource(
-  PVOID ImageBase,
-  PULONG_PTR ResourcePath,
-  ULONG ResourcePathLength,
-  ULONG Flags,
-  PVOID* Resource,
-  PULONG_PTR Size,
-  PVOID Reserved1,
-  PVOID Reserved2
-);
+namespace {
+  struct Locale {
+    // A Windows language name, like "en-US" or the neutral "en"
+    const wchar_t* name;
+    // Returns nullptr for a string the locale does not have
+    const wchar_t* (*string)(UINT id);
+  };
 
-static NTSTATUS load_string(
-  HINSTANCE instance,
-  USHORT string_id,
-  ULONG lang_id,
-  PCWCH* out_ptr,
-  PUSHORT out_cch
-) {
-  *out_ptr = nullptr;
-  *out_cch = 0;
-  ULONG_PTR path[4];
-  path[0] = (ULONG_PTR)RT_STRING;
-  path[1] = ((USHORT)string_id >> 4) + 1;
-  path[2] = lang_id;
-  path[3] = (USHORT)string_id;
-  PVOID resource{};
-  ULONG_PTR size{};
-  NTSTATUS status = LdrResSearchResource(
-    instance,
-    path,
-    4,
-    1,
-    &resource,
-    &size,
-    nullptr,
-    nullptr
-  );
-  if (status == STATUS_INVALID_PARAMETER_3) {
-    // win7 workaround
+// k_locales, generated from Localization/strings.json. The first one is en, which has every string.
+#include <Localization.inc>
 
-    status = LdrResSearchResource(
-      instance,
-      path,
-      3,
-      1,
-      &resource,
-      &size,
-      nullptr,
-      nullptr
-    );
+  using LocaleList = std::array<const Locale*, std::size(k_locales)>;
+} // namespace
+
+// The language names to look for strings under, best first.
+static std::vector<std::wstring> PreferredLanguages() {
+  std::vector<std::wstring> languages;
+
+  // Windows puts the parents of each language it lists right after it, so do the same for the override. The
+  // chain normally ends at the invariant locale, whose name is empty, but a custom locale may loop instead.
+  auto name = detail::GetSettingString("LanguageOverride");
+  while (!name.empty() && std::ranges::find(languages, name) == languages.end()) {
+    languages.push_back(name);
+    wchar_t parent[LOCALE_NAME_MAX_LENGTH];
+    if (!GetLocaleInfoEx(name.c_str(), LOCALE_SPARENT, parent, static_cast<int>(std::size(parent))))
+      break;
+    name = parent;
   }
-  if (NT_SUCCESS(status) && resource) {
-    const size_t table_index = string_id & 0xF;
-    const auto words_begin = (PUSHORT)resource;
-    const auto words_end = words_begin + size / sizeof(USHORT);
-    size_t i = 0;
-    for (auto it = words_begin; it < words_end - 1;) {
-      const auto len = *it;
-      it += 1;
-      if (i == table_index) {
-        *out_ptr = (PCWCH)it;
-        *out_cch = len;
-        return STATUS_SUCCESS;
-      }
-      it += len;
-      ++i;
-    }
+
+  // With both fallback flags this is the list the resource loader goes through, neutral languages included.
+  constexpr DWORD flags = MUI_LANGUAGE_NAME | MUI_MERGE_USER_FALLBACK | MUI_MERGE_SYSTEM_FALLBACK;
+  ULONG count = 0;
+  ULONG size = 0;
+  if (GetThreadPreferredUILanguages(flags, &count, nullptr, &size)) {
+    std::wstring buffer(size, L'\0');
+    if (GetThreadPreferredUILanguages(flags, &count, buffer.data(), &size))
+      for (auto language = buffer.c_str(); *language; language += wcslen(language) + 1)
+        languages.emplace_back(language);
   }
-  return status;
+
+  return languages;
+}
+
+// The locales to take strings from, best first. Only names Windows asks for are matched, the way the resource
+// loader does it: a regional variant gets the strings of its neutral language, never those of another region.
+static LocaleList PickLocales() {
+  LocaleList picked{};
+  auto end = picked.begin();
+  const auto pick = [&](const Locale& locale) {
+    if (std::find(picked.begin(), end, &locale) == end)
+      *end++ = &locale;
+  };
+
+  for (const auto& language : PreferredLanguages())
+    for (const auto& locale : k_locales)
+      if (_wcsicmp(language.c_str(), locale.name) == 0)
+        pick(locale);
+  pick(k_locales[0]);
+
+  return picked;
 }
 
 PTP_CALLBACK_ENVIRON utl::GetCallbackEnvironment() {
@@ -122,14 +113,13 @@ int utl::FormattedMessageBox(HWND hwnd, LPCWSTR caption, UINT type, _In_z_ _Prin
 }
 
 std::wstring utl::GetString(UINT id) {
-  static ULONG langid_override = detail::GetSettingDWORD("LangIdOverride", 0);
-  PCWCH v{};
-  USHORT len{};
-  const ULONG langids[] = {langid_override, static_cast<ULONG>(MAKELANGID(PRIMARYLANGID(langid_override), SUBLANG_NEUTRAL)), 0};
-  for (const auto langid : langids)
-    if (NT_SUCCESS(load_string(GetInstance(), (USHORT)id, langid, &v, &len)))
-      break;
-  return {v, v + len};
+  static const auto locales = PickLocales();
+  // Unused entries at the end of the list are null.
+  for (const auto locale : locales)
+    if (locale)
+      if (const auto text = locale->string(id))
+        return text;
+  return {};
 }
 
 std::wstring utl::GetWindowTextString(HWND hwnd) {
