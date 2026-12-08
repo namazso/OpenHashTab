@@ -136,49 +136,25 @@ HRESULT STDMETHODCALLTYPE COpenHashTabShlExt::Initialize(
     ICC_WIN95_CLASSES};
   InitCommonControlsEx(&iccex);
 
-  // Read the list of folders from the data object. They're stored in HDROP
-  // form, so just get the HDROP handle and then use the drag 'n' drop APIs
-  // on it.
-  FORMATETC etc{
-    CF_HDROP,
-    nullptr,
-    DVASPECT_CONTENT,
-    -1,
-    TYMED_HGLOBAL};
-  STGMEDIUM stg;
-  if (FAILED(data->GetData(&etc, &stg)))
+  CComPtr<IShellItemArray> items;
+  if (FAILED(SHCreateShellItemArrayFromDataObject(data, IID_PPV_ARGS(&items))))
     return E_INVALIDARG;
-
-  // Get an HDROP handle.
-  const auto drop = static_cast<HDROP>(GlobalLock(stg.hGlobal));
-
-  if (!drop) {
-    ReleaseStgMedium(&stg);
-    return E_INVALIDARG;
-  }
 
   // Determine how many files are involved in this operation.
-  const auto file_count = DragQueryFileW(
-    drop,
-    0xFFFFFFFF,
-    nullptr,
-    0
-  );
-
-  const auto file_name_buf = std::make_unique<wchar_t[]>(PATHCCH_MAX_CCH);
+  DWORD file_count = 0;
+  if (FAILED(items->GetCount(&file_count)))
+    return E_INVALIDARG;
 
   for (auto i = 0u; i < file_count; i++) {
     // Get the next filename.
-    if (0 == DragQueryFileW(drop, i, file_name_buf.get(), static_cast<UINT>(PATHCCH_MAX_CCH)))
+    CComPtr<IShellItem> item;
+    CComHeapPtr<wchar_t> file_name;
+    if (FAILED(items->GetItemAt(i, &item)) || FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &file_name)))
       continue;
 
     // Add the filename to our list of files to act on.
-    _files_raw.emplace_back(file_name_buf.get());
+    _files_raw.emplace_back(utl::StripLongPathPrefix(file_name.m_pData));
   }
-
-  // Release resources.
-  GlobalUnlock(stg.hGlobal);
-  ReleaseStgMedium(&stg);
 
   // If we found any files we can work with, return S_OK.  Otherwise,
   // return E_FAIL, so we don't get called again for this right-click
