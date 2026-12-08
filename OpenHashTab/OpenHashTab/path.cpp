@@ -73,7 +73,7 @@ static std::wstring AbsolutePath(const std::wstring& path) {
   return ret == 0 ? path : std::wstring{pbuf.get()};
 }
 
-ProcessedFileList ProcessEverything(std::list<std::wstring> list, const Settings* settings) {
+ProcessedFileList ProcessEverything(std::list<std::wstring> list, const Settings* settings, const LegacyHashAlgorithm::Selection& algorithms) {
   ProcessedFileList pfl;
 
   std::transform(list.begin(), list.end(), list.begin(), AbsolutePath);
@@ -211,7 +211,7 @@ not_a_directory:
       // Look for sumfile for this file. If we're already processing a sumfile, don't look for one for security.
       if (pfl.sumfile_type == -2 && settings->look_for_sumfiles) {
         for (auto i = 0u; i < LegacyHashAlgorithm::k_count; ++i) {
-          if (!settings->algorithms[i])
+          if (!algorithms[i])
             continue;
 
           for (auto ext = LegacyHashAlgorithm::Algorithms()[i].GetExtensions(); *ext; ++ext) {

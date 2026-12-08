@@ -28,7 +28,7 @@ protected:
 public:
   [[nodiscard]] virtual const char* GetName() const = 0;
   [[nodiscard]] virtual const char* GetExtension() const = 0;
-  virtual bool IsEnabled(Settings* settings) const = 0;
+  virtual bool IsEnabled(const LegacyHashAlgorithm::Selection& algorithms) const = 0;
   virtual std::string GetExportString(
     Settings* settings,
     bool for_clipboard,

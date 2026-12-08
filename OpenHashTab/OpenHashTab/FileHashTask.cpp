@@ -107,7 +107,7 @@ FileHashTask::FileHashTask(Coordinator* prop_page, const std::wstring& path, Pro
 
   for (auto i = 0u; i < LegacyHashAlgorithm::k_count; ++i) {
     _lparam_idx[i] = static_cast<uint8_t>(i);
-    if (_prop_page->settings.algorithms[i]) {
+    if (_prop_page->enabled_algorithms[i]) {
       _hash_contexts[i] = LegacyHashAlgorithm::Algorithms()[i].MakeContext();
       if (!_hash_contexts[i].IsInitialized())
         _error = ERROR_NOT_ENOUGH_MEMORY;

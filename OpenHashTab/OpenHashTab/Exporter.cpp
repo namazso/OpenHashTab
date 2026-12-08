@@ -37,7 +37,7 @@ public:
   constexpr SumfileExporter(size_t idx)
       : idx(idx) {}
 
-  bool IsEnabled(Settings* settings) const override { return settings->algorithms[idx]; }
+  bool IsEnabled(const LegacyHashAlgorithm::Selection& algorithms) const override { return algorithms[idx]; }
 
   std::string GetExportString(Settings* settings, bool for_clipboard, const std::list<FileHashTask*>& files) const override;
 
@@ -52,7 +52,7 @@ public:
 
   [[nodiscard]] const char* GetName() const override { return "SFV (CRC32)"; }
 
-  bool IsEnabled(Settings* settings) const override { return settings->algorithms[LegacyHashAlgorithm::IdxByName("CRC32")]; }
+  bool IsEnabled(const LegacyHashAlgorithm::Selection& algorithms) const override { return algorithms[LegacyHashAlgorithm::IdxByName("CRC32")]; }
 
   std::string GetExportString(Settings* settings, bool for_clipboard, const std::list<FileHashTask*>& files) const override;
 
@@ -65,7 +65,7 @@ public:
 
   [[nodiscard]] const char* GetName() const override { return ".hash (corz)"; }
 
-  bool IsEnabled(Settings* settings) const override { return true; }
+  bool IsEnabled(const LegacyHashAlgorithm::Selection&) const override { return true; }
 
   std::string GetExportString(Settings* settings, bool for_clipboard, const std::list<FileHashTask*>& files) const override;
 

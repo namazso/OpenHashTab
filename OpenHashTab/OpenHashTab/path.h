@@ -41,4 +41,4 @@ struct ProcessedFileList {
   std::unordered_map<std::wstring, FileInfo> files;
 };
 
-ProcessedFileList ProcessEverything(std::list<std::wstring> list, const Settings* settings);
+ProcessedFileList ProcessEverything(std::list<std::wstring> list, const Settings* settings, const LegacyHashAlgorithm::Selection& algorithms);

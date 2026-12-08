@@ -394,15 +394,14 @@ INT_PTR MainDialog::OnInitDialog(UINT, WPARAM, LPARAM) {
       for (const auto& algo : LegacyHashAlgorithm::Algorithms())
         if (algo.GetSize() == hash_size) {
           ++existing;
-          enabled += _prop_page->settings.algorithms[algo.Idx()] ? 1 : 0;
+          enabled += _prop_page->enabled_algorithms[algo.Idx()] ? 1 : 0;
         }
       if (existing != 0 && (!_prop_page->settings.clipboard_autoenable_if_none || enabled == 0)) {
         if (_prop_page->settings.clipboard_autoenable_exclusive)
-          for (auto& setting : _prop_page->settings.algorithms)
-            setting.SetNoSave(false);
+          _prop_page->enabled_algorithms.fill(false);
         for (const auto& algo : LegacyHashAlgorithm::Algorithms())
           if (algo.GetSize() == hash_size)
-            _prop_page->settings.algorithms[algo.Idx()].SetNoSave(true);
+            _prop_page->enabled_algorithms[algo.Idx()] = true;
       }
     }
   }
@@ -411,7 +410,7 @@ INT_PTR MainDialog::OnInitDialog(UINT, WPARAM, LPARAM) {
   _prop_page->AddFiles();
 
   for (const auto& exporter : Exporter::k_exporters)
-    if (exporter->IsEnabled(&_prop_page->settings)) {
+    if (exporter->IsEnabled(_prop_page->enabled_algorithms)) {
       const auto item = ComboBox_AddString(_hwnd_COMBO_EXPORT, utl::UTF8ToWide(exporter->GetName()).c_str());
       ComboBox_SetItemData(_hwnd_COMBO_EXPORT, item, exporter);
     }

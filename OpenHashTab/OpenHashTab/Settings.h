@@ -65,8 +65,6 @@ public:
     _value = v;
     Store();
   }
-
-  void SetNoSave(T v) { _value = v; }
 };
 
 struct Settings {

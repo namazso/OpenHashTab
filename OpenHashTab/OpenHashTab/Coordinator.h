@@ -61,6 +61,7 @@ public:
   std::pair<std::wstring, std::wstring> GetSumfileDefaultSavePathAndBaseName();
 
   Settings settings;
+  LegacyHashAlgorithm::Selection enabled_algorithms{};
 };
 
 class PropPageCoordinator : public Coordinator {

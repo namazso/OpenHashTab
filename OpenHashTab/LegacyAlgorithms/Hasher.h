@@ -27,6 +27,7 @@ public:
   static constexpr auto k_max_size = 64;
 
   using AlgorithmsType = LegacyHashAlgorithm[k_count];
+  using Selection = std::array<bool, k_count>;
 
   static AlgorithmsType& Algorithms();
 

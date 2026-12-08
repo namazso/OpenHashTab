@@ -21,7 +21,9 @@
 #include "wnd.h"
 
 Coordinator::Coordinator(std::list<std::wstring> files)
-    : _files_raw(std::move(files)) {}
+    : _files_raw(std::move(files)) {
+  std::copy(std::begin(settings.algorithms), std::end(settings.algorithms), enabled_algorithms.begin());
+}
 
 Coordinator::~Coordinator() {
   Cancel();
@@ -65,7 +67,7 @@ void Coordinator::AddFile(const std::wstring& path, const ProcessedFileList::Fil
 }
 
 void Coordinator::AddFiles() {
-  _files = ProcessEverything(_files_raw, &settings);
+  _files = ProcessEverything(_files_raw, &settings, enabled_algorithms);
   const auto type = _files.sumfile_type;
   if (type != -2) {
     _is_sumfile = true;
@@ -76,14 +78,13 @@ void Coordinator::AddFiles() {
           size_expected[hash.size()] = true;
     if (type != -1) {
       if (settings.sumfile_algorithm_only)
-        for (auto& a : settings.algorithms)
-          a.SetNoSave(false);                    // disable all algorithms
-      settings.algorithms[type].SetNoSave(true); // enable algorithm the sumfile is made with
+        enabled_algorithms.fill(false);
+      enabled_algorithms[type] = true;
       size_expected[LegacyHashAlgorithm::Algorithms()[type].GetSize()] = false;
     }
     for (const auto& algorithm : LegacyHashAlgorithm::Algorithms())
       if (size_expected[algorithm.GetSize()])
-        settings.algorithms[algorithm.Idx()].SetNoSave(true);
+        enabled_algorithms[algorithm.Idx()] = true;
   }
   for (const auto& file : _files.files)
     AddFile(file.first, file.second);
