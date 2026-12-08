@@ -22,7 +22,6 @@
 
 #include <openssl/md4.h>
 #include <openssl/md5.h>
-#include <openssl/ripemd.h>
 #include <openssl/sha.h>
 #include <openssl/sha2.h>
 #include "Hasher2.h"
@@ -36,6 +35,7 @@ extern "C" {
 #include "firstparty/crc32.h"
 #include "firstparty/crc64.h"
 #include "firstparty/quickxorhash.h"
+#include "firstparty/ripemd160.h"
 #include "firstparty/streebog.h"
 
 #define XXH_STATIC_LINKING_ONLY
@@ -95,7 +95,6 @@ public:
 
 using Md4HashContext = BoringHashContext<MD4_CTX, MD4_DIGEST_LENGTH, &MD4_Init, &MD4_Update, &MD4_Final>;
 using Md5HashContext = BoringHashContext<MD5_CTX, MD5_DIGEST_LENGTH, &MD5_Init, &MD5_Update, &MD5_Final>;
-using RipeMD160HashContext = BoringHashContext<RIPEMD160_CTX, RIPEMD160_DIGEST_LENGTH, &RIPEMD160_Init, &RIPEMD160_Update, &RIPEMD160_Final>;
 using Sha1HashContext = BoringHashContext<SHA_CTX, SHA_DIGEST_LENGTH, &SHA1_Init, &SHA1_Update, &SHA1_Final>;
 using Sha224HashContext = BoringHashContext<SHA256_CTX, SHA224_DIGEST_LENGTH, &SHA224_Init, &SHA224_Update, &SHA224_Final>;
 using Sha256HashContext = BoringHashContext<SHA256_CTX, SHA256_DIGEST_LENGTH, &SHA256_Init, &SHA256_Update, &SHA256_Final>;
@@ -662,6 +661,27 @@ public:
   size_t GetOutputSize()
   {
     return QuickXorHash::k_digest_size;
+  }
+};
+
+class RipeMD160HashContext final : public HashContext
+{
+  Ripemd160 ctx{};
+
+public:
+  void Update(const void* data, size_t size)
+  {
+    ctx.Update(data, size);
+  }
+
+  void Finish(uint8_t* out)
+  {
+    ctx.Finish(out);
+  }
+
+  size_t GetOutputSize()
+  {
+    return Ripemd160::k_digest_size;
   }
 };
 

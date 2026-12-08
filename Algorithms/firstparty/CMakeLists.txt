@@ -3,5 +3,6 @@ add_library(firstparty_${ALGORITHMS_LEVEL} OBJECT
         crc32.cpp
         crc64.cpp
         quickxorhash.cpp
+        ripemd160.cpp
         streebog.cpp
         )
