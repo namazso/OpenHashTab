@@ -15,6 +15,15 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #include "https.h"
 
+extern "C" NTSTATUS NTAPI RtlGetVersion(PRTL_OSVERSIONINFOW version);
+
+static bool IsTls12EnabledByDefault() {
+  RTL_OSVERSIONINFOW version{};
+  version.dwOSVersionInfoSize = sizeof(version);
+  RtlGetVersion(&version);
+  return version.dwMajorVersion > 6 || (version.dwMajorVersion == 6 && version.dwMinorVersion >= 3);
+}
+
 static HINTERNET OpenSession(const wchar_t* user_agent) {
   static constexpr DWORD access_types[] = {WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY};
   for (const auto access_type : access_types) {
@@ -25,8 +34,13 @@ static HINTERNET OpenSession(const wchar_t* user_agent) {
       WINHTTP_NO_PROXY_BYPASS,
       0
     );
-    if (session)
+    if (session) {
+      if (!IsTls12EnabledByDefault()) {
+        DWORD protocols = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2;
+        WinHttpSetOption(session, WINHTTP_OPTION_SECURE_PROTOCOLS, &protocols, sizeof(protocols));
+      }
       return session;
+    }
   }
   return nullptr;
 }
