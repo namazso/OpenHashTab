@@ -27,11 +27,13 @@ LegacyHashAlgorithm::LegacyHashAlgorithm(
   size_t expected_size,
   const char* const* extensions,
   const char* alg_name,
-  const uint64_t* params
+  const uint64_t* params,
+  const char* sumfile_prefix
 )
     : _name(name)
     , _extensions(extensions)
-    , _params(params) {
+    , _params(params)
+    , _sumfile_prefix(sumfile_prefix) {
   UNREFERENCED_PARAMETER(expected_size);
   for (const auto& algorithm : GetHashAlgorithms()) {
     if (0 == strcmp(alg_name, algorithm.name)) {
@@ -81,7 +83,7 @@ LegacyHashAlgorithm::AlgorithmsType& LegacyHashAlgorithm::Algorithms() {
       {"CRC64", 8, no_exts, "CRC64"},
       {"XXH32", 4, xxh32_exts, "XXH32"},
       {"XXH64", 8, xxh64_exts, "XXH64"},
-      {"XXH3-64", 8, xxh3_64_exts, "XXH3-64"},
+      {"XXH3-64", 8, xxh3_64_exts, "XXH3-64", nullptr, "XXH3_"},
       {"XXH3-128", 16, xxh3_128_exts, "XXH3-128"},
       {"MD4", 16, md4_exts, "MD4"},
       {"MD5", 16, md5_exts, "MD5"},

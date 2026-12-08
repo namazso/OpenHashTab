@@ -50,6 +50,7 @@ private:
   const char* const* _extensions;
   const HashAlgorithm* _algorithm{};
   const uint64_t* _params{};
+  const char* _sumfile_prefix;
   uint32_t _size{};
   bool _is_secure{};
 
@@ -58,7 +59,8 @@ private:
     size_t expected_size,
     const char* const* extensions,
     const char* alg_name,
-    const uint64_t* params = nullptr
+    const uint64_t* params = nullptr,
+    const char* sumfile_prefix = ""
   );
 
 public:
@@ -74,6 +76,8 @@ public:
   constexpr uint32_t GetSize() const { return _size; }
 
   constexpr const char* const* GetExtensions() const { return _extensions; }
+
+  constexpr const char* GetSumfilePrefix() const { return _sumfile_prefix; }
 
   HashBox MakeContext() const;
 };

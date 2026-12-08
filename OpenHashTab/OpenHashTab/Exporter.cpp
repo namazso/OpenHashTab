@@ -160,7 +160,7 @@ static std::string GetExportStringSumfile(
       const auto hash = utl::HashBytesToString<char>(file->GetHashResult()[idx], uppercase);
       if (dot_hash_compatible)
         ss << "#" << hash_name_dothash[idx] << "#" << filename_original << "#1970.01.01@00.00:00" << line_end; // ISO8601 or gtfo
-      ss << hash << separator << filename << line_end;
+      ss << LegacyHashAlgorithm::Algorithms()[idx].GetSumfilePrefix() << hash << separator << filename << line_end;
     };
     if (!dot_hash)
       write_hash(algorithm);
