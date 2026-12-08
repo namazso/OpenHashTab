@@ -388,21 +388,26 @@ INT_PTR MainDialog::OnInitDialog(UINT, WPARAM, LPARAM) {
     const auto clip = utl::GetClipboardText(_hwnd);
     // just ignore stupid long clibpoard contents
     if (clip.size() < std::numeric_limits<short>::max()) {
-      const auto hash_size = utl::FindHashInString(std::wstring_view{clip}).size();
-      auto existing = 0u;
-      auto enabled = 0u;
-      for (const auto& algo : LegacyHashAlgorithm::Algorithms())
-        if (algo.GetSize() == hash_size) {
-          ++existing;
-          enabled += _prop_page->enabled_algorithms[algo.Idx()] ? 1 : 0;
+      const auto& algorithms = LegacyHashAlgorithm::Algorithms();
+      auto& enabled = _prop_page->enabled_algorithms;
+      bool size_found[LegacyHashAlgorithm::k_max_size + 1]{};
+      bool size_enabled[LegacyHashAlgorithm::k_max_size + 1]{};
+      for (const auto& hash : utl::FindHashesInString(clip))
+        if (hash.size() < std::size(size_found))
+          size_found[hash.size()] = true;
+      for (const auto& algo : algorithms)
+        if (enabled[algo.Idx()])
+          size_enabled[algo.GetSize()] = true;
+      const auto autoenable = [&](const LegacyHashAlgorithm& algo) {
+        return size_found[algo.GetSize()] && !(_prop_page->settings.clipboard_autoenable_if_none && size_enabled[algo.GetSize()]);
+      };
+      if (std::any_of(std::begin(algorithms), std::end(algorithms), autoenable))
+        for (const auto& algo : algorithms) {
+          if (autoenable(algo))
+            enabled[algo.Idx()] = true;
+          else if (_prop_page->settings.clipboard_autoenable_exclusive && !size_found[algo.GetSize()])
+            enabled[algo.Idx()] = false;
         }
-      if (existing != 0 && (!_prop_page->settings.clipboard_autoenable_if_none || enabled == 0)) {
-        if (_prop_page->settings.clipboard_autoenable_exclusive)
-          _prop_page->enabled_algorithms.fill(false);
-        for (const auto& algo : LegacyHashAlgorithm::Algorithms())
-          if (algo.GetSize() == hash_size)
-            _prop_page->enabled_algorithms[algo.Idx()] = true;
-      }
     }
   }
 
@@ -489,15 +494,11 @@ INT_PTR MainDialog::OnAllFilesFinished(UINT, WPARAM, LPARAM) {
 
   const auto clip = utl::GetClipboardText(_hwnd);
   // just ignore stupid long clipboard contents
-  if (clip.size() < std::numeric_limits<short>::max()) {
-    const auto find_hash = utl::FindHashInString(std::wstring_view{clip});
-    if (find_hash.size() >= 4) // at least 4 bytes for a valid hash
-    {
-      _pasting = true;
-      SetWindowTextW(_hwnd_EDIT_HASH, (clip.c_str()));
-      OnHashEditChanged(0, 0, 0); // fake a change as if the user pasted it
-      _pasting = false;
-    }
+  if (clip.size() < std::numeric_limits<short>::max() && !utl::FindHashesInString(clip).empty()) {
+    _pasting = true;
+    SetWindowTextW(_hwnd_EDIT_HASH, (clip.c_str()));
+    OnHashEditChanged(0, 0, 0); // fake a change as if the user pasted it
+    _pasting = false;
   }
 
   ListSort(ColIndex_Filename, false);
@@ -665,38 +666,39 @@ INT_PTR MainDialog::OnNeedAdjust(UINT, WPARAM, LPARAM) {
 
 INT_PTR MainDialog::OnHashEditChanged(UINT, WPARAM, LPARAM) {
   const auto edit_str = utl::GetWindowTextString(_hwnd_EDIT_HASH);
-  const auto find_hash =
-    _prop_page->settings.checkagainst_strict
-      ? utl::HashStringToBytes(std::wstring_view{edit_str})
-      : utl::FindHashInString(std::wstring_view{edit_str});
-  if (!find_hash.empty() && _prop_page->settings.checkagainst_autoformat && _pasting) {
+  std::vector<std::vector<uint8_t>> hashes;
+  if (!_prop_page->settings.checkagainst_strict)
+    hashes = utl::FindHashesInString(edit_str);
+  else if (auto hash = utl::HashStringToBytes(std::wstring_view{edit_str}); !hash.empty())
+    hashes.push_back(std::move(hash));
+
+  const FileHashTask* match_file = nullptr;
+  const LegacyHashAlgorithm* match_algorithm = nullptr;
+  for (const auto& file : _prop_page->GetFiles())
+    for (const auto& algorithm : LegacyHashAlgorithm::Algorithms()) {
+      const auto& result = file->GetHashResult()[algorithm.Idx()];
+      if (result.empty() || std::find(hashes.begin(), hashes.end(), result) == hashes.end())
+        continue;
+      if (!match_algorithm || (algorithm.IsSecure() && !match_algorithm->IsSecure())) {
+        match_file = file.get();
+        match_algorithm = &algorithm;
+      }
+    }
+
+  if (!hashes.empty() && _prop_page->settings.checkagainst_autoformat && _pasting) {
     _pasting = false;
-    const auto hash_str = utl::HashBytesToString<wchar_t>(find_hash, _prop_page->settings.display_uppercase);
+    const auto& hash = match_file ? match_file->GetHashResult()[match_algorithm->Idx()] : hashes.front();
+    const auto hash_str = utl::HashBytesToString<wchar_t>(hash, _prop_page->settings.display_uppercase);
     SetWindowTextW(_hwnd_EDIT_HASH, hash_str.c_str());
   }
   HashColorType color = HashColorType::Unknown;
   std::wstring text{};
-  if (!find_hash.empty()) {
+  if (match_file) {
+    color = match_algorithm->IsSecure() ? HashColorType::Match : HashColorType::Insecure;
+    text = utl::UTF8ToWide(match_algorithm->GetName()) + L" / " + match_file->GetDisplayName();
+  } else if (!hashes.empty()) {
     color = HashColorType::Mismatch;
     text = utl::GetString(IDS_NOMATCH);
-    bool found = false;
-    for (const auto& file : _prop_page->GetFiles()) {
-      const auto& result = file->GetHashResult();
-      for (auto i = 0; i < LegacyHashAlgorithm::k_count; ++i) {
-        if (!result[i].empty() && result[i] == find_hash) {
-          found = true;
-          if (LegacyHashAlgorithm::Algorithms()[i].IsSecure())
-            color = HashColorType::Match;
-          else
-            color = HashColorType::Insecure;
-          const auto algorithm_name = utl::UTF8ToWide(LegacyHashAlgorithm::Algorithms()[i].GetName());
-          text = algorithm_name + L" / " + file->GetDisplayName();
-          break;
-        }
-      }
-      if (found)
-        break;
-    }
   }
 
   SetWindowTextW(_hwnd_STATIC_CHECK_RESULT, text.c_str());

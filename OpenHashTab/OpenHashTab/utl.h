@@ -92,7 +92,7 @@ namespace utl {
     return res;
   }
 
-  std::vector<uint8_t> FindHashInString(std::wstring_view wv);
+  std::vector<std::vector<uint8_t>> FindHashesInString(std::wstring_view wv);
 
   template <typename Char>
   auto FormatStringV(const _In_z_ _Printf_format_string_ Char* fmt, va_list va) -> std::basic_string<Char> {
