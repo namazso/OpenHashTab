@@ -119,7 +119,12 @@
 
                 <RegistryValue Root="HKCR" Key="Applications\StandaloneStub.exe"
                     Name="FriendlyAppName" Value="$(var.ProductName)" Type="string" />
+            </Component>
+        </Feature>
 
+        <Feature Id="FileTypes" InstallDefault="local" AllowAdvertise="no"
+            Title="Associate with known sumfile formats" Level="1">
+            <Component Id="FileTypes" Directory="INSTALLDIR">
                 <?define Description = "SFV File"?>
                 <?define ContentType = "application/x-sfv"?>
                 <?define Extensions = "sfv"?>
