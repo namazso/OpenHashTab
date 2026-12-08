@@ -88,6 +88,16 @@ static NTSTATUS load_string(
   return status;
 }
 
+PTP_CALLBACK_ENVIRON utl::GetCallbackEnvironment() {
+  static TP_CALLBACK_ENVIRON environment = [] {
+    TP_CALLBACK_ENVIRON library_environment;
+    InitializeThreadpoolEnvironment(&library_environment);
+    SetThreadpoolCallbackLibrary(&library_environment, GetInstance());
+    return library_environment;
+  }();
+  return &environment;
+}
+
 std::vector<std::vector<uint8_t>> utl::FindHashesInString(std::wstring_view wv) {
   static constexpr auto runs = ctre::search_all<LR"(\b(?:[0-9a-f]{2})(?: ?+[0-9a-f]{2}){3,}+\b|\b(?:[0-9A-F]{2})(?: ?+[0-9A-F]{2}){3,}+\b)">;
   static constexpr auto groups = ctre::search_all<LR"([0-9a-fA-F]{8,}+)">;

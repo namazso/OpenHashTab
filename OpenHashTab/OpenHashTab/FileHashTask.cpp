@@ -137,7 +137,7 @@ FileHashTask::FileHashTask(Coordinator* prop_page, const std::wstring& path, Pro
   _threadpool_hash_work = CreateThreadpoolWork(
     HashWorkCallback,
     this,
-    nullptr
+    utl::GetCallbackEnvironment()
   );
 
   if (!_threadpool_hash_work) {
@@ -149,7 +149,7 @@ FileHashTask::FileHashTask(Coordinator* prop_page, const std::wstring& path, Pro
     _handle,
     IoCallback,
     this,
-    nullptr
+    utl::GetCallbackEnvironment()
   );
 
   if (!_threadpool_io) {

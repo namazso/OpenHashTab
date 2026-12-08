@@ -92,6 +92,8 @@ namespace utl {
     return res;
   }
 
+  PTP_CALLBACK_ENVIRON GetCallbackEnvironment();
+
   std::vector<std::vector<uint8_t>> FindHashesInString(std::wstring_view wv);
 
   template <typename Char>
