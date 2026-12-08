@@ -279,6 +279,21 @@ std::string MainDialog::GetSumfileAsString(const Exporter* exporter, bool for_cl
   return exporter->GetExportString(&_prop_page->settings, for_clipboard, files);
 }
 
+std::vector<std::vector<uint8_t>> MainDialog::FindHashes(std::wstring_view text) const {
+  if (!_prop_page->settings.checkagainst_strict)
+    return utl::FindHashesInString(text);
+
+  static constexpr std::wstring_view whitespace = L" \t\r\n";
+  std::vector<std::vector<uint8_t>> hashes;
+  const auto begin = text.find_first_not_of(whitespace);
+  if (begin == text.npos)
+    return hashes;
+  auto hash = utl::HashStringToBytes(text.substr(begin, text.find_last_not_of(whitespace) + 1 - begin));
+  if (!hash.empty())
+    hashes.push_back(std::move(hash));
+  return hashes;
+}
+
 void MainDialog::CopyToClipboard(std::wstring_view text) {
   if (utl::SetClipboardText(_hwnd, text) == ERROR_SUCCESS)
     SetTempStatus(utl::GetString(IDS_COPIED).c_str(), 1000);
@@ -392,7 +407,7 @@ INT_PTR MainDialog::OnInitDialog(UINT, WPARAM, LPARAM) {
       auto& enabled = _prop_page->enabled_algorithms;
       bool size_found[LegacyHashAlgorithm::k_max_size + 1]{};
       bool size_enabled[LegacyHashAlgorithm::k_max_size + 1]{};
-      for (const auto& hash : utl::FindHashesInString(clip))
+      for (const auto& hash : FindHashes(clip))
         if (hash.size() < std::size(size_found))
           size_found[hash.size()] = true;
       for (const auto& algo : algorithms)
@@ -494,7 +509,7 @@ INT_PTR MainDialog::OnAllFilesFinished(UINT, WPARAM, LPARAM) {
 
   const auto clip = utl::GetClipboardText(_hwnd);
   // just ignore stupid long clipboard contents
-  if (clip.size() < std::numeric_limits<short>::max() && !utl::FindHashesInString(clip).empty()) {
+  if (clip.size() < std::numeric_limits<short>::max() && !FindHashes(clip).empty()) {
     _pasting = true;
     SetWindowTextW(_hwnd_EDIT_HASH, (clip.c_str()));
     OnHashEditChanged(0, 0, 0); // fake a change as if the user pasted it
@@ -665,12 +680,7 @@ INT_PTR MainDialog::OnNeedAdjust(UINT, WPARAM, LPARAM) {
 }
 
 INT_PTR MainDialog::OnHashEditChanged(UINT, WPARAM, LPARAM) {
-  const auto edit_str = utl::GetWindowTextString(_hwnd_EDIT_HASH);
-  std::vector<std::vector<uint8_t>> hashes;
-  if (!_prop_page->settings.checkagainst_strict)
-    hashes = utl::FindHashesInString(edit_str);
-  else if (auto hash = utl::HashStringToBytes(std::wstring_view{edit_str}); !hash.empty())
-    hashes.push_back(std::move(hash));
+  const auto hashes = FindHashes(utl::GetWindowTextString(_hwnd_EDIT_HASH));
 
   const FileHashTask* match_file = nullptr;
   const LegacyHashAlgorithm* match_algorithm = nullptr;

@@ -76,6 +76,7 @@ class MainDialog {
   static LRESULT CALLBACK HashEditSubclassProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam, UINT_PTR id, DWORD_PTR ref);
 
   std::string GetSumfileAsString(const Exporter* exporter, bool for_clipboard);
+  std::vector<std::vector<uint8_t>> FindHashes(std::wstring_view text) const;
   void AddItemToFileList(LPCWSTR filename, LPCWSTR algorithm, LPCWSTR hash, LPARAM lparam);
   void CopyToClipboard(std::wstring_view text);
   void SetTempStatus(LPCWSTR status, UINT time);
