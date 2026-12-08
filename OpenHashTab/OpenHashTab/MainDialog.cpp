@@ -496,7 +496,7 @@ INT_PTR MainDialog::OnAllFilesFinished(UINT, WPARAM, LPARAM) {
   Button_Enable(_hwnd_BUTTON_EXPORT, true);
   Button_Enable(_hwnd_BUTTON_CLIPBOARD, true);
 
-  if (detail::GetMachineSettingDWORD("ForceDisableVT", 0) == 0)
+  if (_count_error != _prop_page->GetFiles().size() && detail::GetMachineSettingDWORD("ForceDisableVT", 0) == 0)
     Button_Enable(_hwnd_BUTTON_VT, true);
 
   Button_Enable(_hwnd_BUTTON_SUMMARY, true);
