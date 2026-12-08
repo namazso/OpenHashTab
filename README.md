@@ -89,8 +89,10 @@ Translate the project at [Weblate](https://hosted.weblate.org/projects/openhasht
 Requirements:
 
 * Visual Studio 2022 or later with the MSVC build tools and ATL for x86, x64 and ARM64, and the Windows SDK
-* LLVM, CMake 3.28 or later, Ninja and NASM on `PATH`
-* For the installers: PowerShell 7.4 or later and WiX Toolset 6 with its UI and Util extensions, see the [CI workflow](.github/workflows/ci.yml) for the exact commands
+* LLVM 23, CMake 3.28 or later, Ninja and NASM on `PATH`
+* For the installers: PowerShell 7.4 or later and WiX Toolset 6 with its UI and Util extensions
+
+The [CI workflow](.github/workflows/ci.yml) has the exact versions and the commands that install them.
 
 Each architecture has a CMake preset (`x86`, `x64`, `ARM64`). They work from any shell, a developer command prompt is not needed:
 
