@@ -318,8 +318,7 @@ void FileHashTask::Finish() {
   CloseFile();
 
   if (!_error) {
-    // If we expect a hash but none match, write no match to all algos
-    _match_state = _file_info.expected_hashes.empty() ? MatchState_None : MatchState_Mismatch;
+    _match_state = MatchState_None;
 
     for (auto i = 0u; i < LegacyHashAlgorithm::k_count; ++i) {
       auto& it_result = _hash_results[i];
@@ -330,12 +329,18 @@ void FileHashTask::Finish() {
       }
 
       // TODO: O(n^2) BABY HERE WE GO
-      for (const auto& expected : _file_info.expected_hashes)
-        if (_match_state != MatchState_None && it_result == expected) {
-          // secure algorithms trump insecure ones
-          if (_match_state == MatchState_Mismatch || !LegacyHashAlgorithm::Algorithms()[_match_state].IsSecure())
-            _match_state = (int)i; // TODO: store all matches somehow
+      for (const auto& expected : _file_info.expected_hashes) {
+        if (it_result.size() != expected.size())
+          continue;
+        if (it_result != expected) {
+          if (_match_state == MatchState_None)
+            _match_state = MatchState_Mismatch;
+          continue;
         }
+        // secure algorithms trump insecure ones
+        if (_match_state == MatchState_None || _match_state == MatchState_Mismatch || !LegacyHashAlgorithm::Algorithms()[_match_state].IsSecure())
+          _match_state = (int)i; // TODO: store all matches somehow
+      }
     }
   }
 
