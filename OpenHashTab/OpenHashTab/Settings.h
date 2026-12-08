@@ -78,18 +78,18 @@ struct Settings {
   RegistrySetting<bool> display_monospace{"DisplayMonospace", true};
   RegistrySetting<bool> look_for_sumfiles{"LookForSumfiles", false};
   RegistrySetting<bool> sumfile_uppercase{"SumfileUppercase", true};
-  RegistrySetting<bool> sumfile_unix_endings{"SumfileLF", true};
-  RegistrySetting<bool> sumfile_use_double_space{"SumfileDoubleSpace", false};
-  RegistrySetting<bool> sumfile_forward_slashes{"SumfileForwardSlash", true};
-  RegistrySetting<bool> sumfile_dot_hash_compatible{"SumfileDotHashCompat", true};
+  RegistrySetting<bool> sumfile_lf{"SumfileLF", true};
+  RegistrySetting<bool> sumfile_double_space{"SumfileDoubleSpace", false};
+  RegistrySetting<bool> sumfile_slashes{"SumfileForwardSlash", true};
+  RegistrySetting<bool> sumfile_dot_hash{"SumfileDotHashCompat", true};
   RegistrySetting<bool> sumfile_banner{"SumfileBanner", true};
   RegistrySetting<bool> sumfile_banner_date{"SumfileBannerDate", false};
   RegistrySetting<bool> virustotal_tos{"VTToS", false};
-  RegistrySetting<bool> clipboard_autoenable{"ClipboardAutoenable", true};
-  RegistrySetting<bool> clipboard_autoenable_if_none{"ClipboardAutoenableIfNone", true};
-  RegistrySetting<bool> clipboard_autoenable_exclusive{"ClipboardAutoenableExclusive", false};
-  RegistrySetting<bool> checkagainst_autoformat{"CheckAgainstAutoformat", false};
-  RegistrySetting<bool> checkagainst_strict{"CheckAgainstStruct", false};
+  RegistrySetting<bool> autoenable{"ClipboardAutoenable", true};
+  RegistrySetting<bool> autoenable_if_none{"ClipboardAutoenableIfNone", true};
+  RegistrySetting<bool> autoenable_exclusive{"ClipboardAutoenableExclusive", false};
+  RegistrySetting<bool> check_autoformat{"CheckAgainstAutoformat", false};
+  RegistrySetting<bool> check_strict{"CheckAgainstStruct", false};
   RegistrySetting<bool> hash_sumfile_too{"HashSumfileToo", false};
   RegistrySetting<bool> sumfile_algorithm_only{"SumfileAlgorithmOnly", true};
 

@@ -112,6 +112,11 @@ int utl::FormattedMessageBox(HWND hwnd, LPCWSTR caption, UINT type, _In_z_ _Prin
   return MessageBoxW(hwnd, str.c_str(), caption, type);
 }
 
+void utl::ErrorMessageBox(HWND hwnd, UINT string_id, DWORD error) {
+  const auto text = GetString(string_id) + FormatString(L"\r\n\r\n%s (0x%08X)", ErrorToString(error).c_str(), error);
+  MessageBoxW(hwnd, text.c_str(), GetString(IDS_ERROR).c_str(), MB_ICONERROR | MB_OK);
+}
+
 std::wstring utl::GetString(UINT id) {
   static const auto locales = PickLocales();
   // Unused entries at the end of the list are null.
@@ -120,6 +125,14 @@ std::wstring utl::GetString(UINT id) {
       if (const auto text = locale->string(id))
         return text;
   return {};
+}
+
+std::wstring utl::GetPlainString(UINT id) {
+  auto text = GetString(id);
+  // Besides the &, this drops the "(&X)" that East Asian translations append for the access key.
+  SHStripMneumonicW(text.data());
+  text.resize(wcslen(text.c_str()));
+  return text;
 }
 
 std::wstring utl::GetWindowTextString(HWND hwnd) {
@@ -291,14 +304,7 @@ std::wstring utl::SaveDialog(HWND hwnd, const wchar_t* defpath, const wchar_t* d
     const auto error = CommDlgExtendedError();
     // if error is 0 the user just cancelled the action
     if (error)
-      FormattedMessageBox(
-        hwnd,
-        L"Error",
-        MB_ICONERROR | MB_OK,
-        L"GetSaveFileName returned with error %08X: %s",
-        error,
-        utl::ErrorToString(error).c_str()
-      );
+      ErrorMessageBox(hwnd, IDS_SAVE_FAILED, error);
     return {};
   }
   // Compiler keeps crying about it even though it's impossible

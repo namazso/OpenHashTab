@@ -25,14 +25,11 @@
 
 bool vt::CheckForToS(Settings* settings, HWND hwnd) {
   if (!settings->virustotal_tos) {
-    const auto answer = utl::FormattedMessageBox(
+    const auto answer = MessageBoxW(
       hwnd,
-      L"VirusTotal Terms of Service",
-      MB_YESNO,
-      L"The following data will be sent: file path, creation date, hash\r\n"
-      L"You must agree to VirusTotal's terms of service to use this.\r\n"
-      L"The ToS is available at https://www.virustotal.com/about/terms-of-service\r\n"
-      L"Do you agree to the VirusTotal Terms of Service?"
+      utl::GetString(IDS_VT_TOS).c_str(),
+      utl::GetString(IDS_VT_TOS_TITLE).c_str(),
+      MB_YESNO
     );
 
     if (answer == IDYES)
@@ -108,37 +105,17 @@ vt::Reports vt::Query(const std::string& query) {
 
   const auto reply = DoHTTPS(r);
 
-  if (reply.error_code)
-    throw std::runtime_error(utl::FormatString(
-      "Error %08X at %d: %s",
-      reply.error_code,
-      reply.error_location,
-      utl::WideToUTF8(utl::ErrorToString(reply.error_code).c_str()).c_str()
-    ));
-
-  if (reply.http_code != 200)
-    throw std::runtime_error(utl::FormatString(
-      "HTTP Status %d received. Server says: %s",
-      reply.http_code,
-      reply.BodyExcerpt().c_str()
-    ));
-
+  reply.ThrowIfFailed();
 
   json_parser parser{reply.body.c_str()};
   const auto root = parser.root();
 
   if (!root)
-    throw std::runtime_error(utl::FormatString(
-      "JSON parse error. Body: %s",
-      reply.BodyExcerpt().c_str()
-    ));
+    reply.ThrowBadReply();
 
   const auto j_data = json_getProperty(root, "data");
   if (!j_data || json_getType(j_data) != JSON_ARRAY)
-    throw std::runtime_error(utl::FormatString(
-      "Malformed reply. Body: %s",
-      reply.BodyExcerpt().c_str()
-    ));
+    reply.ThrowBadReply();
 
   Reports reports;
   for (auto j_child = json_getChild(j_data); j_child; j_child = json_getSibling(j_child)) {

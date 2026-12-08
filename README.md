@@ -32,12 +32,12 @@ Most of the actions should be obvious. Some not-so-obvious features are listed h
 
 * You can select multiple files or folders, all files will be hashed, directories traversed
 * Double click hash to copy it
-* Double click name or algorithm to copy the line in sumfile format
-* Right click for popup menu: copy hash, copy filename, copy line, copy everything
+* Double click name or algorithm to copy the line in checksum file format
+* Right click for popup menu: copy hash, copy filename, copy line, copy all
 * The summary button next to the status text shows how many files matched, mismatched, had nothing to check against or failed
 * Columns sort lexicographically, except the hash column which sorts by match type
-* Selecting the tab on a sumfile will interpret it as such and hash the files listed in it.
-* If a hashed file has a sumfile with same filename plus one of the recognized sumfile extensions and the option for it is enabled, the file hash is checked against it.
+* Selecting the tab on a checksum file will interpret it as such and hash the files listed in it.
+* If a hashed file has a checksum file with same filename plus one of the recognized checksum file extensions and the option for it is enabled, the file hash is checked against it.
 
 ### Advanced features
 

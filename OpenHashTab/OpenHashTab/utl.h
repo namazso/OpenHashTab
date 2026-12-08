@@ -133,7 +133,13 @@ namespace utl {
 
   int FormattedMessageBox(HWND hwnd, LPCWSTR caption, UINT type, _In_z_ _Printf_format_string_ LPCWSTR fmt, ...);
 
+  // Shows the string as an error message, followed by what Windows has to say about the error code.
+  void ErrorMessageBox(HWND hwnd, UINT string_id, DWORD error);
+
   std::wstring GetString(UINT id);
+
+  // The string without the marker of its access key, for places that have no access keys.
+  std::wstring GetPlainString(UINT id);
 
   std::wstring GetWindowTextString(HWND hwnd);
 

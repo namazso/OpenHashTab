@@ -177,7 +177,7 @@ HRESULT STDMETHODCALLTYPE COpenHashTabShlExt::AddPages(
   if (_files_raw.empty())
     return S_OK;
 
-  const auto tab_name = utl::GetString(IDS_HASHES);
+  const auto tab_name = utl::GetString(IDS_HASHES_TAB);
 
   // Set up everything but pfnDlgProc, pfnCallback, lParam which will be set by MakePropPage to call members
   // functions on the page object
@@ -238,7 +238,7 @@ HRESULT COpenHashTabShlExt::QueryContextMenu(
     indexMenu,
     MF_BYPOSITION,
     idCmdFirst,
-    utl::GetString(IDS_HASHES).c_str()
+    utl::GetString(IDS_HASHES_MENU).c_str()
   );
 
   return MAKE_HRESULT(SEVERITY_SUCCESS, FACILITY_NULL, 1);
@@ -283,7 +283,7 @@ HRESULT COpenHashTabShlExt::GetCommandString(
     return E_INVALIDARG;
 
   if (uType == GCS_HELPTEXTW) {
-    lstrcpynW(reinterpret_cast<LPWSTR>(pszName), utl::GetString(IDS_HASHES).c_str(), static_cast<int>(cchMax));
+    lstrcpynW(reinterpret_cast<LPWSTR>(pszName), utl::GetString(IDS_HASHES_HELP).c_str(), static_cast<int>(cchMax));
     return S_OK;
   }
 

@@ -28,46 +28,23 @@ utl::Version utl::GetLatestVersion() {
 
   const auto reply = DoHTTPS(r);
 
-  if (reply.error_code)
-    throw std::runtime_error(FormatString(
-      "Error %08X at %d: %s",
-      reply.error_code,
-      reply.error_location,
-      WideToUTF8(ErrorToString(reply.error_code).c_str()).c_str()
-    ));
-
-  if (reply.http_code != 200)
-    throw std::runtime_error(FormatString(
-      "HTTP Status %d received. Server says: %s",
-      reply.http_code,
-      reply.BodyExcerpt().c_str()
-    ));
-
+  reply.ThrowIfFailed();
 
   json_parser parser{reply.body.c_str()};
   const auto j_root = parser.root();
 
   if (!j_root)
-    throw std::runtime_error(FormatString(
-      "JSON parse error. Body: %s",
-      reply.BodyExcerpt().c_str()
-    ));
+    reply.ThrowBadReply();
 
   const json_t* j_tag;
 
   if (json_getType(j_root) != JSON_OBJ || !((j_tag = json_getProperty(j_root, "tag_name"))) || json_getType(j_tag) != JSON_TEXT)
-    throw std::runtime_error(FormatString(
-      "Malformed reply. Body: %s",
-      reply.BodyExcerpt().c_str()
-    ));
+    reply.ThrowBadReply();
 
   const auto ver = json_getValue(j_tag);
   Version v{};
   if (3 != sscanf_s(*ver == 'v' ? ver + 1 : ver, "%hu.%hu.%hu", &v.major, &v.minor, &v.patch))
-    throw std::runtime_error(FormatString(
-      "Malformed version number: %s",
-      ver
-    ));
+    reply.ThrowBadReply();
 
   return v;
 }

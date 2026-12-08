@@ -30,23 +30,23 @@ struct SettingCheckbox {
 // clang-format off
 static constexpr SettingCheckbox s_boxes[] =
 {
-  { &Settings::display_uppercase,               CTLSTR(DISPLAY_UPPERCASE              ) },
-  { &Settings::display_monospace,               CTLSTR(DISPLAY_MONOSPACE              ) },
-  { &Settings::look_for_sumfiles,               CTLSTR(LOOK_FOR_SUMFILES              ) },
-  { &Settings::sumfile_uppercase,               CTLSTR(SUMFILE_UPPERCASE              ) },
-  { &Settings::sumfile_unix_endings,            CTLSTR(SUMFILE_UNIX_ENDINGS           ) },
-  { &Settings::sumfile_use_double_space,        CTLSTR(SUMFILE_USE_DOUBLE_SPACE       ) },
-  { &Settings::sumfile_forward_slashes,         CTLSTR(SUMFILE_FORWARD_SLASHES        ) },
-  { &Settings::sumfile_dot_hash_compatible,     CTLSTR(SUMFILE_DOT_HASH_COMPATIBLE    ) },
-  { &Settings::sumfile_banner,                  CTLSTR(SUMFILE_BANNER                 ) },
-  { &Settings::sumfile_banner_date,             CTLSTR(SUMFILE_BANNER_DATE            ) },
-  { &Settings::clipboard_autoenable,            CTLSTR(CLIPBOARD_AUTOENABLE           ) },
-  { &Settings::clipboard_autoenable_if_none,    CTLSTR(CLIPBOARD_AUTOENABLE_IF_NONE   ) },
-  { &Settings::clipboard_autoenable_exclusive,  CTLSTR(CLIPBOARD_AUTOENABLE_EXCLUSIVE ) },
-  { &Settings::checkagainst_autoformat,         CTLSTR(CHECKAGAINST_AUTOFORMAT        ) },
-  { &Settings::checkagainst_strict,             CTLSTR(CHECKAGAINST_STRICT            ) },
-  { &Settings::hash_sumfile_too,                CTLSTR(HASH_SUMFILE_TOO               ) },
-  { &Settings::sumfile_algorithm_only,          CTLSTR(SUMFILE_ALGORITHM_ONLY         ) },
+  { &Settings::display_uppercase,       CTLSTR(DISPLAY_UPPERCASE      ) },
+  { &Settings::display_monospace,       CTLSTR(DISPLAY_MONOSPACE      ) },
+  { &Settings::look_for_sumfiles,       CTLSTR(LOOK_FOR_SUMFILES      ) },
+  { &Settings::sumfile_uppercase,       CTLSTR(SUMFILE_UPPERCASE      ) },
+  { &Settings::sumfile_lf,              CTLSTR(SUMFILE_LF             ) },
+  { &Settings::sumfile_double_space,    CTLSTR(SUMFILE_DOUBLE_SPACE   ) },
+  { &Settings::sumfile_slashes,         CTLSTR(SUMFILE_SLASHES        ) },
+  { &Settings::sumfile_dot_hash,        CTLSTR(SUMFILE_DOT_HASH       ) },
+  { &Settings::sumfile_banner,          CTLSTR(SUMFILE_BANNER         ) },
+  { &Settings::sumfile_banner_date,     CTLSTR(SUMFILE_BANNER_DATE    ) },
+  { &Settings::autoenable,              CTLSTR(AUTOENABLE             ) },
+  { &Settings::autoenable_if_none,      CTLSTR(AUTOENABLE_IF_NONE     ) },
+  { &Settings::autoenable_exclusive,    CTLSTR(AUTOENABLE_EXCLUSIVE   ) },
+  { &Settings::check_autoformat,        CTLSTR(CHECK_AUTOFORMAT       ) },
+  { &Settings::check_strict,            CTLSTR(CHECK_STRICT           ) },
+  { &Settings::hash_sumfile_too,        CTLSTR(HASH_SUMFILE_TOO       ) },
+  { &Settings::sumfile_algorithm_only,  CTLSTR(SUMFILE_ALGORITHM_ONLY ) },
 };
 // clang-format on
 
@@ -95,9 +95,9 @@ void SettingsDialog::UpdateCheckboxAvailability() {
   const auto banner = BST_CHECKED == Button_GetCheck(_hwnd_CHECK_SUMFILE_BANNER);
   Button_Enable(_hwnd_CHECK_SUMFILE_BANNER_DATE, banner);
 
-  const auto clipboard = BST_CHECKED == Button_GetCheck(_hwnd_CHECK_CLIPBOARD_AUTOENABLE);
-  Button_Enable(_hwnd_CHECK_CLIPBOARD_AUTOENABLE_IF_NONE, clipboard);
-  Button_Enable(_hwnd_CHECK_CLIPBOARD_AUTOENABLE_EXCLUSIVE, clipboard);
+  const auto autoenable = BST_CHECKED == Button_GetCheck(_hwnd_CHECK_AUTOENABLE);
+  Button_Enable(_hwnd_CHECK_AUTOENABLE_IF_NONE, autoenable);
+  Button_Enable(_hwnd_CHECK_AUTOENABLE_EXCLUSIVE, autoenable);
 }
 
 void SettingsDialog::UpdateColorItems() {
@@ -120,7 +120,7 @@ INT_PTR SettingsDialog::DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam) {
     SetWindowTextW(_hwnd_PROJECT_NAME, L"OpenHashTab " OHT_VERSION);
 
     utl::SetWindowTextStringFromTable(_hwnd, IDS_SETTINGS_TITLE);
-    utl::SetWindowTextStringFromTable(_hwnd_BUTTON_CHECK_FOR_UPDATES, IDS_CHECK_FOR_UPDATES);
+    utl::SetWindowTextStringFromTable(_hwnd_BUTTON_CHECK_FOR_UPDATES, IDS_UPDATE_CHECK);
 
     const auto fg_text = utl::GetString(IDS_FOREGROUND);
     const auto bg_text = utl::GetString(IDS_BACKGROUND);
@@ -182,7 +182,7 @@ INT_PTR SettingsDialog::DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam) {
       if constexpr (k_current_version.AsNumber() == 0) {
         MessageBoxW(
           _hwnd,
-          utl::GetString(IDS_UPDATE_DISABLED_IN_DEV_BUILD).c_str(),
+          utl::GetString(IDS_UPDATE_DEV_BUILD).c_str(),
           utl::GetString(IDS_ERROR).c_str(),
           MB_OK | MB_ICONERROR
         );
@@ -255,9 +255,9 @@ INT_PTR SettingsDialog::DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam) {
         if (const auto v = _latest_version.get(); v > k_current_version)
           utl::FormattedMessageBox(
             _hwnd,
-            utl::GetString(IDS_UPDATE_AVAILABLE_TITLE).c_str(),
+            L"OpenHashTab",
             MB_OK | MB_ICONINFORMATION,
-            utl::GetString(IDS_UPDATE_AVAILABLE_TEXT).c_str(),
+            utl::GetString(IDS_UPDATE_AVAILABLE).c_str(),
             v.major,
             v.minor,
             v.patch
@@ -265,15 +265,15 @@ INT_PTR SettingsDialog::DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam) {
         else
           MessageBoxW(
             _hwnd,
-            utl::GetString(IDS_UPDATE_NEWEST_TEXT).c_str(),
-            utl::GetString(IDS_UPDATE_NEWEST_TITLE).c_str(),
+            utl::GetString(IDS_UPDATE_NEWEST).c_str(),
+            L"OpenHashTab",
             MB_OK
           );
       } catch (const std::runtime_error& e) {
         MessageBoxW(
           _hwnd,
           utl::UTF8ToWide(e.what()).c_str(),
-          L"Runtime error",
+          utl::GetString(IDS_ERROR).c_str(),
           MB_ICONERROR | MB_OK
         );
       }

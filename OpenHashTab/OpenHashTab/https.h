@@ -35,6 +35,13 @@ struct HTTPResult {
   };
 
   [[nodiscard]] std::string BodyExcerpt() const;
+
+  // Throws a std::runtime_error unless the server answered with HTTP 200. The text of the exception is meant for
+  // the user: a translated sentence followed by the details.
+  void ThrowIfFailed() const;
+
+  // Throws the same kind of exception, for a reply that is not what the server was expected to send.
+  [[noreturn]] void ThrowBadReply() const;
 };
 
 HTTPResult DoHTTPS(const HTTPRequest& r);

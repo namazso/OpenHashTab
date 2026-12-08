@@ -15,6 +15,8 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #include "https.h"
 
+#include "utl.h"
+
 extern "C" NTSTATUS NTAPI RtlGetVersion(PRTL_OSVERSIONINFOW version);
 
 static bool IsTls12EnabledByDefault() {
@@ -48,6 +50,28 @@ static HINTERNET OpenSession(const wchar_t* user_agent) {
 std::string HTTPResult::BodyExcerpt() const {
   static constexpr size_t k_max_size = 512;
   return body.size() > k_max_size ? body.substr(0, k_max_size) + "..." : body;
+}
+
+static std::runtime_error UserError(UINT string_id, const std::wstring& details) {
+  return std::runtime_error{utl::WideToUTF8((utl::GetString(string_id) + L"\r\n\r\n" + details).c_str())};
+}
+
+void HTTPResult::ThrowIfFailed() const {
+  if (error_code)
+    throw UserError(
+      IDS_NET_FAILED,
+      utl::FormatString(L"%s (0x%08X, %u)", utl::ErrorToString(error_code).c_str(), error_code, error_location)
+    );
+
+  if (http_code != 200)
+    throw UserError(
+      IDS_NET_SERVER_ERROR,
+      utl::FormatString(L"HTTP %u: %s", http_code, utl::UTF8ToWide(BodyExcerpt().c_str()).c_str())
+    );
+}
+
+void HTTPResult::ThrowBadReply() const {
+  throw UserError(IDS_NET_BAD_REPLY, utl::UTF8ToWide(BodyExcerpt().c_str()));
 }
 
 HTTPResult DoHTTPS(const HTTPRequest& r) {

@@ -1,277 +1,443 @@
 {
     "FILENAME": {
+        "context": "Header of the first column of the hash list on the Hashes tab. The column shows the name of each hashed file, with its path relative to the common folder when several files are hashed. The column is hidden when only one file is hashed.",
+        "dimensions": "List column header, one line. The column starts out 140 px wide at 96 DPI, which leaves about 128 px for the text, about 23 characters. A longer header is cut off with an ellipsis until the user widens the column.",
         "strings": {
             "en": "Name"
         }
     },
     "ALGORITHM": {
+        "context": "Header of the second column of the hash list on the Hashes tab. The column shows the hash algorithm of each row, for example SHA-256.",
+        "dimensions": "List column header, one line. The column starts out 70 px wide at 96 DPI, which leaves about 58 px for the text, about 10 characters. The English text nearly fills it. A longer header is cut off with an ellipsis until the user widens the column.",
         "strings": {
             "en": "Algorithm"
         }
     },
     "COPIED": {
+        "context": "Status text on the Hashes tab, shown for one second in place of PROCESSING or DONE after something was copied to the clipboard: by double-clicking a row of the hash list, from its right-click menu or with the EXPORT_COPY button.",
+        "dimensions": "Status label of 62 × 12 DLU (93 × 20 px at 96 DPI), shared by PROCESSING, DONE and COPIED, between the SUMFILE note and the icon buttons. One right-aligned line of at most 93 px, about 16 characters. Longer text wraps to a second line that is cut off.",
         "strings": {
-            "en": "✔ Copied"
+            "en": "Copied"
         }
     },
     "HASH": {
+        "context": "Header of the third column of the hash list on the Hashes tab. The column shows the calculated hash. For a file that could not be hashed it shows the error message, and for a VirusTotal result the link to the report.",
+        "dimensions": "List column header, one line. The column is 1100 px wide at 96 DPI and scrolls horizontally, so there is no practical limit. Only the left part of the column is visible without scrolling, so a short header is best.",
         "strings": {
             "en": "Hash"
         }
     },
     "CHECK_AGAINST": {
+        "context": "Label of the text box below it on the Hashes tab, into which the user types or pastes a hash to compare with the calculated ones. The box is filled in automatically when the clipboard holds a hash at the time hashing finishes. The result appears below the box (see NOMATCH). The access key moves to the text box. The \"&\" makes the letter after it the access key (Alt+H) and is not shown itself. The key has to differ from those of EXPORT_TO, EXPORT_COPY, EXPORT_BTN and STOP, and from A, which belongs to the Apply button of the Properties dialog. A translation without a suitable letter can append the key as \"(&H)\".",
+        "dimensions": "Label of 162 × 12 DLU (243 × 20 px at 96 DPI), ending where the icon buttons to its right begin. One line of at most 243 px, about 44 characters. Longer text wraps to a second line that is cut off. The & takes no space.",
         "strings": {
-            "en": "Check against:"
+            "en": "C&heck against:"
         }
     },
     "EXPORT_TO": {
+        "context": "Label of the drop-down list below it on the Hashes tab, which selects the format in which the hashes are exported: one of the calculated algorithms, \".hash (corz)\" or \"SFV (CRC32)\". The EXPORT_COPY and EXPORT_BTN buttons next to the list do the export. A checksum file, such as .sha256, .md5 or .sfv, lists hashes with their file names. The access key moves to the list. The \"&\" makes the letter after it the access key (Alt+E) and is not shown itself. The key has to differ from those of CHECK_AGAINST, EXPORT_COPY, EXPORT_BTN and STOP, and from A, which belongs to the Apply button of the Properties dialog. A translation without a suitable letter can append the key as \"(&E)\".",
+        "dimensions": "Label of 214 × 10 DLU (321 × 16 px at 96 DPI), the full width of the tab at its smallest. One line of at most 321 px, about 58 characters. Longer text wraps to a second line that is cut off. The & takes no space.",
         "strings": {
-            "en": "Export to sumfile:"
+            "en": "&Export to checksum file:"
         }
     },
     "EXPORT_BTN": {
+        "context": "Button on the Hashes tab that saves the hashes as a checksum file in the format selected under EXPORT_TO. It asks for the file name in a Save As dialog, hence the ellipsis. With Shift held it saves next to the hashed files without asking. The \"&\" makes the letter after it the access key (Alt+X) and is not shown itself. The key has to differ from those of CHECK_AGAINST, EXPORT_TO, EXPORT_COPY and STOP, and from A, which belongs to the Apply button of the Properties dialog. A translation without a suitable letter can append the key as \"(&X)\".",
+        "dimensions": "Button of 54 × 14 DLU (81 × 23 px at 96 DPI). One centered line of at most about 71 px, about 12 characters. Longer text is cut off at both ends. The & takes no space.",
         "strings": {
-            "en": "Export…"
+            "en": "E&xport…"
         }
     },
     "SUMFILE": {
+        "context": "Note at the left end of the status line on the Hashes tab. It is shown when the one selected file is itself a checksum file: the files listed in it are hashed and compared with the hashes it contains. A checksum file, such as .sha256, .md5 or .sfv, lists hashes with their file names.",
+        "dimensions": "Label of 98 × 12 DLU (147 × 20 px at 96 DPI), ending where the status text (PROCESSING, DONE, COPIED) begins. One line of at most 147 px, about 26 characters. Longer text wraps to a second line that is cut off.",
         "strings": {
-            "en": "Interpreted as sumfile."
+            "en": "Checksum file"
         }
     },
     "DONE": {
+        "context": "Status text on the Hashes tab once hashing has finished or was stopped. Replaces PROCESSING.",
+        "dimensions": "Status label of 62 × 12 DLU (93 × 20 px at 96 DPI), shared by PROCESSING, DONE and COPIED, between the SUMFILE note and the icon buttons. One right-aligned line of at most 93 px, about 16 characters. Longer text wraps to a second line that is cut off.",
         "strings": {
             "en": "Done!"
         }
     },
     "SUMMARY": {
+        "context": "Title of the message box opened by the summary button (SUMMARY_BTN) on the Hashes tab. The box has one \"label: count\" line each for MATCH_GROUP, MISMATCH_GROUP, UNKNOWN_GROUP and ERROR_GROUP, saying how many files fall into each category.",
+        "dimensions": "Message box title, one line. No fixed limit, but a long title widens the box or gets cut off, so keep it short.",
         "strings": {
             "en": "Summary"
         }
     },
+    "SUMMARY_BTN": {
+        "context": "Name of the button with the sum sign icon at the right of the status line on the Hashes tab, which opens the SUMMARY message box. The name is what screen readers announce for the button.",
+        "dimensions": "Not drawn, as the button shows only its icon. No size limit, but it is read aloud, so keep it short.",
+        "strings": {
+            "en": "Summary"
+        }
+    },
+    "VT_BTN": {
+        "context": "Name of the button with the VirusTotal icon at the right of the status line on the Hashes tab. It looks up the hashed files on VirusTotal and adds a row with the result for each of them to the hash list. The name is what screen readers announce for the button.",
+        "dimensions": "Not drawn, as the button shows only its icon. No size limit, but it is read aloud, so keep it short.",
+        "strings": {
+            "en": "Check on VirusTotal"
+        }
+    },
+    "SETTINGS_BTN": {
+        "context": "Name of the button with the gear icon at the right of the status line on the Hashes tab, which opens the Settings dialog (SETTINGS_TITLE). The name is what screen readers announce for the button.",
+        "dimensions": "Not drawn, as the button shows only its icon. No size limit, but it is read aloud, so keep it short.",
+        "strings": {
+            "en": "Settings"
+        }
+    },
     "PROCESSING": {
+        "context": "Status text on the Hashes tab while the files are being hashed. A progress bar and the STOP button are visible below it during that time. Replaced by DONE.",
+        "dimensions": "Status label of 62 × 12 DLU (93 × 20 px at 96 DPI), shared by PROCESSING, DONE and COPIED, between the SUMFILE note and the icon buttons. One right-aligned line of at most 93 px, about 16 characters. Longer text wraps to a second line that is cut off.",
         "strings": {
             "en": "Processing…"
         }
     },
-    "HASHES": {
+    "HASHES_TAB": {
+        "context": "Title of the tab that OpenHashTab adds to the Properties dialog of files and folders. The other strings call it the Hashes tab.",
+        "dimensions": "Tab title, one line. No fixed limit, as the tab grows with the text. It shares a row with the other tabs of the Properties dialog (General, Security, Details and so on), so keep it to one or two words.",
         "strings": {
             "en": "Hashes"
         }
     },
-    "CLIPBOARD": {
+    "HASHES_MENU": {
+        "context": "Command that OpenHashTab adds to the right-click menu of files and folders in Explorer. It opens the view of the HASHES_TAB tab in a window of its own, where the selected items are hashed right away. The \"&\" makes the letter after it the access key (H while the menu is open) and is not shown itself. The other commands of that menu belong to Windows and other programs, so the key cannot be kept unique. A translation without a suitable letter can append the key as \"(&H)\".",
+        "dimensions": "Menu item, one line. No fixed limit: the menu is as wide as its longest item. The & takes no space.",
         "strings": {
-            "en": "To clipboard"
+            "en": "Calculate &hashes"
+        }
+    },
+    "HASHES_HELP": {
+        "context": "Help text for the HASHES_MENU command, which the program showing the menu can request in order to describe the highlighted command, typically in its status bar. Windows words such descriptions as a full sentence in the third person, like \"Displays the properties of the selected items.\"",
+        "dimensions": "One line. It is cut to the buffer of the program that requests it, so keep it to one short sentence.",
+        "strings": {
+            "en": "Calculates and checks the hashes of the selected items."
+        }
+    },
+    "EXPORT_COPY": {
+        "context": "Button on the Hashes tab that copies the hashes to the clipboard as the text of a checksum file, in the format selected under EXPORT_TO. It sits between that drop-down list and the EXPORT_BTN button. The \"&\" makes the letter after it the access key (Alt+C) and is not shown itself. The key has to differ from those of CHECK_AGAINST, EXPORT_TO, EXPORT_BTN and STOP, and from A, which belongs to the Apply button of the Properties dialog. A translation without a suitable letter can append the key as \"(&C)\".",
+        "dimensions": "Button of 64 × 14 DLU (96 × 23 px at 96 DPI). One centered line of at most about 86 px, about 15 characters. Longer text is cut off at both ends. The & takes no space.",
+        "strings": {
+            "en": "&Copy"
         }
     },
     "NOMATCH": {
+        "context": "Result line below the CHECK_AGAINST text box on the Hashes tab, shown when the box contains a hash that equals none of the calculated hashes. On a match the line shows the algorithm and the file name instead.",
+        "dimensions": "Label of 214 × 12 DLU (321 × 20 px at 96 DPI) that grows with the window. One line of at most 321 px at the smallest window size, about 58 characters. Longer text wraps to a second line that is cut off.",
         "strings": {
             "en": "No match found."
         }
     },
     "ERROR": {
+        "context": "Used in two places: as the title of every error message box (VT_NO_HASH, UPDATE_DEV_BUILD, COPY_FAILED, SAVE_FAILED, NET_FAILED, NET_SERVER_ERROR, NET_BAD_REPLY), and in the Algorithm column of the hash list for a file that could not be hashed, where the Hash column holds the error message of Windows.",
+        "dimensions": "As a list cell: one line in the Algorithm column, which starts out 70 px wide at 96 DPI and leaves about 58 px for text, about 10 characters. Longer text is cut off with an ellipsis. As a message box title: no fixed limit.",
         "strings": {
             "en": "Error"
         }
     },
-    "CANCEL": {
+    "STOP": {
+        "context": "Button on the Hashes tab, next to the progress bar, that stops the hashing in progress. Files hashed up to then keep their results and the others are listed as failed. The button disappears once hashing has finished. It is a different button from the Cancel button of the Properties dialog below it. The \"&\" makes the letter after it the access key (Alt+S) and is not shown itself. The key has to differ from those of CHECK_AGAINST, EXPORT_TO, EXPORT_COPY and EXPORT_BTN, and from A, which belongs to the Apply button of the Properties dialog. A translation without a suitable letter can append the key as \"(&S)\".",
+        "dimensions": "Button of 54 × 14 DLU (81 × 23 px at 96 DPI). One centered line of at most about 71 px, about 12 characters. Longer text is cut off at both ends. The & takes no space.",
         "strings": {
-            "en": "Cancel"
+            "en": "&Stop"
         }
     },
     "DISPLAY_UPPERCASE": {
+        "context": "Check box in the Settings dialog. When checked, hashes on the Hashes tab are shown with uppercase hexadecimal digits (A to F) instead of lowercase ones. The \"&\" makes the letter after it the access key (Alt+D) and is not shown itself. The key has to be unique in the Settings dialog, where UPDATE_CHECK, the five color group captions and every check box except the indented sub-options and FOREGROUND and BACKGROUND have one. A translation without a suitable letter can append the key as \"(&D)\".",
+        "dimensions": "Check box of 534 × 12 DLU (801 × 20 px at 96 DPI). One line of at most about 784 px to the right of the check mark, about 140 characters. Longer text is cut off at the right edge. The & takes no space.",
         "strings": {
-            "en": "Display hashes in uppercase"
+            "en": "&Display hashes in uppercase"
         }
     },
     "DISPLAY_MONOSPACE": {
+        "context": "Check box in the Settings dialog. When checked, the Hash column of the hash list is drawn in a fixed-width font instead of the regular dialog font. The \"&\" makes the letter after it the access key (Alt+H) and is not shown itself. The key has to be unique in the Settings dialog, where UPDATE_CHECK, the five color group captions and every check box except the indented sub-options and FOREGROUND and BACKGROUND have one. A translation without a suitable letter can append the key as \"(&H)\".",
+        "dimensions": "Check box of 534 × 12 DLU (801 × 20 px at 96 DPI). One line of at most about 784 px to the right of the check mark, about 140 characters. Longer text is cut off at the right edge. The & takes no space.",
         "strings": {
-            "en": "Display hashes in monospace font"
+            "en": "Display &hashes in monospace font"
         }
     },
     "LOOK_FOR_SUMFILES": {
+        "context": "Check box in the Settings dialog. When checked, each hashed file is also compared with the hashes in a checksum file found next to it: a file of the same name with the extension of an enabled algorithm appended, such as setup.exe.sha256 for setup.exe. A checksum file, such as .sha256, .md5 or .sfv, lists hashes with their file names. The \"&\" makes the letter after it the access key (Alt+L) and is not shown itself. The key has to be unique in the Settings dialog, where UPDATE_CHECK, the five color group captions and every check box except the indented sub-options and FOREGROUND and BACKGROUND have one. A translation without a suitable letter can append the key as \"(&L)\".",
+        "dimensions": "Check box of 534 × 12 DLU (801 × 20 px at 96 DPI). One line of at most about 784 px to the right of the check mark, about 140 characters. Longer text is cut off at the right edge. The & takes no space.",
         "strings": {
-            "en": "Look for sumfiles next to files being hashed"
+            "en": "&Look for checksum files next to the files being hashed"
         }
     },
     "SUMFILE_UPPERCASE": {
+        "context": "Check box in the Settings dialog. When checked, hashes in exported checksum files and in the text copied with the EXPORT_COPY button use uppercase hexadecimal digits (A to F). Has no effect on the .hash (corz) format. The \"&\" makes the letter after it the access key (Alt+X) and is not shown itself. The key has to be unique in the Settings dialog, where UPDATE_CHECK, the five color group captions and every check box except the indented sub-options and FOREGROUND and BACKGROUND have one. A translation without a suitable letter can append the key as \"(&X)\".",
+        "dimensions": "Check box of 534 × 12 DLU (801 × 20 px at 96 DPI). One line of at most about 784 px to the right of the check mark, about 140 characters. Longer text is cut off at the right edge. The & takes no space.",
         "strings": {
-            "en": "Export hashes in uppercase"
+            "en": "E&xport hashes in uppercase"
         }
     },
-    "SUMFILE_UNIX_ENDINGS": {
+    "SUMFILE_LF": {
+        "context": "Check box in the Settings dialog. When checked, the lines of exported checksum files end with LF as on Unix, otherwise with CR LF as on Windows. Text copied with the EXPORT_COPY button and the .hash (corz) format always use CR LF. The \"&\" makes the letter after it the access key (Alt+U) and is not shown itself. The key has to be unique in the Settings dialog, where UPDATE_CHECK, the five color group captions and every check box except the indented sub-options and FOREGROUND and BACKGROUND have one. A translation without a suitable letter can append the key as \"(&U)\".",
+        "dimensions": "Check box of 534 × 12 DLU (801 × 20 px at 96 DPI). One line of at most about 784 px to the right of the check mark, about 140 characters. Longer text is cut off at the right edge. The & takes no space.",
         "strings": {
-            "en": "Export files with Unix line endings"
+            "en": "&Use Unix (LF) line endings in exported files"
         }
     },
-    "SUMFILE_USE_DOUBLE_SPACE": {
+    "SUMFILE_DOUBLE_SPACE": {
+        "context": "Check box in the Settings dialog. Selects what separates the hash from the file name on each line of an exported checksum file: two spaces when checked (\"hash  name\"), otherwise a space and an asterisk (\"hash *name\"). These are the text mode and binary mode markers of the md5sum family of tools. Has no effect on the .hash (corz) and SFV formats. The \"&\" makes the letter after it the access key (Alt+B) and is not shown itself. The key has to be unique in the Settings dialog, where UPDATE_CHECK, the five color group captions and every check box except the indented sub-options and FOREGROUND and BACKGROUND have one. A translation without a suitable letter can append the key as \"(&B)\".",
+        "dimensions": "Check box of 534 × 12 DLU (801 × 20 px at 96 DPI). One line of at most about 784 px to the right of the check mark, about 140 characters. Longer text is cut off at the right edge. The & takes no space.",
         "strings": {
-            "en": "Export sumfiles with double space instead of space-asterisk"
+            "en": "Export checksum files with dou&ble space instead of space-asterisk"
         }
     },
-    "SUMFILE_FORWARD_SLASHES": {
+    "SUMFILE_SLASHES": {
+        "context": "Check box in the Settings dialog. When checked, paths in exported checksum files are written with forward slashes (folder/file) instead of backslashes (folder\\file). Has no effect on the .hash (corz) format. The \"&\" makes the letter after it the access key (Alt+F) and is not shown itself. The key has to be unique in the Settings dialog, where UPDATE_CHECK, the five color group captions and every check box except the indented sub-options and FOREGROUND and BACKGROUND have one. A translation without a suitable letter can append the key as \"(&F)\".",
+        "dimensions": "Check box of 534 × 12 DLU (801 × 20 px at 96 DPI). One line of at most about 784 px to the right of the check mark, about 140 characters. Longer text is cut off at the right edge. The & takes no space.",
         "strings": {
-            "en": "Use forward slash paths in exported files"
+            "en": "Use &forward slashes in paths in exported files"
         }
     },
-    "SUMFILE_DOT_HASH_COMPATIBLE": {
+    "SUMFILE_DOT_HASH": {
+        "context": "Check box in the Settings dialog. When checked, every hash line of an exported checksum file is preceded by a comment line in the style of the corz checksum tool, so that this tool accepts the file. \"corz\" is the name of that tool and \".hash\" its file extension, so keep both unchanged. The \"&\" makes the letter after it the access key (Alt+Z) and is not shown itself. The key has to be unique in the Settings dialog, where UPDATE_CHECK, the five color group captions and every check box except the indented sub-options and FOREGROUND and BACKGROUND have one. A translation without a suitable letter can append the key as \"(&Z)\".",
+        "dimensions": "Check box of 534 × 12 DLU (801 × 20 px at 96 DPI). One line of at most about 784 px to the right of the check mark, about 140 characters. Longer text is cut off at the right edge. The & takes no space.",
         "strings": {
-            "en": "Export sumfiles in corz .hash compatible format"
+            "en": "Export checksum files in cor&z .hash compatible format"
         }
     },
     "SUMFILE_BANNER": {
+        "context": "Check box in the Settings dialog. When checked, exported checksum files start with comment lines saying that OpenHashTab generated them, with its version and web address. The banner is never added to text copied with the EXPORT_COPY button. The \"&\" makes the letter after it the access key (Alt+A) and is not shown itself. The key has to be unique in the Settings dialog, where UPDATE_CHECK, the five color group captions and every check box except the indented sub-options and FOREGROUND and BACKGROUND have one. A translation without a suitable letter can append the key as \"(&A)\".",
+        "dimensions": "Check box of 534 × 12 DLU (801 × 20 px at 96 DPI). One line of at most about 784 px to the right of the check mark, about 140 characters. Longer text is cut off at the right edge. The & takes no space.",
         "strings": {
-            "en": "Add banner to exported files"
+            "en": "&Add banner to exported files"
         }
     },
     "SUMFILE_BANNER_DATE": {
+        "context": "Check box in the Settings dialog, a sub-option of SUMFILE_BANNER that is only available while that one is checked. When checked, the banner also states the date and time (UTC) of the export. It has no access key.",
+        "dimensions": "Check box of 522 × 12 DLU (783 × 20 px at 96 DPI), indented under SUMFILE_BANNER. One line of at most about 766 px to the right of the check mark, about 135 characters. Longer text is cut off at the right edge.",
         "strings": {
-            "en": "Add date to banner"
+            "en": "Add date and time to banner"
         }
     },
-    "CHECK_FOR_UPDATES": {
+    "UPDATE_CHECK": {
+        "context": "Button in the lower left corner of the Settings dialog, below the program name and the link to its website. It looks up the latest release on GitHub and reports the result in a message box, either UPDATE_AVAILABLE or UPDATE_NEWEST. The \"&\" makes the letter after it the access key (Alt+C) and is not shown itself. The key has to be unique in the Settings dialog, where UPDATE_CHECK, the five color group captions and every check box except the indented sub-options and FOREGROUND and BACKGROUND have one. A translation without a suitable letter can append the key as \"(&C)\".",
+        "dimensions": "Button of 168 × 14 DLU (252 × 23 px at 96 DPI). One centered line of at most about 242 px, about 44 characters. Longer text is cut off at both ends. The & takes no space.",
         "strings": {
-            "en": "Check for updates"
+            "en": "&Check for updates"
         }
     },
     "COPY_HASH": {
+        "context": "Command in the menu that opens on right-clicking the hash list on the Hashes tab. Copies the hash of the clicked row to the clipboard. The \"&\" makes the letter after it the access key (H while the menu is open) and is not shown itself. The key has to differ from those of COPY_LINE, COPY_NAME and COPY_ALL. A translation without a suitable letter can append the key as \"(&H)\".",
+        "dimensions": "Menu item, one line. No fixed limit: the menu is as wide as its longest item (COPY_HASH, COPY_LINE, COPY_NAME, COPY_ALL). The & takes no space.",
         "strings": {
-            "en": "Copy hash"
+            "en": "Copy &hash"
         }
     },
     "COPY_LINE": {
+        "context": "Command in the menu that opens on right-clicking the hash list on the Hashes tab. Copies the clicked row to the clipboard as file name, algorithm and hash, separated by tabs. The \"&\" makes the letter after it the access key (N while the menu is open) and is not shown itself. The key has to differ from those of COPY_HASH, COPY_NAME and COPY_ALL. A translation without a suitable letter can append the key as \"(&N)\".",
+        "dimensions": "Menu item, one line. No fixed limit: the menu is as wide as its longest item (COPY_HASH, COPY_LINE, COPY_NAME, COPY_ALL). The & takes no space.",
         "strings": {
-            "en": "Copy line"
+            "en": "Copy li&ne"
         }
     },
-    "COPY_FILE": {
+    "COPY_NAME": {
+        "context": "Command in the menu that opens on right-clicking the hash list on the Hashes tab. Copies the Name column of the clicked row, the file name with its relative path, to the clipboard. The \"&\" makes the letter after it the access key (F while the menu is open) and is not shown itself. The key has to differ from those of COPY_HASH, COPY_LINE and COPY_ALL. A translation without a suitable letter can append the key as \"(&F)\".",
+        "dimensions": "Menu item, one line. No fixed limit: the menu is as wide as its longest item (COPY_HASH, COPY_LINE, COPY_NAME, COPY_ALL). The & takes no space.",
         "strings": {
-            "en": "Copy file name"
+            "en": "Copy &file name"
         }
     },
-    "COPY_EVERYTHING": {
+    "COPY_ALL": {
+        "context": "Command in the menu that opens on right-clicking the hash list on the Hashes tab. Copies all rows of the list to the clipboard, one line per row with file name, algorithm and hash separated by tabs. The \"&\" makes the letter after it the access key (A while the menu is open) and is not shown itself. The key has to differ from those of COPY_HASH, COPY_LINE and COPY_NAME. A translation without a suitable letter can append the key as \"(&A)\".",
+        "dimensions": "Menu item, one line. No fixed limit: the menu is as wide as its longest item (COPY_HASH, COPY_LINE, COPY_NAME, COPY_ALL). The & takes no space.",
         "strings": {
-            "en": "Copy everything"
+            "en": "Copy &all"
         }
     },
-    "VT_NO_COMPATIBLE": {
+    "VT_NO_HASH": {
+        "context": "Text of an error message box with the title ERROR, shown after using the VirusTotal button (VT_BTN) on the Hashes tab when the lookup is not possible. VirusTotal is queried by SHA-256, SHA-1 or MD5, and none of these algorithms was enabled for the calculation. \"Settings\" is the dialog behind SETTINGS_BTN.",
+        "dimensions": "Message box text. No fixed limit: the box grows with the text and wraps long lines.",
         "strings": {
-            "en": "No compatible algorithm enabled"
+            "en": "VirusTotal needs a SHA-256, SHA-1 or MD5 hash. Enable one of these algorithms in Settings and try again."
         }
     },
     "VT_NOT_FOUND": {
+        "context": "Text in the Hash column of the row that a VirusTotal lookup adds for each file (its Algorithm column reads \"VT\"), shown when VirusTotal has no report for the file. For a known file the cell holds the link to the report instead.",
+        "dimensions": "List cell in the Hash column, one line. The column is 1100 px wide at 96 DPI and scrolls horizontally, so there is no practical limit. Like the hashes in that column, long text is only fully visible after scrolling or widening the window.",
         "strings": {
-            "en": "Not found in database"
+            "en": "Not found on VirusTotal"
         }
     },
-    "UPDATE_DISABLED_IN_DEV_BUILD": {
+    "VT_TOS_TITLE": {
+        "context": "Title of the message box that asks for consent before the first VirusTotal lookup. Its text is VT_TOS.",
+        "dimensions": "Message box title, one line. No fixed limit, but a long title widens the box or gets cut off, so keep it short.",
         "strings": {
-            "en": "Unavailable in development builds"
+            "en": "VirusTotal Terms of Service"
         }
     },
-    "UPDATE_AVAILABLE_TITLE": {
+    "VT_TOS": {
+        "context": "Text of the message box with the title VT_TOS_TITLE and the buttons Yes and No, shown when the VirusTotal button (VT_BTN) is used and the terms have not been accepted yet. Yes is remembered and starts the lookup. Keep the four lines and the web address as they are.",
+        "dimensions": "Message box text. No fixed limit: the box grows with the text and wraps long lines. The line breaks of the text are kept.",
         "strings": {
-            "en": "Update available"
+            "en": "The following data will be sent to VirusTotal: file path, creation date and hash.\nYou must agree to the VirusTotal Terms of Service to use this feature.\nThe terms are available at https://www.virustotal.com/about/terms-of-service\nDo you agree to the VirusTotal Terms of Service?"
         }
     },
-    "UPDATE_AVAILABLE_TEXT": {
+    "UPDATE_DEV_BUILD": {
+        "context": "Text of an error message box with the title ERROR, shown when UPDATE_CHECK is clicked in a development build, which has no version number to compare with the latest release.",
+        "dimensions": "Message box text. No fixed limit: the box grows with the text and wraps long lines.",
         "strings": {
-            "en": "New version %hu.%hu.%hu available"
+            "en": "Development builds can't check for updates."
         }
     },
-    "UPDATE_NEWEST_TITLE": {
+    "UPDATE_AVAILABLE": {
+        "context": "Text of the information message box shown when UPDATE_CHECK has found a newer release. The title of the box is the program name. It is a printf format string: the three %hu are replaced by the major, minor and patch number of the latest release, giving for example \"OpenHashTab 3.1.0 is available.\" Keep exactly these three %hu in this order and use no other percent sign.",
+        "dimensions": "Message box text. No fixed limit: the box grows with the text and wraps long lines.",
         "strings": {
-            "en": "Congratulations"
+            "en": "OpenHashTab %hu.%hu.%hu is available."
         }
     },
-    "UPDATE_NEWEST_TEXT": {
+    "UPDATE_NEWEST": {
+        "context": "Text of the message box shown when UPDATE_CHECK has found no newer release: the installed version is the latest one. The title of the box is the program name.",
+        "dimensions": "Message box text. No fixed limit: the box grows with the text and wraps long lines.",
         "strings": {
-            "en": "You are already on the latest version"
+            "en": "You're up to date."
         }
     },
-    "CLIPBOARD_AUTOENABLE": {
+    "AUTOENABLE": {
+        "context": "Check box in the Settings dialog. When checked and the clipboard holds a hash at the time the Hashes tab opens, the algorithms that produce hashes of that length are calculated too, even if they are not enabled in the algorithm list, so that the clipboard hash can be checked. \"This run\" is that one calculation: the saved selection of algorithms does not change. AUTOENABLE_IF_NONE and AUTOENABLE_EXCLUSIVE are its sub-options. The \"&\" makes the letter after it the access key (Alt+T) and is not shown itself. The key has to be unique in the Settings dialog, where UPDATE_CHECK, the five color group captions and every check box except the indented sub-options and FOREGROUND and BACKGROUND have one. A translation without a suitable letter can append the key as \"(&T)\".",
+        "dimensions": "Check box of 534 × 12 DLU (801 × 20 px at 96 DPI). One line of at most about 784 px to the right of the check mark, about 140 characters. Longer text is cut off at the right edge. The & takes no space.",
         "strings": {
-            "en": "If clipboard contains a hash, automatically enable algorithms of that length for the run"
+            "en": "If &the clipboard contains a hash, automatically enable algorithms with that hash length for this run"
         }
     },
-    "CLIPBOARD_AUTOENABLE_IF_NONE": {
+    "AUTOENABLE_IF_NONE": {
+        "context": "Check box in the Settings dialog, a sub-option of AUTOENABLE that is only available while that one is checked. When checked, algorithms are only added if none of the already enabled algorithms produces hashes of the length found on the clipboard. It has no access key.",
+        "dimensions": "Check box of 522 × 12 DLU (783 × 20 px at 96 DPI), indented under AUTOENABLE. One line of at most about 766 px to the right of the check mark, about 135 characters. Longer text is cut off at the right edge.",
         "strings": {
             "en": "Only if no algorithms of that length are enabled"
         }
     },
-    "CLIPBOARD_AUTOENABLE_EXCLUSIVE": {
+    "AUTOENABLE_EXCLUSIVE": {
+        "context": "Check box in the Settings dialog, a sub-option of AUTOENABLE that is only available while that one is checked. When checked and algorithms were added because of the clipboard, the algorithms with any other hash length are left out of that calculation. It has no access key.",
+        "dimensions": "Check box of 522 × 12 DLU (783 × 20 px at 96 DPI), indented under AUTOENABLE. One line of at most about 766 px to the right of the check mark, about 135 characters. Longer text is cut off at the right edge.",
         "strings": {
             "en": "Disable all other algorithms"
         }
     },
     "SETTINGS_TITLE": {
+        "context": "Title bar text of the Settings dialog, which opens from the gear button (SETTINGS_BTN) on the Hashes tab. \"OpenHashTab\" is the name of the program and stays as it is.",
+        "dimensions": "Window title, one line. The dialog is 720 DLU (1080 px at 96 DPI) wide, so there is no practical limit.",
         "strings": {
-            "en": "Settings"
+            "en": "OpenHashTab Settings"
         }
     },
-    "CHECKAGAINST_AUTOFORMAT": {
+    "CHECK_AUTOFORMAT": {
+        "context": "Check box in the Settings dialog. The \"Check against box\" is the text box labelled CHECK_AGAINST on the Hashes tab, so name it the way that label reads. When checked, text pasted into that box is replaced by just the hash found in it, written in the same letter case as the hash list. The \"&\" makes the letter after it the access key (Alt+R) and is not shown itself. The key has to be unique in the Settings dialog, where UPDATE_CHECK, the five color group captions and every check box except the indented sub-options and FOREGROUND and BACKGROUND have one. A translation without a suitable letter can append the key as \"(&R)\".",
+        "dimensions": "Check box of 534 × 12 DLU (801 × 20 px at 96 DPI). One line of at most about 784 px to the right of the check mark, about 140 characters. Longer text is cut off at the right edge. The & takes no space.",
         "strings": {
-            "en": "Automatically reformat pasted hashes in checker field"
+            "en": "Automatically &reformat hashes pasted into the Check against box"
         }
     },
-    "CHECKAGAINST_STRICT": {
+    "CHECK_STRICT": {
+        "context": "Check box in the Settings dialog. The \"Check against box\" is the text box labelled CHECK_AGAINST on the Hashes tab, so name it the way that label reads. When checked, the box must contain a single hash and nothing else apart from surrounding white space, otherwise hashes are picked out of whatever text is in it. The same rule applies to the clipboard text examined for AUTOENABLE. The \"&\" makes the letter after it the access key (Alt+O) and is not shown itself. The key has to be unique in the Settings dialog, where UPDATE_CHECK, the five color group captions and every check box except the indented sub-options and FOREGROUND and BACKGROUND have one. A translation without a suitable letter can append the key as \"(&O)\".",
+        "dimensions": "Check box of 534 × 12 DLU (801 × 20 px at 96 DPI). One line of at most about 784 px to the right of the check mark, about 140 characters. Longer text is cut off at the right edge. The & takes no space.",
         "strings": {
-            "en": "Strict mode for hash checker field"
+            "en": "Accept &only a single hash in the Check against box"
         }
     },
     "HASH_SUMFILE_TOO": {
+        "context": "Check box in the Settings dialog. Applies when the Hashes tab is opened on a checksum file, see SUMFILE. When checked, that file itself is hashed and listed along with the files named in it. The \"&\" makes the letter after it the access key (Alt+W) and is not shown itself. The key has to be unique in the Settings dialog, where UPDATE_CHECK, the five color group captions and every check box except the indented sub-options and FOREGROUND and BACKGROUND have one. A translation without a suitable letter can append the key as \"(&W)\".",
+        "dimensions": "Check box of 534 × 12 DLU (801 × 20 px at 96 DPI). One line of at most about 784 px to the right of the check mark, about 140 characters. Longer text is cut off at the right edge. The & takes no space.",
         "strings": {
-            "en": "When processing a sumfile hash the sumfile too"
-        }
-    },
-    "ITEM_MATCHING": {
-        "strings": {
-            "en": "1 matching file"
-        }
-    },
-    "ITEMS_MATCHING": {
-        "strings": {
-            "en": "%d matching files"
+            "en": "&When opening a checksum file, also hash the checksum file itself"
         }
     },
     "SUMFILE_ALGORITHM_ONLY": {
+        "context": "Check box in the Settings dialog. Applies when the Hashes tab is opened on a checksum file, see SUMFILE, and its file extension tells the algorithm, such as .sha256. When checked, only that algorithm is calculated instead of it plus the ones enabled in the algorithm list. The \"&\" makes the letter after it the access key (Alt+K) and is not shown itself. The key has to be unique in the Settings dialog, where UPDATE_CHECK, the five color group captions and every check box except the indented sub-options and FOREGROUND and BACKGROUND have one. A translation without a suitable letter can append the key as \"(&K)\".",
+        "dimensions": "Check box of 534 × 12 DLU (801 × 20 px at 96 DPI). One line of at most about 784 px to the right of the check mark, about 140 characters. Longer text is cut off at the right edge. The & takes no space.",
         "strings": {
-            "en": "When processing a sumfile of known algorithm, disable other algorithms"
+            "en": "When a checksum file's algorithm is &known, calculate only that algorithm"
         }
     },
     "ERROR_GROUP": {
+        "context": "Result category for files that could not be read or hashed. Used in two places: as the caption of the group box in the Settings dialog that sets the colors in which their error message is listed, and as a line label in the SUMMARY message box, as in \"Error: 2\", where the access key marker is removed. In the group box the access key moves to the first control of the group. The \"&\" makes the letter after it the access key (Alt+E) and is not shown itself. The key has to be unique in the Settings dialog, where UPDATE_CHECK, the five color group captions and every check box except the indented sub-options and FOREGROUND and BACKGROUND have one. A translation without a suitable letter can append the key as \"(&E)\".",
+        "dimensions": "Group box caption, one line. The box is 102 DLU (153 px at 96 DPI) wide, which leaves about 135 px for the caption, about 24 characters. No limit in the SUMMARY message box. The & takes no space.",
         "strings": {
-            "en": "Error"
+            "en": "&Error"
         }
     },
     "MATCH_GROUP": {
+        "context": "Result category for a hash that equals the expected one, taken from a checksum file or the CHECK_AGAINST box, and was made with a secure algorithm. Used in two places: as the caption of the group box in the Settings dialog that sets the colors of such hashes, and as a line label in the SUMMARY message box, as in \"Match: 5\", where it counts every file with a matching hash and the access key marker is removed. In the group box the access key moves to the first control of the group. The \"&\" makes the letter after it the access key (Alt+M) and is not shown itself. The key has to be unique in the Settings dialog, where UPDATE_CHECK, the five color group captions and every check box except the indented sub-options and FOREGROUND and BACKGROUND have one. A translation without a suitable letter can append the key as \"(&M)\".",
+        "dimensions": "Group box caption, one line. The box is 102 DLU (153 px at 96 DPI) wide, which leaves about 135 px for the caption, about 24 characters. No limit in the SUMMARY message box. The & takes no space.",
         "strings": {
-            "en": "Match"
+            "en": "&Match"
         }
     },
     "MISMATCH_GROUP": {
+        "context": "Result category for a hash that differs from the expected one, taken from a checksum file or the CHECK_AGAINST box. Used in two places: as the caption of the group box in the Settings dialog that sets the colors of such hashes, and as a line label in the SUMMARY message box, as in \"Mismatch: 1\", where the access key marker is removed. In the group box the access key moves to the first control of the group. The \"&\" makes the letter after it the access key (Alt+S) and is not shown itself. The key has to be unique in the Settings dialog, where UPDATE_CHECK, the five color group captions and every check box except the indented sub-options and FOREGROUND and BACKGROUND have one. A translation without a suitable letter can append the key as \"(&S)\".",
+        "dimensions": "Group box caption, one line. The box is 102 DLU (153 px at 96 DPI) wide, which leaves about 135 px for the caption, about 24 characters. No limit in the SUMMARY message box. The & takes no space.",
         "strings": {
-            "en": "Mismatch"
+            "en": "Mi&smatch"
         }
     },
     "INSECURE_GROUP": {
+        "context": "Result category for a hash that equals the expected one but was made with an algorithm that is not cryptographically secure, such as MD5, SHA-1 or CRC32, so the match proves little against deliberate tampering. Used as the caption of the group box in the Settings dialog that sets the colors of such hashes. The access key moves to the first control of the group. The \"&\" makes the letter after it the access key (Alt+I) and is not shown itself. The key has to be unique in the Settings dialog, where UPDATE_CHECK, the five color group captions and every check box except the indented sub-options and FOREGROUND and BACKGROUND have one. A translation without a suitable letter can append the key as \"(&I)\".",
+        "dimensions": "Group box caption, one line. The box is 102 DLU (153 px at 96 DPI) wide, which leaves about 135 px for the caption, about 24 characters. The & takes no space.",
         "strings": {
-            "en": "Insecure"
+            "en": "&Insecure"
         }
     },
     "UNKNOWN_GROUP": {
+        "context": "Result category for a hash that there is nothing to compare with. Used in two places: as the caption of the group box in the Settings dialog that sets the colors of such hashes, and as a line label in the SUMMARY message box, as in \"Not checked: 3\", where the access key marker is removed. In the group box the access key moves to the first control of the group. The \"&\" makes the letter after it the access key (Alt+N) and is not shown itself. The key has to be unique in the Settings dialog, where UPDATE_CHECK, the five color group captions and every check box except the indented sub-options and FOREGROUND and BACKGROUND have one. A translation without a suitable letter can append the key as \"(&N)\".",
+        "dimensions": "Group box caption, one line. The box is 102 DLU (153 px at 96 DPI) wide, which leaves about 135 px for the caption, about 24 characters. No limit in the SUMMARY message box. The & takes no space.",
         "strings": {
-            "en": "Unknown"
+            "en": "&Not checked"
         }
     },
     "FOREGROUND": {
+        "context": "Check box that appears in each of the five color group boxes of the Settings dialog (UNKNOWN_GROUP, MATCH_GROUP, MISMATCH_GROUP, INSECURE_GROUP, ERROR_GROUP). When checked, hashes of that category are drawn in a custom text color. The button below the check box shows the color as #RRGGBB and opens the color picker. It has no access key because it appears five times; the group captions have one instead.",
+        "dimensions": "Check box of 90 × 12 DLU (135 × 20 px at 96 DPI) inside a group box. One line of at most about 118 px to the right of the check mark, about 21 characters. Longer text is cut off at the right edge.",
         "strings": {
-            "en": "Foreground"
+            "en": "Text"
         }
     },
     "BACKGROUND": {
+        "context": "Check box that appears in each of the five color group boxes of the Settings dialog (UNKNOWN_GROUP, MATCH_GROUP, MISMATCH_GROUP, INSECURE_GROUP, ERROR_GROUP), below FOREGROUND. When checked, hashes of that category are drawn on a custom background color. The button below the check box shows the color as #RRGGBB and opens the color picker. It has no access key because it appears five times; the group captions have one instead.",
+        "dimensions": "Check box of 90 × 12 DLU (135 × 20 px at 96 DPI) inside a group box. One line of at most about 118 px to the right of the check mark, about 21 characters. Longer text is cut off at the right edge.",
         "strings": {
             "en": "Background"
+        }
+    },
+    "COPY_FAILED": {
+        "context": "Text of an error message box with the title ERROR, shown when copying to the clipboard fails. COPIED lists what starts a copy. The description that Windows has for the error and the error code follow after a blank line.",
+        "dimensions": "Message box text. No fixed limit: the box grows with the text and wraps long lines.",
+        "strings": {
+            "en": "Couldn't copy to the clipboard."
+        }
+    },
+    "SAVE_FAILED": {
+        "context": "Text of an error message box with the title ERROR, shown when an export with EXPORT_BTN fails because the Save As dialog could not be shown or the file could not be written. The description that Windows has for the error and the error code follow after a blank line.",
+        "dimensions": "Message box text. No fixed limit: the box grows with the text and wraps long lines.",
+        "strings": {
+            "en": "Couldn't save the file."
+        }
+    },
+    "NET_FAILED": {
+        "context": "Text of an error message box with the title ERROR, shown when a VirusTotal lookup (VT_BTN) or UPDATE_CHECK fails because the server could not be reached or the connection broke. The description that Windows has for the error and the error code follow after a blank line.",
+        "dimensions": "Message box text. No fixed limit: the box grows with the text and wraps long lines.",
+        "strings": {
+            "en": "The request to the server failed."
+        }
+    },
+    "NET_SERVER_ERROR": {
+        "context": "Text of an error message box with the title ERROR, shown when a VirusTotal lookup (VT_BTN) or UPDATE_CHECK fails because the server answered with an HTTP error status. The status code and the start of the answer follow after a blank line.",
+        "dimensions": "Message box text. No fixed limit: the box grows with the text and wraps long lines.",
+        "strings": {
+            "en": "The server reported an error."
+        }
+    },
+    "NET_BAD_REPLY": {
+        "context": "Text of an error message box with the title ERROR, shown when a VirusTotal lookup (VT_BTN) or UPDATE_CHECK fails because the answer of the server is not in the expected form. The start of that answer follows after a blank line.",
+        "dimensions": "Message box text. No fixed limit: the box grows with the text and wraps long lines.",
+        "strings": {
+            "en": "The server's reply couldn't be read."
         }
     }
 }

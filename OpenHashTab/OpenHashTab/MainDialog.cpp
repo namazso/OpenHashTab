@@ -205,8 +205,8 @@ void MainDialog::ListPopupMenu(POINT pt) {
 
   AppendMenuW(menu, 0, CTLSTR(COPY_HASH));
   AppendMenuW(menu, 0, CTLSTR(COPY_LINE));
-  AppendMenuW(menu, 0, CTLSTR(COPY_FILE));
-  AppendMenuW(menu, 0, CTLSTR(COPY_EVERYTHING));
+  AppendMenuW(menu, 0, CTLSTR(COPY_NAME));
+  AppendMenuW(menu, 0, CTLSTR(COPY_ALL));
 
 #undef CTLSTR
 
@@ -224,10 +224,10 @@ void MainDialog::ListPopupMenu(POINT pt) {
   if (!selection)
     return;
 
-  if (selection != IDM_COPY_EVERYTHING && item == -1)
+  if (selection != IDM_COPY_ALL && item == -1)
     return;
 
-  if (selection == IDM_COPY_HASH || selection == IDM_COPY_FILE) {
+  if (selection == IDM_COPY_HASH || selection == IDM_COPY_NAME) {
     const auto col = selection == IDM_COPY_HASH ? ColIndex_Hash : ColIndex_Filename;
     CopyToClipboard(ListView_GetItemTextStr(list, item, col));
   } else if (selection == IDM_COPY_LINE) {
@@ -280,7 +280,7 @@ std::string MainDialog::GetSumfileAsString(const Exporter* exporter, bool for_cl
 }
 
 std::vector<std::vector<uint8_t>> MainDialog::FindHashes(std::wstring_view text) const {
-  if (!_prop_page->settings.checkagainst_strict)
+  if (!_prop_page->settings.check_strict)
     return utl::FindHashesInString(text);
 
   static constexpr std::wstring_view whitespace = L" \t\r\n";
@@ -299,14 +299,7 @@ void MainDialog::CopyToClipboard(std::wstring_view text) {
   if (error == ERROR_SUCCESS)
     SetTempStatus(utl::GetString(IDS_COPIED).c_str(), 1000);
   else
-    utl::FormattedMessageBox(
-      _hwnd,
-      L"Error",
-      MB_ICONERROR | MB_OK,
-      L"utl::SetClipboardText returned with error %08X: %s",
-      error,
-      utl::ErrorToString(error).c_str()
-    );
+    utl::ErrorMessageBox(_hwnd, IDS_COPY_FAILED, error);
 }
 
 void MainDialog::SetTempStatus(LPCWSTR status, UINT time) {
@@ -381,12 +374,17 @@ INT_PTR MainDialog::OnInitDialog(UINT, WPARAM, LPARAM) {
   _vt_icon = utl::SetIconButton(_hwnd_BUTTON_VT, IDI_ICON_VT);
   _settings_icon = utl::SetIconButton(_hwnd_BUTTON_SETTINGS, IDI_ICON_COG);
 
+  // The icon buttons draw no text, theirs is the name that screen readers announce.
+  utl::SetWindowTextStringFromTable(_hwnd_BUTTON_SUMMARY, IDS_SUMMARY_BTN);
+  utl::SetWindowTextStringFromTable(_hwnd_BUTTON_VT, IDS_VT_BTN);
+  utl::SetWindowTextStringFromTable(_hwnd_BUTTON_SETTINGS, IDS_SETTINGS_BTN);
+
   utl::SetWindowTextStringFromTable(_hwnd_STATIC_CHECK_AGAINST, IDS_CHECK_AGAINST);
   utl::SetWindowTextStringFromTable(_hwnd_STATIC_EXPORT_TO, IDS_EXPORT_TO);
   utl::SetWindowTextStringFromTable(_hwnd_BUTTON_EXPORT, IDS_EXPORT_BTN);
   utl::SetWindowTextStringFromTable(_hwnd_STATIC_PROCESSING, IDS_PROCESSING);
-  utl::SetWindowTextStringFromTable(_hwnd_BUTTON_CLIPBOARD, IDS_CLIPBOARD);
-  utl::SetWindowTextStringFromTable(_hwnd_BUTTON_CANCEL, IDS_CANCEL);
+  utl::SetWindowTextStringFromTable(_hwnd_BUTTON_CLIPBOARD, IDS_EXPORT_COPY);
+  utl::SetWindowTextStringFromTable(_hwnd_BUTTON_CANCEL, IDS_STOP);
 
   SendMessageW(_hwnd_HASH_LIST, LVM_SETTEXTBKCOLOR, 0, CLR_NONE);
   SendMessageW(_hwnd_HASH_LIST, LVM_SETEXTENDEDLISTVIEWSTYLE, 0, LVS_EX_FULLROWSELECT);
@@ -410,7 +408,7 @@ INT_PTR MainDialog::OnInitDialog(UINT, WPARAM, LPARAM) {
 
   SetWindowSubclass(_hwnd_EDIT_HASH, &HashEditSubclassProc, 0, reinterpret_cast<DWORD_PTR>(this));
 
-  if (_prop_page->settings.clipboard_autoenable) {
+  if (_prop_page->settings.autoenable) {
     const auto clip = utl::GetClipboardText(_hwnd);
     // just ignore stupid long clibpoard contents
     if (clip.size() < std::numeric_limits<short>::max()) {
@@ -425,13 +423,13 @@ INT_PTR MainDialog::OnInitDialog(UINT, WPARAM, LPARAM) {
         if (enabled[algo.Idx()])
           size_enabled[algo.GetSize()] = true;
       const auto autoenable = [&](const LegacyHashAlgorithm& algo) {
-        return size_found[algo.GetSize()] && !(_prop_page->settings.clipboard_autoenable_if_none && size_enabled[algo.GetSize()]);
+        return size_found[algo.GetSize()] && !(_prop_page->settings.autoenable_if_none && size_enabled[algo.GetSize()]);
       };
       if (std::any_of(std::begin(algorithms), std::end(algorithms), autoenable))
         for (const auto& algo : algorithms) {
           if (autoenable(algo))
             enabled[algo.Idx()] = true;
-          else if (_prop_page->settings.clipboard_autoenable_exclusive && !size_found[algo.GetSize()])
+          else if (_prop_page->settings.autoenable_exclusive && !size_found[algo.GetSize()])
             enabled[algo.Idx()] = false;
         }
     }
@@ -593,14 +591,7 @@ INT_PTR MainDialog::OnExportClicked(UINT, WPARAM, LPARAM) {
       const auto content = GetSumfileAsString(exporter, false);
       const auto err = utl::SaveMemoryAsFile(sumfile_path.c_str(), content.c_str(), content.size());
       if (err != ERROR_SUCCESS)
-        utl::FormattedMessageBox(
-          _hwnd,
-          L"Error",
-          MB_ICONERROR | MB_OK,
-          L"utl::SaveMemoryAsFile returned with error %08X: %s",
-          err,
-          utl::ErrorToString(err).c_str()
-        );
+        utl::ErrorMessageBox(_hwnd, IDS_SAVE_FAILED, err);
     }
   }
 
@@ -630,7 +621,7 @@ INT_PTR MainDialog::OnVTClicked(UINT, WPARAM, LPARAM) {
     if (algo == std::end(algos)) {
       MessageBoxW(
         _hwnd,
-        utl::GetString(IDS_VT_NO_COMPATIBLE).c_str(),
+        utl::GetString(IDS_VT_NO_HASH).c_str(),
         utl::GetString(IDS_ERROR).c_str(),
         MB_ICONERROR | MB_OK
       );
@@ -671,7 +662,7 @@ INT_PTR MainDialog::OnVTFinished(UINT, WPARAM, LPARAM) {
     MessageBoxW(
       _hwnd,
       utl::UTF8ToWide(e.what()).c_str(),
-      L"Runtime error",
+      utl::GetString(IDS_ERROR).c_str(),
       MB_ICONERROR | MB_OK
     );
   }
@@ -684,13 +675,13 @@ INT_PTR MainDialog::OnSummaryClicked(UINT, WPARAM, LPARAM) {
   swprintf_s(
     msg,
     L"%s: %u\r\n%s: %u\r\n%s: %u\r\n%s: %u",
-    utl::GetString(IDS_MATCH_GROUP).c_str(),
+    utl::GetPlainString(IDS_MATCH_GROUP).c_str(),
     _count_match,
-    utl::GetString(IDS_MISMATCH_GROUP).c_str(),
+    utl::GetPlainString(IDS_MISMATCH_GROUP).c_str(),
     _count_mismatch,
-    utl::GetString(IDS_UNKNOWN_GROUP).c_str(),
+    utl::GetPlainString(IDS_UNKNOWN_GROUP).c_str(),
     _count_unknown,
-    utl::GetString(IDS_ERROR_GROUP).c_str(),
+    utl::GetPlainString(IDS_ERROR_GROUP).c_str(),
     _count_error
   );
   MessageBoxW(_hwnd, msg, utl::GetString(IDS_SUMMARY).c_str(), MB_OK);
@@ -726,7 +717,7 @@ INT_PTR MainDialog::OnHashEditChanged(UINT, WPARAM, LPARAM) {
       }
     }
 
-  if (!hashes.empty() && _prop_page->settings.checkagainst_autoformat && _pasting) {
+  if (!hashes.empty() && _prop_page->settings.check_autoformat && _pasting) {
     _pasting = false;
     const auto& hash = match_file ? match_file->GetHashResult()[match_algorithm->Idx()] : hashes.front();
     const auto hash_str = utl::HashBytesToString<wchar_t>(hash, _prop_page->settings.display_uppercase);
