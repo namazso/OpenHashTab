@@ -16,26 +16,27 @@
 #include "FileHashTask.h"
 
 #include "Coordinator.h"
-#include "Queues.h"
 #include "utl.h"
 
-std::atomic<intptr_t> FileHashTask::s_allocations_remaining = k_max_allocations;
+std::mutex FileHashTask::s_pool_mutex;
+size_t FileHashTask::s_blocks_in_use;
+std::queue<FileHashTask*> FileHashTask::s_waiting_for_block;
 
 uint8_t* FileHashTask::BlockTryAllocate() {
-  if (--s_allocations_remaining >= 0) {
-    const auto p = VirtualAlloc(
-      nullptr,
-      k_block_size,
-      MEM_RESERVE | MEM_COMMIT,
-      PAGE_READWRITE
-    );
+  if (s_blocks_in_use == k_max_allocations)
+    return nullptr;
 
-    if (p)
-      return static_cast<uint8_t*>(p);
-  }
+  const auto p = VirtualAlloc(
+    nullptr,
+    k_block_size,
+    MEM_RESERVE | MEM_COMMIT,
+    PAGE_READWRITE
+  );
 
-  ++s_allocations_remaining;
-  return nullptr;
+  if (p)
+    ++s_blocks_in_use;
+
+  return static_cast<uint8_t*>(p);
 }
 
 void FileHashTask::BlockReset(uint8_t* p) {
@@ -52,11 +53,7 @@ void FileHashTask::BlockFree(uint8_t* p) {
   const auto ret = VirtualFree(p, 0, MEM_RELEASE);
   (void)ret;
   assert(ret);
-  ++s_allocations_remaining;
-}
-
-bool FileHashTask::IsAnyBlockInUse() {
-  return s_allocations_remaining != k_max_allocations;
+  --s_blocks_in_use;
 }
 
 VOID NTAPI FileHashTask::HashWorkCallback(
@@ -83,19 +80,20 @@ VOID WINAPI FileHashTask::IoCallback(
   static_cast<FileHashTask*>(ctx)->OverlappedCompletionRoutine(result, bytes_transferred);
 }
 
-void FileHashTask::ProcessReadQueue(uint8_t* reuse_block) {
-  FileHashTask* waiting_for_read = nullptr;
-  do {
-    auto ret = g_read_queue.try_dequeue(waiting_for_read);
-    if (!ret)
-      break;
-    ret = waiting_for_read->ReadBlockAsync(reuse_block);
-    reuse_block = nullptr;
-    if (!ret)
-      break;
-  } while (true);
-  if (reuse_block)
-    BlockFree(reuse_block);
+void FileHashTask::ReleaseBlock(uint8_t* block) {
+  while (block) {
+    FileHashTask* waiting_for_block;
+    {
+      std::lock_guard guard{s_pool_mutex};
+      if (s_waiting_for_block.empty()) {
+        BlockFree(block);
+        return;
+      }
+      waiting_for_block = s_waiting_for_block.front();
+      s_waiting_for_block.pop();
+    }
+    block = waiting_for_block->ReadBlockAsync(block);
+  }
 }
 
 FileHashTask::FileHashTask(Coordinator* prop_page, const std::wstring& path, ProcessedFileList::FileInfo file_info)
@@ -173,18 +171,16 @@ FileHashTask::~FileHashTask() {
 
 void FileHashTask::StartProcessing() {
   _prop_page->Reference();
-  ReadBlockAsync();
+  ReleaseBlock(ReadBlockAsync());
 }
 
-bool FileHashTask::ReadBlockAsync(uint8_t* reuse_block) {
+uint8_t* FileHashTask::ReadBlockAsync(uint8_t* block) {
   if (_cancelled && _error == ERROR_SUCCESS)
     _error = ERROR_CANCELLED;
 
   if (_error != ERROR_SUCCESS) {
-    if (reuse_block)
-      BlockFree(reuse_block);
     Finish();
-    return true;
+    return block;
   }
 
   // Set up OVERLAPPED fields for either reading or enqueueing for read
@@ -194,58 +190,68 @@ bool FileHashTask::ReadBlockAsync(uint8_t* reuse_block) {
   _overlapped.OffsetHigh = static_cast<DWORD>(_current_offset >> 32);
   //_overlapped.hEvent = this; // for caller use
 
-  if (const auto block = reuse_block ? reuse_block : BlockTryAllocate()) {
-    const auto read_size = static_cast<DWORD>(GetCurrentBlockSize());
-
-    StartThreadpoolIo(_threadpool_io);
-
-    _block = block;
-
-    const auto ret = ReadFile(
-      _handle,
-      block,
-      read_size,
-      nullptr,
-      &_overlapped
-    );
-
-    const auto error = GetLastError();
-
-    if (ret || error == ERROR_IO_PENDING) // succeeded
-      return true;
-
-    _block = nullptr;
-
-    CancelThreadpoolIo(_threadpool_io);
-
-    // We failed to start the async operation, free block - cant give it back
-    BlockFree(block);
-
-    // If we got some unknown error don't reschedule, fail instead
-    if (error != ERROR_INVALID_USER_BUFFER && error != ERROR_NOT_ENOUGH_MEMORY) {
-      assert(error != ERROR_SUCCESS);
-      _error = error;
-      Finish();
-      return true;
+  if (!block) {
+    std::lock_guard guard{s_pool_mutex};
+    block = BlockTryAllocate();
+    if (!block && s_blocks_in_use != 0) {
+      s_waiting_for_block.push(this);
+      return nullptr;
     }
   }
 
-  if (!IsAnyBlockInUse()) {
+  if (!block) {
     _error = ERROR_NOT_ENOUGH_MEMORY;
     Finish();
-    return true;
+    return nullptr;
+  }
+
+  const auto read_size = static_cast<DWORD>(GetCurrentBlockSize());
+
+  StartThreadpoolIo(_threadpool_io);
+
+  _block = block;
+
+  const auto ret = ReadFile(
+    _handle,
+    block,
+    read_size,
+    nullptr,
+    &_overlapped
+  );
+
+  const auto error = GetLastError();
+
+  if (ret || error == ERROR_IO_PENDING) // succeeded
+    return nullptr;
+
+  _block = nullptr;
+
+  CancelThreadpoolIo(_threadpool_io);
+
+  // If we got some unknown error don't reschedule, fail instead
+  if (error != ERROR_INVALID_USER_BUFFER && error != ERROR_NOT_ENOUGH_MEMORY) {
+    assert(error != ERROR_SUCCESS);
+    _error = error;
+    Finish();
+    return block;
   }
 
   // If we just ran out of memory or outstanding async ios, requeue
-  g_read_queue.enqueue(this);
-  if (!IsAnyBlockInUse())
-    ProcessReadQueue();
-  return false;
+  {
+    std::lock_guard guard{s_pool_mutex};
+    if (s_blocks_in_use != 1) {
+      BlockFree(block);
+      s_waiting_for_block.push(this);
+      return nullptr;
+    }
+  }
+
+  _error = ERROR_NOT_ENOUGH_MEMORY;
+  Finish();
+  return block;
 }
 
 void FileHashTask::OverlappedCompletionRoutine(ULONG error_code, ULONG_PTR bytes_transferred) {
-  uint8_t* reuse_block = nullptr;
-
   if (_cancelled)
     error_code = ERROR_CANCELLED;
   else if (error_code == ERROR_SUCCESS && bytes_transferred != GetCurrentBlockSize())
@@ -253,15 +259,14 @@ void FileHashTask::OverlappedCompletionRoutine(ULONG error_code, ULONG_PTR bytes
 
   if (error_code != ERROR_SUCCESS) {
     _error = error_code;
-    reuse_block = _block;
+    const auto block = _block;
     _block = nullptr;
-    BlockReset(reuse_block);
+    BlockReset(block);
     Finish();
+    ReleaseBlock(block);
   } else {
     AddToHashQueue();
   }
-
-  ProcessReadQueue(reuse_block);
 }
 
 void FileHashTask::AddToHashQueue() {
@@ -294,15 +299,14 @@ void FileHashTask::FinishedBlock() {
   BlockReset(reuse_block);
 
   if (GetCurrentBlockSize() > 0 && !_cancelled) {
-    ReadBlockAsync(reuse_block);
-    reuse_block = nullptr;
+    reuse_block = ReadBlockAsync(reuse_block);
   } else {
     if (_cancelled)
       _error = ERROR_CANCELLED;
     Finish();
   }
 
-  ProcessReadQueue(reuse_block);
+  ReleaseBlock(reuse_block);
 }
 
 void FileHashTask::CloseFile() {

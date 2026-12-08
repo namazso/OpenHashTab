@@ -32,7 +32,6 @@ target_link_libraries(OpenHashTab PRIVATE
         Localization
         LegacyAlgorithms
         ctre
-        concurrentqueue
         tiny-json
         delayimp.lib
         ntdll.lib

@@ -26,14 +26,15 @@ class FileHashTask {
 
   // Increasing this will increase memory use and reduce
   // possibility of a slower disk clogging up the queue
-  static constexpr intptr_t k_max_allocations = 512; // 1 GB
+  static constexpr size_t k_max_allocations = 512; // 1 GB
 
-  static std::atomic<intptr_t> s_allocations_remaining;
+  static std::mutex s_pool_mutex;
+  static size_t s_blocks_in_use;
+  static std::queue<FileHashTask*> s_waiting_for_block;
 
   static uint8_t* BlockTryAllocate();
   static void BlockReset(uint8_t* p);
   static void BlockFree(uint8_t* p);
-  static bool IsAnyBlockInUse();
 
   static VOID NTAPI HashWorkCallback(
     _Inout_ PTP_CALLBACK_INSTANCE instance,
@@ -50,7 +51,7 @@ class FileHashTask {
     _Inout_ PTP_IO io
   );
 
-  static void ProcessReadQueue(uint8_t* reuse_block = nullptr);
+  static void ReleaseBlock(uint8_t* block);
 
   uint8_t* _block{nullptr};
 
@@ -106,8 +107,8 @@ public:
 
 private:
   // Enqueue the next block for reading
-  // Returns true if an async io was started, false if the file was enqueued
-  bool ReadBlockAsync(uint8_t* reuse_block = nullptr);
+  // Returns the block if it ended up unused, for the caller to release
+  uint8_t* ReadBlockAsync(uint8_t* block = nullptr);
 
   void OverlappedCompletionRoutine(ULONG error_code, ULONG_PTR bytes_transferred);
 
