@@ -158,3 +158,4 @@
 #define IDS_NET_FAILED             466
 #define IDS_NET_SERVER_ERROR       467
 #define IDS_NET_BAD_REPLY          468
+#define IDS_SUMMARY_LINE           469

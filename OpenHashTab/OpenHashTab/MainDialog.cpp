@@ -393,7 +393,7 @@ INT_PTR MainDialog::OnInitDialog(UINT, WPARAM, LPARAM) {
   LVCOLUMN cols[] =
     {
       {LVCF_FMT | LVCF_WIDTH | LVCF_TEXT, LVCFMT_LEFT, utl::GetDPIScaledPixels(_hwnd,  140), nullptr,  IDS_FILENAME},
-      {LVCF_FMT | LVCF_WIDTH | LVCF_TEXT, LVCFMT_LEFT, utl::GetDPIScaledPixels(_hwnd,   70), nullptr, IDS_ALGORITHM},
+      {LVCF_FMT | LVCF_WIDTH | LVCF_TEXT, LVCFMT_LEFT, utl::GetDPIScaledPixels(_hwnd,   80), nullptr, IDS_ALGORITHM},
       {LVCF_FMT | LVCF_WIDTH | LVCF_TEXT, LVCFMT_LEFT, utl::GetDPIScaledPixels(_hwnd, 1100), nullptr,      IDS_HASH},
   };
 
@@ -671,20 +671,21 @@ INT_PTR MainDialog::OnVTFinished(UINT, WPARAM, LPARAM) {
 }
 
 INT_PTR MainDialog::OnSummaryClicked(UINT, WPARAM, LPARAM) {
-  wchar_t msg[512];
-  swprintf_s(
-    msg,
-    L"%s: %u\r\n%s: %u\r\n%s: %u\r\n%s: %u",
-    utl::GetPlainString(IDS_MATCH_GROUP).c_str(),
-    _count_match,
-    utl::GetPlainString(IDS_MISMATCH_GROUP).c_str(),
-    _count_mismatch,
-    utl::GetPlainString(IDS_UNKNOWN_GROUP).c_str(),
-    _count_unknown,
-    utl::GetPlainString(IDS_ERROR_GROUP).c_str(),
-    _count_error
-  );
-  MessageBoxW(_hwnd, msg, utl::GetString(IDS_SUMMARY).c_str(), MB_OK);
+  const std::pair<UINT, unsigned> categories[] = {
+    {   IDS_MATCH_GROUP,    _count_match},
+    {IDS_MISMATCH_GROUP, _count_mismatch},
+    { IDS_UNKNOWN_GROUP,  _count_unknown},
+    {   IDS_ERROR_GROUP,    _count_error},
+  };
+
+  const auto line = utl::GetString(IDS_SUMMARY_LINE);
+  std::wstring msg;
+  for (const auto& [label, count] : categories) {
+    if (!msg.empty())
+      msg += L"\r\n";
+    msg += utl::FormatString(line.c_str(), utl::GetPlainString(label).c_str(), count);
+  }
+  MessageBoxW(_hwnd, msg.c_str(), utl::GetString(IDS_SUMMARY).c_str(), MB_OK);
   return TRUE;
 }
 
