@@ -31,7 +31,7 @@ function(sanitize_string IN_VAR OUT_VAR)
     set(${OUT_VAR} "${OUT}" PARENT_SCOPE)
 endfunction()
 
-set(STRINGS_FILE "${CMAKE_SOURCE_DIR}/Localization/strings.json")
+set(STRINGS_FILE "${CMAKE_CURRENT_SOURCE_DIR}/strings.json")
 
 # The locale that has to have every string. It is the first one in k_locales.
 set(DEFAULT_LOCALE "en")

@@ -25,7 +25,7 @@ namespace {
     const wchar_t* (*string)(UINT id);
   };
 
-// k_locales, generated from Localization/strings.json. The first one is en, which has every string.
+// k_locales, generated from ../Localization/strings.json. The first one is en, which has every string.
 #include <Localization.inc>
 
   using LocaleList = std::array<const Locale*, std::size(k_locales)>;
