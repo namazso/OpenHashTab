@@ -61,6 +61,8 @@ add_subdirectory(Localization)
 
 add_subdirectory(LegacyAlgorithms)
 
+add_subdirectory(SumFile)
+
 add_subdirectory(Benchmark)
 
 add_subdirectory(OpenHashTab)

@@ -15,6 +15,18 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
-using FileSum = std::pair<std::string, std::vector<uint8_t>>;
-using FileSumList = std::list<FileSum>;
-DWORD TryParseSumFile(HANDLE h, FileSumList& output);
+struct FileSum {
+  // Empty if the sumfile does not say which file the hash is of
+  std::wstring name;
+  std::vector<uint8_t> hash;
+  // Index of the algorithm that the sumfile says the hash is of, -1 if it does not say
+  int algorithm{-1};
+};
+
+using FileSumList = std::vector<FileSum>;
+
+// Returns error code if reading failed. If the file is not a sumfile or empty success is returned, but output is empty
+//
+// A lenient reading skips the lines it can make nothing of, which is for files that are known to be sumfiles by
+// their name. Otherwise such a line means that the file is something else.
+DWORD TryParseSumFile(HANDLE h, bool lenient, FileSumList& output);

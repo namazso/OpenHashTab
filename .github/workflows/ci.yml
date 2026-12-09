@@ -39,6 +39,12 @@ jobs:
       - name: Build
         run: .\build_all.ps1
 
+      - name: Test x64
+        run: ctest --test-dir build/x64 --output-on-failure
+
+      - name: Test x86
+        run: ctest --test-dir build/x86 --output-on-failure
+
       - name: Upload installers
         uses: actions/upload-artifact@v5
         with:

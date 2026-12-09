@@ -71,11 +71,17 @@ void Coordinator::AddFiles() {
   const auto type = _files.sumfile_type;
   if (type != -2) {
     _is_sumfile = true;
+    // A hash that the sumfile names the algorithm of needs just that one, any other all of those of its size
+    LegacyHashAlgorithm::Selection algorithm_expected{};
     bool size_expected[LegacyHashAlgorithm::k_max_size + 1]{};
-    for (const auto& file : _files.files)
-      for (const auto& hash : file.second.expected_hashes)
-        if (hash.size() < std::size(size_expected))
-          size_expected[hash.size()] = true;
+    for (const auto& file : _files.files) {
+      for (const auto& expected : file.second.expected_hashes) {
+        if (expected.algorithm >= 0)
+          algorithm_expected[static_cast<size_t>(expected.algorithm)] = true;
+        else if (expected.hash.size() < std::size(size_expected))
+          size_expected[expected.hash.size()] = true;
+      }
+    }
     if (type != -1) {
       if (settings.sumfile_algorithm_only)
         enabled_algorithms.fill(false);
@@ -83,7 +89,7 @@ void Coordinator::AddFiles() {
       size_expected[LegacyHashAlgorithm::Algorithms()[type].GetSize()] = false;
     }
     for (const auto& algorithm : LegacyHashAlgorithm::Algorithms())
-      if (size_expected[algorithm.GetSize()])
+      if (algorithm_expected[static_cast<size_t>(algorithm.Idx())] || size_expected[algorithm.GetSize()])
         enabled_algorithms[algorithm.Idx()] = true;
   }
   for (const auto& file : _files.files)

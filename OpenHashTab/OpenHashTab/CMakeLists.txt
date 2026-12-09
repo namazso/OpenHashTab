@@ -45,6 +45,7 @@ endif()
 target_link_libraries(OpenHashTab PRIVATE
         Localization
         LegacyAlgorithms
+        SumFile
         ctre
         tiny-json
         delayimp.lib

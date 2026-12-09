@@ -14,7 +14,7 @@ OpenHashTab is a shell extension for conveniently calculating and checking file 
 * High DPI screen support
 * Long path support\*
 * Check hashes against VirusTotal with a button
-* Hash checking against a checksum file (Supported: hex hash next to file, \*sum output (hex or base64), corz .hash, SFV)
+* Hash checking against a checksum file, see **Checksum files** for what is supported
 * Hash export to file or clipboard (Supported: \*sum output, corz .hash, SFV)
 * Optional context menu option for faster access
 * File associations and standalone mode
@@ -48,6 +48,24 @@ Add a string value named `LanguageOverride` to `HKEY_CURRENT_USER\SOFTWARE\OpenH
 #### Disable VirusTotal button for all users on a machine
 
 Add a `DWORD` named `ForceDisableVT` to `HKEY_LOCAL_MACHINE\SOFTWARE\OpenHashTab` (create if it does not exist) with a nonzero value
+
+## Checksum files
+
+A checksum file is told by what is in it. These are understood:
+
+* The output of `md5sum`, `sha256sum` and the tools that write the same, like `b2sum`, `b3sum`, `xxhsum`, `rhash`, `md5deep` and 7-Zip, also with escaped names
+* The tagged lines of the BSD tools `md5`, `sha256` and so on, of `md5sum --tag` and of `openssl dgst`
+* SFV, and other lists with the name before the hash, like those `rhash` writes for several algorithms
+* corz .hash
+* Files with nothing but the hash in them
+* The output of `Get-FileHash`, as a list (`Format-List`), as CSV (`Export-Csv`), or as the table that PowerShell prints by default. In the table, a path that does not fit is cut off or, with `-Wrap`, broken into lines. The hash of such a path is only checked if the checksum file is next to its file.
+* The output of `certutil -hashfile`, `7z h`, `gpg --print-md`, `hashdeep` and `fciv`
+* ed2k and magnet links
+* Lines of `Name: value` as the checksum dialog of 7-Zip and HashMyFiles have them, and tables or CSV files that name their columns in a header
+
+Hashes may be hex, base64 or base32. The file may be UTF-8, UTF-16, or in the code page of the system, and it may be signed in clear text with PGP or with signify.
+
+In a file that has the extension of a checksum file, lines that are not understood are skipped. Any other file is only taken for a checksum file if all of it is one.
 
 ## Algorithms
 
@@ -91,7 +109,7 @@ Each architecture has a CMake preset (`x86`, `x64`, `ARM64`). They work from any
     cmake --preset x64
     cmake --build --preset x64
 
-The binaries end up in `build\x64\bin`. [build_all.ps1](build_all.ps1) builds all three architectures and packages them into the installers in `build\installer`. If the `AUTHENTICODE_SIGN` environment variable names a command, it is run with the path of every binary and installer to sign it.
+The binaries end up in `build\x64\bin`. `ctest --test-dir build\x64` runs the tests of the checksum file parser. [build_all.ps1](build_all.ps1) builds all three architectures and packages them into the installers in `build\installer`. If the `AUTHENTICODE_SIGN` environment variable names a command, it is run with the path of every binary and installer to sign it.
 
 ## Relationship to HashTab
 

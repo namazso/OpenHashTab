@@ -73,13 +73,33 @@ static std::wstring AbsolutePath(const std::wstring& path) {
   return ret == 0 ? path : std::wstring{pbuf.get()};
 }
 
+// What the extension of a file says about it, in the terms of ProcessedFileList::sumfile_type
+static int SumfileTypeByExtension(LPCWSTR path) {
+  // Sumfiles that are not of one algorithm
+  static constexpr LPCWSTR k_generic[] = {L"hash", L"sums"};
+
+  auto extension = PathFindExtensionW(path);
+  if (*extension != L'.')
+    return -2;
+  ++extension;
+  for (const auto generic : k_generic)
+    if (0 == _wcsicmp(generic, extension))
+      return -1;
+  const auto ext_char = utl::WideToUTF8(extension);
+  for (const auto& algo : LegacyHashAlgorithm::Algorithms())
+    for (auto ext = algo.GetExtensions(); *ext; ++ext)
+      if (0 == _stricmp(*ext, ext_char.c_str()))
+        return algo.Idx();
+  return -2;
+}
+
 ProcessedFileList ProcessEverything(std::list<std::wstring> list, const Settings* settings, const LegacyHashAlgorithm::Selection& algorithms) {
   ProcessedFileList pfl;
 
   std::transform(list.begin(), list.end(), list.begin(), AbsolutePath);
 
   pfl.sumfile_type = -2;
-  std::list<std::pair<std::wstring, std::vector<uint8_t>>> fsl_absolute;
+  std::list<std::pair<std::wstring, ProcessedFileList::ExpectedHash>> fsl_absolute;
 
   if (list.size() == 1) {
     auto& file = *list.begin();
@@ -93,39 +113,34 @@ ProcessedFileList ProcessEverything(std::list<std::wstring> list, const Settings
 
     const auto handle = utl::OpenForRead(file); // OpenForRead handles overlong paths
     if (handle != INVALID_HANDLE_VALUE) {
+      const auto extension_type = SumfileTypeByExtension(sumfile_path);
       FileSumList fsl;
       // we ignore the error returned, result will just be empty
-      TryParseSumFile(handle, fsl);
+      //
+      // A file with the extension of a sumfile is taken for one even if there are lines in it that are not of one.
+      // Any other file has to be nothing but a sumfile.
+      TryParseSumFile(handle, extension_type != -2, fsl);
       CloseHandle(handle);
       size_t has_at_least_one_filename = false;
       for (auto& filesum : fsl) {
-        if (!filesum.first.empty()) {
+        if (!filesum.name.empty()) {
           has_at_least_one_filename = true;
           break;
         }
       }
       if (has_at_least_one_filename) {
-        pfl.sumfile_type = -1;
-        auto extension = PathFindExtensionW(sumfile_path);
-        if (*extension == L'.') {
-          ++extension;
-          const auto ext_char = utl::WideToUTF8(extension);
-          for (const auto& algo : LegacyHashAlgorithm::Algorithms())
-            for (auto ext = algo.GetExtensions(); *ext; ++ext)
-              if (0 == _stricmp(*ext, ext_char.c_str()))
-                pfl.sumfile_type = algo.Idx();
-        }
+        pfl.sumfile_type = std::max(extension_type, -1);
 
         for (auto& filesum : fsl) {
           // we disallow no filename when sumfile is main file
-          if (filesum.first.empty())
+          if (filesum.name.empty())
             continue;
 
-          const auto name = utl::UTF8ToWide(filesum.first.c_str());
+          const auto& name = filesum.name;
           const auto path = std::filesystem::path{name}.is_absolute() ? name : sumfile_base_path + name;
 
           // absolutize paths we found in the sumfile
-          fsl_absolute.emplace_back(path, std::move(filesum.second));
+          fsl_absolute.emplace_back(path, ProcessedFileList::ExpectedHash{std::move(filesum.hash), filesum.algorithm});
         }
 
         if (!settings->hash_sumfile_too)
@@ -220,10 +235,10 @@ not_a_directory:
             if (handle != INVALID_HANDLE_VALUE) {
               FileSumList fsl;
               // we ignore the error returned, result will just be empty
-              TryParseSumFile(handle, fsl);
+              TryParseSumFile(handle, true, fsl);
               CloseHandle(handle);
-              for (const auto& sum : fsl)
-                fi.expected_hashes.push_back(sum.second);
+              for (auto& sum : fsl)
+                fi.expected_hashes.push_back({std::move(sum.hash), sum.algorithm});
             }
           }
         }

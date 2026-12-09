@@ -334,9 +334,11 @@ void FileHashTask::Finish() {
 
       // TODO: O(n^2) BABY HERE WE GO
       for (const auto& expected : _file_info.expected_hashes) {
-        if (it_result.size() != expected.size())
+        if (expected.algorithm >= 0 && expected.algorithm != static_cast<int>(i))
           continue;
-        if (it_result != expected) {
+        if (it_result.size() != expected.hash.size())
+          continue;
+        if (it_result != expected.hash) {
           if (_match_state == MatchState_None)
             _match_state = MatchState_Mismatch;
           continue;

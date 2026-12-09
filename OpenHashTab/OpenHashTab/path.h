@@ -29,12 +29,19 @@ struct ProcessedFileList {
   // A Win32 path to a directory that supposedly contains all files hashed. Ends with a slash.
   std::wstring base_path;
 
+  struct ExpectedHash {
+    std::vector<uint8_t> hash;
+
+    // Index of the algorithm that the sumfile says the hash is of. If it is -1 the sumfile does not say, and we'll
+    // try to figure out which algorithm the hash belongs to.
+    int algorithm{-1};
+  };
+
   struct FileInfo {
     // Path relative to base_path, absolute if base_path is not root for the file
     std::wstring relative_path;
 
-    // Expected hashes. We'll try to figure out which belongs to what algorithm
-    std::list<std::vector<uint8_t>> expected_hashes;
+    std::list<ExpectedHash> expected_hashes;
   };
 
   // Files to hash, keyed by normalized path

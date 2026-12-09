@@ -15,228 +15,123 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #include "SumFileParser.h"
 
-#include "base64.h"
-#include "utl.h"
 #include <Hasher.h>
+#include <SumFile.h>
 
-static auto k_regex_hex = ctre::match<R"((?:XXH3_)?+([0-9a-fA-F]{8,512}) [ \*](.++))">;
-static auto k_regex_b64 = ctre::match<R"(([0-9a-zA-Z=+\/,\-_]{6,512}) [ \*](.++))">;
+namespace {
+  struct AlgorithmName {
+    sumfile::Algorithm algorithm;
+    // Tells apart the ones that are the same algorithm with digests of another size
+    size_t size;
+    const char* name;
+  };
 
-static constexpr std::string_view k_blanks = "\t\f\v ";
-static constexpr size_t k_sfv_hash_length = 8;
+  constexpr AlgorithmName k_algorithms[] = {
+    {      sumfile::Algorithm::Crc32,  4,           "CRC32"},
+    {      sumfile::Algorithm::Crc64,  8,           "CRC64"},
+    {      sumfile::Algorithm::Xxh32,  4,           "XXH32"},
+    {      sumfile::Algorithm::Xxh64,  8,           "XXH64"},
+    {    sumfile::Algorithm::Xxh3_64,  8,         "XXH3-64"},
+    {   sumfile::Algorithm::Xxh3_128, 16,        "XXH3-128"},
+    {        sumfile::Algorithm::Md4, 16,             "MD4"},
+    {        sumfile::Algorithm::Md5, 16,             "MD5"},
+    {  sumfile::Algorithm::Ripemd160, 20,       "RipeMD160"},
+    {       sumfile::Algorithm::Sha1, 20,           "SHA-1"},
+    {     sumfile::Algorithm::Sha224, 28,         "SHA-224"},
+    {     sumfile::Algorithm::Sha256, 32,         "SHA-256"},
+    {     sumfile::Algorithm::Sha384, 48,         "SHA-384"},
+    {     sumfile::Algorithm::Sha512, 64,         "SHA-512"},
+    {   sumfile::Algorithm::Blake2sp, 32,        "Blake2sp"},
+    {   sumfile::Algorithm::Sha3_224, 28,        "SHA3-224"},
+    {   sumfile::Algorithm::Sha3_256, 32,        "SHA3-256"},
+    {   sumfile::Algorithm::Sha3_384, 48,        "SHA3-384"},
+    {   sumfile::Algorithm::Sha3_512, 64,        "SHA3-512"},
+    {        sumfile::Algorithm::K12, 33,         "K12-264"},
+    {        sumfile::Algorithm::K12, 32,         "K12-256"},
+    {        sumfile::Algorithm::K12, 64,         "K12-512"},
+    {     sumfile::Algorithm::Blake3, 32,          "BLAKE3"},
+    {     sumfile::Algorithm::Blake3, 64,      "BLAKE3-512"},
+    {sumfile::Algorithm::Streebog256, 32, "GOST 2012 (256)"},
+    {sumfile::Algorithm::Streebog512, 64, "GOST 2012 (512)"},
+    {       sumfile::Algorithm::Ed2k, 16,            "eD2k"},
+    {    sumfile::Algorithm::Ed2kOld, 16,      "eD2k (Old)"},
+    {   sumfile::Algorithm::QuickXor, 20,    "QuickXorHash"},
+  };
 
-static std::pair<std::string_view, std::string_view> SplitSfvLine(std::string_view line) {
-  const auto hash_end = line.find_last_not_of(k_blanks);
-  if (hash_end == std::string_view::npos)
-    return {};
-  const auto separator = line.find_last_of(k_blanks, hash_end);
-  if (separator == std::string_view::npos || hash_end - separator != k_sfv_hash_length)
-    return {};
-  const auto file_end = line.find_last_not_of(k_blanks, separator);
-  if (file_end == std::string_view::npos)
-    return {};
-  return {line.substr(0, file_end + 1), line.substr(separator + 1, k_sfv_hash_length)};
-}
-
-static std::optional<std::string> UnescapeFileName(std::string_view escaped) {
-  std::string file;
-  file.reserve(escaped.size());
-  for (auto it = escaped.begin(); it != escaped.end(); ++it) {
-    if (*it != '\\') {
-      file += *it;
-      continue;
-    }
-    if (++it == escaped.end())
-      return std::nullopt;
-    switch (*it) {
-    case '\\':
-      file += '\\';
-      break;
-    case 'n':
-      file += '\n';
-      break;
-    case 'r':
-      file += '\r';
-      break;
-    default:
-      return std::nullopt;
-    }
-  }
-  return file;
-}
-
-class SumFileParser2 {
-  enum class CommentStyle {
-    Unknown,
-    Semicolon,
-    Hash
-  } _comment{CommentStyle::Unknown};
-
-  enum class HashStyle {
-    Unknown,
-    Hex,
-    Sfv,
-    Base64
-  } _hash{HashStyle::Unknown};
-
-  bool AddFile(std::string_view file, bool escaped, std::vector<uint8_t> hash) {
-    if (!escaped) {
-      files.emplace_back(file, std::move(hash));
-      return true;
-    }
-    auto unescaped = UnescapeFileName(file);
-    if (!unescaped)
-      return false;
-    files.emplace_back(std::move(*unescaped), std::move(hash));
-    return true;
+  // Index of the algorithm, -1 if the sumfile names one that we do not have
+  int FindAlgorithm(sumfile::Algorithm algorithm, size_t size) {
+    for (const auto& known : k_algorithms)
+      if (known.algorithm == algorithm && known.size == size)
+        return LegacyHashAlgorithm::IdxByName(known.name);
+    return -1;
   }
 
-public:
-  FileSumList files{};
+  std::wstring ToWide(const std::string& bytes, UINT code_page) {
+    const auto size = MultiByteToWideChar(code_page, 0, bytes.data(), static_cast<int>(bytes.size()), nullptr, 0);
+    std::wstring wide(static_cast<size_t>(size), L'\0');
+    MultiByteToWideChar(code_page, 0, bytes.data(), static_cast<int>(bytes.size()), wide.data(), size);
+    return wide;
+  }
 
-  bool ProcessLine(std::string_view sv) {
-    if (sv.find_first_not_of("\r\n\t\f\v ") == std::string_view::npos)
-      return true; // empty line
+  bool IsUtf8(const std::string& bytes) {
+    return bytes.empty() || 0 != MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, bytes.data(), static_cast<int>(bytes.size()), nullptr, 0);
+  }
 
-    if ((_comment == CommentStyle::Unknown || _comment == CommentStyle::Hash) && sv[0] == L'#') {
-      _comment = CommentStyle::Hash;
-      return true;
-    }
+  void ParseSumFile(std::span<const uint8_t> data, bool lenient, FileSumList& output) {
+    // The names, unless the sumfile is UTF-16. Which encoding they are in shows only once all of them are there.
+    std::vector<std::string> names;
+    auto utf8 = true;
 
-    if ((_comment == CommentStyle::Unknown || _comment == CommentStyle::Semicolon) && sv[0] == L';') {
-      _comment = CommentStyle::Semicolon;
-      return true;
-    }
-
-    const auto escaped = sv[0] == '\\';
-    const auto line = escaped ? sv.substr(1) : sv;
-
-    if ((_hash == HashStyle::Unknown || _hash == HashStyle::Hex)) {
-      if (auto [whole, hash_str, file] = k_regex_hex(line); whole) {
-        _hash = HashStyle::Hex;
-        auto hash = utl::HashStringToBytes(std::string_view{hash_str});
-        if (!hash.empty() && AddFile(file.to_view(), escaped, std::move(hash)))
-          return true;
+    sumfile::Parse(data, {.lenient = lenient, .limits = {}}, [&](const sumfile::Entry& entry) {
+      auto algorithm = -1;
+      if (entry.algorithm != sumfile::Algorithm::Unknown) {
+        algorithm = FindAlgorithm(entry.algorithm, entry.digest.size);
+        // There is nothing to check the hash of an algorithm that we do not have against
+        if (algorithm < 0)
+          return;
       }
-    }
 
-    if ((_hash == HashStyle::Unknown || _hash == HashStyle::Sfv)) {
-      if (const auto [file, hash_str] = SplitSfvLine(sv); !file.empty()) {
-        auto hash = utl::HashStringToBytes(hash_str);
-        if (!hash.empty()) {
-          _hash = HashStyle::Sfv;
-          files.emplace_back(file, std::move(hash));
-          return true;
-        }
+      const auto hash = entry.digest.View();
+      auto& sum = output.emplace_back();
+      sum.hash.assign(hash.begin(), hash.end());
+      sum.algorithm = algorithm;
+      if (entry.name.encoding == sumfile::Encoding::Bytes) {
+        utf8 = utf8 && IsUtf8(names.emplace_back(entry.name.Bytes()));
+      } else {
+        const auto name = entry.name.Utf16();
+        sum.name.assign(name.begin(), name.end());
       }
-    }
+    });
 
-    if ((_hash == HashStyle::Unknown || _hash == HashStyle::Base64)) {
-      if (auto [whole, hash_match, file] = k_regex_b64(line); whole) {
-        _hash = HashStyle::Base64;
-        const auto hash_str = std::string(hash_match);
-        auto hash = b64::decode(hash_str.c_str(), hash_str.size());
-        if (!hash.empty() && AddFile(file.to_view(), escaped, std::move(hash)))
-          return true;
-      }
-    }
-
-    return false;
+    // A sumfile that is not UTF-8 is in the code page of whoever wrote it, which the one of this system is the
+    // best guess for
+    for (size_t i = 0; i < names.size(); ++i)
+      output[i].name = ToWide(names[i], utf8 ? CP_UTF8 : CP_ACP);
   }
 
-  bool ProcessLine(std::wstring_view sv) {
-    std::string utf8(sv.size() * 3, '\0');
-    const auto size = WideCharToMultiByte(CP_UTF8, 0, sv.data(), static_cast<int>(sv.size()), utf8.data(), static_cast<int>(utf8.size()), nullptr, nullptr);
-    utf8.resize(static_cast<size_t>(size));
-    return ProcessLine(std::string_view{utf8});
-  }
-};
-
-static bool IsUtf8(const std::string& str) {
-  return str.empty() || 0 != MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, str.data(), static_cast<int>(str.size()), nullptr, 0);
-}
-
-static std::string AnsiToUtf8(const std::string& str) {
-  std::wstring wide(str.size(), L'\0');
-  const auto size = MultiByteToWideChar(CP_ACP, 0, str.data(), static_cast<int>(str.size()), wide.data(), static_cast<int>(wide.size()));
-  wide.resize(static_cast<size_t>(size));
-  return utl::WideToUTF8(wide.c_str());
-}
-
-template <typename Char>
-static FileSumList ParseSumFileText(std::basic_string_view<Char> text) {
-  static constexpr Char k_whitespace[] = {'\r', '\n', '\t', '\f', '\v', ' ', '\0'};
-  static constexpr size_t k_max_line_length = 0x20000;
-
-  // special handling files with only a single hash in them
-  if (text.size() <= LegacyHashAlgorithm::k_max_size * 2 * 2) // longest hash, hexed, and extra for newlines / spaces
-  {
-    const auto nwfirst = text.find_first_not_of(k_whitespace);
-    if (nwfirst != text.npos) {
-      const auto nwlast = text.find_last_not_of(k_whitespace);
-      auto hash = utl::HashStringToBytes(text.substr(nwfirst, nwlast + 1 - nwfirst));
-      if (!hash.empty()) {
-        FileSumList files;
-        files.emplace_back(std::string{}, std::move(hash));
-        return files;
-      }
+  // Reading a mapped file raises an exception if it can not be read after all, as when the drive it is on is gone
+  // by now
+  DWORD ParseMappedSumFile(const uint8_t* data, size_t size, bool lenient, FileSumList& output) {
+    __try {
+      ParseSumFile({data, size}, lenient, output);
+      return ERROR_SUCCESS;
+    } __except (GetExceptionCode() == EXCEPTION_IN_PAGE_ERROR ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH) {
+      return ERROR_READ_FAULT;
     }
   }
+} // namespace
 
-  SumFileParser2 sfp;
-  for (auto it = text.begin(); it != text.end();) {
-    // for CRLF we just accidentally interpret an extra empty line, which is valid in all formats
-    const auto newline = std::find_if(it, text.end(), [](Char c) { return c == '\n' || c == '\r'; });
-    // skip empty line
-    if (newline == it) {
-      ++it;
-      continue;
-    }
-
-    const std::basic_string_view<Char> line{it, newline};
-    if (line.size() > k_max_line_length || !sfp.ProcessLine(line))
-      return {};
-
-    it = newline;
-  }
-
-  for (auto& file : sfp.files) {
-    if (!IsUtf8(file.first))
-      file.first = AnsiToUtf8(file.first);
-    if (!file.first.empty() && utl::UTF8ToWide(file.first.c_str()).empty())
-      return {};
-  }
-
-  return std::move(sfp.files);
-}
-
-static FileSumList ParseSumFileContent(std::string_view content) {
-  if (content.starts_with("\xFF\xFE")) {
-    content.remove_prefix(2);
-    return ParseSumFileText(std::wstring_view{reinterpret_cast<const wchar_t*>(content.data()), content.size() / sizeof(wchar_t)});
-  }
-
-  // skip UTF-8 BOM if any
-  if (content.starts_with("\xEF\xBB\xBF"))
-    content.remove_prefix(3);
-
-  return ParseSumFileText(content);
-}
-
-// Returns error code if reading failed. If the file is not a sumfile or empty success is returned, but output is empty
-DWORD TryParseSumFile(HANDLE h, FileSumList& output) {
-  static constexpr auto k_min_sumfile_size = 6; // 6 bytes for base64 CRC
-
+DWORD TryParseSumFile(HANDLE h, bool lenient, FileSumList& output) {
   output.clear();
 
-  BY_HANDLE_FILE_INFORMATION fi;
-  if (!GetFileInformationByHandle(h, &fi))
+  LARGE_INTEGER size;
+  if (!GetFileSizeEx(h, &size))
     return GetLastError();
 
-  if (fi.nFileSizeHigh > 0 || fi.nFileSizeLow < k_min_sumfile_size)
+  // An empty file can not be mapped, and one that does not fit a view in 32 bits is not worth a try
+  if (size.QuadPart == 0 || size.HighPart != 0)
     return ERROR_SUCCESS;
 
-  const auto size = static_cast<size_t>(fi.nFileSizeLow);
   const auto mapping = CreateFileMappingW(
     h,
     nullptr,
@@ -249,6 +144,8 @@ DWORD TryParseSumFile(HANDLE h, FileSumList& output) {
   if (!mapping)
     return GetLastError();
 
+  // The view is of all of the file, but only what the parser looks at is read, which is little of a file that is
+  // no sumfile
   const auto address = MapViewOfFile(
     mapping,
     FILE_MAP_READ,
@@ -263,10 +160,12 @@ DWORD TryParseSumFile(HANDLE h, FileSumList& output) {
     return error;
   }
 
-  output = ParseSumFileContent({static_cast<const char*>(address), size});
+  const auto error = ParseMappedSumFile(static_cast<const uint8_t*>(address), size.LowPart, lenient, output);
+  if (error != ERROR_SUCCESS)
+    output.clear();
 
   UnmapViewOfFile(address);
   CloseHandle(mapping);
 
-  return ERROR_SUCCESS;
+  return error;
 }

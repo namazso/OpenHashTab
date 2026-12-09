@@ -40,6 +40,8 @@ add_link_options(
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
+enable_testing()
+
 add_subdirectory(Algorithms)
 
 add_subdirectory(OpenHashTab)
