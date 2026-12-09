@@ -96,10 +96,12 @@ void FileHashTask::ReleaseBlock(uint8_t* block) {
   }
 }
 
-FileHashTask::FileHashTask(Coordinator* prop_page, const std::wstring& path, ProcessedFileList::FileInfo file_info)
+FileHashTask::FileHashTask(Coordinator* prop_page, FileList::File file)
     : _hash_contexts{}
+    , _handle{file.handle.release()}
     , _prop_page{prop_page}
-    , _file_info{std::move(file_info)} {
+    , _name{std::move(file.name)}
+    , _expected_hashes{std::move(file.expected_hashes)} {
   // Instead of exception, set _error because a failed file is still a finished
   // file task. Finish mechanism will trigger on first block read
 
@@ -112,10 +114,8 @@ FileHashTask::FileHashTask(Coordinator* prop_page, const std::wstring& path, Pro
     }
   }
 
-  _handle = utl::OpenForRead(path, true);
-
-  if (_handle == INVALID_HANDLE_VALUE) {
-    _error = GetLastError();
+  if (!NT_SUCCESS(file.status)) {
+    _error = RtlNtStatusToDosError(file.status);
     return;
   }
 
@@ -310,7 +310,7 @@ void FileHashTask::FinishedBlock() {
 }
 
 void FileHashTask::CloseFile() {
-  if (const auto handle = _handle.exchange(INVALID_HANDLE_VALUE); handle != INVALID_HANDLE_VALUE)
+  if (const auto handle = _handle.exchange(nullptr))
     CloseHandle(handle);
   if (_threadpool_io) {
     CloseThreadpoolIo(_threadpool_io);
@@ -333,7 +333,7 @@ void FileHashTask::Finish() {
       }
 
       // TODO: O(n^2) BABY HERE WE GO
-      for (const auto& expected : _file_info.expected_hashes) {
+      for (const auto& expected : _expected_hashes) {
         if (expected.algorithm >= 0 && expected.algorithm != static_cast<int>(i))
           continue;
         if (it_result.size() != expected.hash.size())

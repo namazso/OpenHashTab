@@ -66,9 +66,11 @@ static const Exporter* GetSelectedExporter(HWND combo) {
 }
 
 static std::wstring ListView_GetItemTextStr(HWND hwnd, int item, int subitem) {
-  const auto pbuf = std::make_unique<wchar_t[]>(PATHCCH_MAX_CCH);
+  // The longest of what the list shows is a path
+  static constexpr auto k_size = UNICODE_STRING_MAX_CHARS + 1;
+  const auto pbuf = std::make_unique<wchar_t[]>(k_size);
   pbuf[0] = 0;
-  ListView_GetItemText(hwnd, item, subitem, pbuf.get(), PATHCCH_MAX_CCH);
+  ListView_GetItemText(hwnd, item, subitem, pbuf.get(), k_size);
   return pbuf.get();
 }
 
@@ -589,17 +591,17 @@ INT_PTR MainDialog::OnExportClicked(UINT, WPARAM, LPARAM) {
   const auto exporter = GetSelectedExporter(_hwnd_COMBO_EXPORT);
   if (exporter && !_prop_page->GetFiles().empty()) {
     const auto ext = utl::UTF8ToWide(exporter->GetExtension());
-    const auto path_and_basename = _prop_page->GetSumfileDefaultSavePathAndBaseName();
-    const auto name = path_and_basename.second + L"." + ext;
+    const auto [directory, basename] = _prop_page->GetSumfileDefaultSavePathAndBaseName();
+    const auto name = basename + L"." + ext;
     const auto is_shift = !!HIBYTE(GetKeyState(VK_SHIFT));
-    const auto sumfile_path = is_shift && !path_and_basename.first.empty()
-                                ? path_and_basename.first + name
-                                : utl::SaveDialog(_hwnd, path_and_basename.first.c_str(), name.c_str());
-    if (!sumfile_path.empty()) {
+    const auto sumfile_path = is_shift && !directory.IsEmpty()
+                                ? directory / name
+                                : utl::SaveDialog(_hwnd, directory, name.c_str());
+    if (!sumfile_path.IsEmpty()) {
       const auto content = GetSumfileAsString(exporter, false);
-      const auto err = utl::SaveMemoryAsFile(sumfile_path.c_str(), content.c_str(), content.size());
-      if (err != ERROR_SUCCESS)
-        utl::ErrorMessageBox(_hwnd, IDS_SAVE_FAILED, err);
+      const auto status = nt::WriteFile(sumfile_path, std::as_bytes(std::span{content}));
+      if (!NT_SUCCESS(status))
+        utl::ErrorMessageBox(_hwnd, IDS_SAVE_FAILED, RtlNtStatusToDosError(status));
     }
   }
 

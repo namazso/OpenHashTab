@@ -14,7 +14,7 @@
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
-#include "path.h"
+#include "FileList.h"
 #include "Settings.h"
 
 class FileHashTask;
@@ -24,8 +24,8 @@ public:
   static constexpr auto k_progress_resolution = 256u;
 
 private:
-  std::list<std::wstring> _files_raw;
-  ProcessedFileList _files{};
+  std::list<nt::Path> _files_raw;
+  nt::Path _base;
   HWND _window{};
   uint64_t _size_total{};
   std::atomic<uint64_t> _size_progressed{};
@@ -35,10 +35,10 @@ private:
   std::atomic<unsigned> _files_not_finished{};
   bool _is_sumfile{};
 
-  void AddFile(const std::wstring& path, const ProcessedFileList::FileInfo& fi);
+  void AddFile(FileList::File file);
 
 public:
-  Coordinator(std::list<std::wstring> files);
+  Coordinator(std::list<nt::Path> files);
   virtual ~Coordinator();
 
   virtual void RegisterWindow(HWND window);
@@ -58,7 +58,8 @@ public:
 
   bool IsSumfile() const { return _is_sumfile; }
 
-  std::pair<std::wstring, std::wstring> GetSumfileDefaultSavePathAndBaseName();
+  // The directory is empty if the files have none in common
+  std::pair<nt::Path, std::wstring> GetSumfileDefaultSavePathAndBaseName();
 
   Settings settings;
   LegacyHashAlgorithm::Selection enabled_algorithms{};

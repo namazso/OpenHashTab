@@ -50,6 +50,8 @@ add_subdirectory(Localization)
 
 add_subdirectory(LegacyAlgorithms)
 
+add_subdirectory(NtFile)
+
 add_subdirectory(SumFile)
 
 add_subdirectory(Benchmark)

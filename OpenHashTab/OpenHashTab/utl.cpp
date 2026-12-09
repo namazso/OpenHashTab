@@ -165,68 +165,6 @@ utl::UniqueIcon utl::SetIconButton(HWND button, int resource) {
   return UniqueIcon{static_cast<HICON>(icon)};
 }
 
-bool utl::AreFilesTheSame(HANDLE a, HANDLE b) {
-  if (const auto kernel32 = GetModuleHandleW(L"kernel32")) {
-    using fn_t = decltype(GetFileInformationByHandleEx);
-    if (const auto pfn = (fn_t*)(void*)GetProcAddress(kernel32, "GetFileInformationByHandleEx")) {
-      struct xFILE_ID_INFO {
-        ULONGLONG VolumeSerialNumber;
-        FILE_ID_128 FileId;
-      };
-
-      static constexpr auto FileIdInfo = static_cast<FILE_INFO_BY_HANDLE_CLASS>(18);
-
-      xFILE_ID_INFO fiia{}, fiib{};
-
-      if (pfn(a, FileIdInfo, &fiia, sizeof(fiia)) && pfn(b, FileIdInfo, &fiib, sizeof(fiib))) {
-        const auto& ida = fiia.FileId.Identifier;
-        const auto& idb = fiib.FileId.Identifier;
-        return fiia.VolumeSerialNumber == fiib.VolumeSerialNumber
-               && std::equal(std::begin(ida), std::end(ida), std::begin(idb));
-      }
-    }
-  }
-
-  BY_HANDLE_FILE_INFORMATION fia, fib;
-  if (!GetFileInformationByHandle(a, &fia) || !GetFileInformationByHandle(b, &fib))
-    return false;
-
-  return fia.dwVolumeSerialNumber == fib.dwVolumeSerialNumber
-         && fia.nFileIndexLow == fib.nFileIndexLow
-         && fia.nFileIndexHigh == fib.nFileIndexHigh;
-}
-
-std::wstring utl::MakePathLongCompatible(std::wstring file) {
-  static constexpr wchar_t prefix[] = L"\\\\";
-  static constexpr auto prefixlen = std::size(prefix) - 1;
-  const auto file_cstr = file.c_str();
-  if (file.size() < prefixlen || 0 != wcsncmp(file_cstr, prefix, prefixlen))
-    file.insert(0, L"\\\\?\\");
-  return file;
-}
-
-std::wstring utl::StripLongPathPrefix(std::wstring file) {
-  static constexpr std::wstring_view prefix = L"\\\\?\\";
-  static constexpr std::wstring_view unc_prefix = L"\\\\?\\UNC\\";
-  if (file.starts_with(unc_prefix))
-    file.replace(0, unc_prefix.size(), L"\\\\");
-  else if (file.starts_with(prefix))
-    file.erase(0, prefix.size());
-  return file;
-}
-
-HANDLE utl::OpenForRead(const std::wstring& file, bool async) {
-  return CreateFileW(
-    MakePathLongCompatible(file).c_str(),
-    GENERIC_READ,
-    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-    nullptr,
-    OPEN_EXISTING,
-    FILE_ATTRIBUTE_NORMAL | (async ? FILE_FLAG_OVERLAPPED : 0),
-    nullptr
-  );
-}
-
 DWORD utl::SetClipboardText(HWND hwnd, std::wstring_view text) {
   struct GlobalDeleter {
     void operator()(HGLOBAL memory) const { GlobalFree(memory); }
@@ -274,16 +212,21 @@ std::wstring utl::GetClipboardText(HWND hwnd) {
   return wstr;
 }
 
-std::wstring utl::SaveDialog(HWND hwnd, const wchar_t* defpath, const wchar_t* defname) {
-  const auto name = std::make_unique<wchar_t[]>(PATHCCH_MAX_CCH);
-  wcscpy_s(name.get(), PATHCCH_MAX_CCH, defname);
+nt::Path utl::SaveDialog(HWND hwnd, const nt::Path& directory, const wchar_t* defname) {
+  // No path that a file can be opened by is longer
+  static constexpr auto k_size = UNICODE_STRING_MAX_CHARS + 1;
+  const auto name = std::make_unique<wchar_t[]>(k_size);
+  wcsncpy_s(name.get(), k_size, defname, _TRUNCATE);
+
+  // The dialog is a part of Win32, so it takes paths of that and gives one back
+  const auto initial_directory = directory.ToWin32();
 
   OPENFILENAME of{};
   of.lStructSize = sizeof(OPENFILENAME);
   of.hwndOwner = hwnd;
   of.lpstrFile = name.get();
-  of.nMaxFile = PATHCCH_MAX_CCH;
-  of.lpstrInitialDir = defpath;
+  of.nMaxFile = k_size;
+  of.lpstrInitialDir = initial_directory.c_str();
   of.Flags = OFN_EXPLORER | OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR;
   if (!GetSaveFileNameW(&of)) {
     const auto error = CommDlgExtendedError();
@@ -293,34 +236,12 @@ std::wstring utl::SaveDialog(HWND hwnd, const wchar_t* defpath, const wchar_t* d
     return {};
   }
   // Compiler keeps crying about it even though it's impossible
-  name[PATHCCH_MAX_CCH - 1] = 0;
-  return {name.get()};
-}
+  name[k_size - 1] = 0;
 
-DWORD utl::SaveMemoryAsFile(const wchar_t* path, const void* p, DWORD size) {
-  const auto h = CreateFileW(
-    MakePathLongCompatible(path).c_str(),
-    GENERIC_WRITE,
-    0,
-    nullptr,
-    CREATE_ALWAYS,
-    FILE_ATTRIBUTE_NORMAL,
-    nullptr
-  );
-
-  DWORD error = ERROR_SUCCESS;
-
-  if (h == INVALID_HANDLE_VALUE) {
-    error = GetLastError();
-    return error;
-  }
-
-  DWORD written = 0;
-  if (!WriteFile(h, p, size, &written, nullptr))
-    error = GetLastError();
-
-  CloseHandle(h);
-  return error;
+  nt::Path path;
+  if (const auto status = nt::Path::FromWin32(name.get(), path); !NT_SUCCESS(status))
+    ErrorMessageBox(hwnd, IDS_SAVE_FAILED, RtlNtStatusToDosError(status));
+  return path;
 }
 
 std::wstring utl::UTF8ToWide(const char* p) {

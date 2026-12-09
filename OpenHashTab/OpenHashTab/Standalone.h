@@ -15,4 +15,4 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
-int RunStandaloneDialog(const std::list<std::wstring>& files, HWND parent, int show_cmd);
+int RunStandaloneDialog(const std::list<nt::Path>& files, HWND parent, int show_cmd);

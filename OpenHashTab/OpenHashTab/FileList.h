@@ -1,4 +1,4 @@
-﻿//    Copyright 2019-2025 namazso <admin@namazso.eu>
+//    Copyright 2019-2025 namazso <admin@namazso.eu>
 //    This file is part of OpenHashTab.
 //
 //    OpenHashTab is free software: you can redistribute it and/or modify
@@ -15,10 +15,9 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 #include <Hasher.h>
+#include <NtFile.h>
 
-#include "Settings.h"
-
-struct ProcessedFileList {
+struct FileList {
   // -2: not sumfile
   // -1: unknown sumfile
   // 0+: a sumfile belonging to the algorithm given
@@ -26,8 +25,8 @@ struct ProcessedFileList {
   // If the main file is a sumfile of a hash format we don't have enabled we want to enable it for this session.
   int sumfile_type{-2};
 
-  // A Win32 path to a directory that supposedly contains all files hashed. Ends with a slash.
-  std::wstring base_path;
+  // The directory that all of the files are in. Empty if there is none, as for files of more than one drive.
+  nt::Path base;
 
   struct ExpectedHash {
     std::vector<uint8_t> hash;
@@ -37,15 +36,28 @@ struct ProcessedFileList {
     int algorithm{-1};
   };
 
-  struct FileInfo {
-    // Path relative to base_path, absolute if base_path is not root for the file
-    std::wstring relative_path;
+  struct File {
+    // What the file is shown as: its path relative to base, or its Win32 path if it is not below that
+    std::wstring name;
 
     std::list<ExpectedHash> expected_hashes;
+
+    // Open for reading that does not wait for the data, unless the status is why it could not be opened
+    nt::Handle handle;
+    NTSTATUS status{STATUS_SUCCESS};
   };
 
-  // Files to hash, keyed by normalized path
-  std::unordered_map<std::wstring, FileInfo> files;
+  std::list<File> files;
 };
 
-ProcessedFileList ProcessEverything(std::list<std::wstring> list, const Settings* settings, const LegacyHashAlgorithm::Selection& algorithms);
+struct FileListOptions {
+  // Take what the sumfiles next to a file have for it as its expected hashes
+  bool look_for_sumfiles{};
+
+  // List a sumfile as well as the files that it lists
+  bool hash_sumfile_too{};
+};
+
+// The files to hash for the paths that were asked for: the files among them and all that is in the directories among
+// them, or the files that it lists if it is a single sumfile.
+FileList ListFiles(const std::list<nt::Path>& paths, const FileListOptions& options, const LegacyHashAlgorithm::Selection& algorithms);

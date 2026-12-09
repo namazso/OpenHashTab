@@ -51,7 +51,7 @@ class ATL_NO_VTABLE COpenHashTabShlExt : public CComObjectRootEx<CComSingleThrea
     , public IShellPropSheetExt
     , public IContextMenu {
 protected:
-  std::list<std::wstring> _files_raw;
+  std::list<nt::Path> _files_raw;
 
 public:
   COpenHashTabShlExt() = default;
@@ -153,7 +153,9 @@ HRESULT STDMETHODCALLTYPE COpenHashTabShlExt::Initialize(
       continue;
 
     // Add the filename to our list of files to act on.
-    _files_raw.emplace_back(utl::StripLongPathPrefix(file_name.m_pData));
+    nt::Path path;
+    if (NT_SUCCESS(nt::Path::FromWin32(file_name.m_pData, path)))
+      _files_raw.push_back(std::move(path));
   }
 
   // If we found any files we can work with, return S_OK.  Otherwise,
@@ -245,7 +247,7 @@ HRESULT COpenHashTabShlExt::QueryContextMenu(
 }
 
 static DWORD WINAPI StandaloneDialogThread(void* param) {
-  const std::unique_ptr<std::list<std::wstring>> files{static_cast<std::list<std::wstring>*>(param)};
+  const std::unique_ptr<std::list<nt::Path>> files{static_cast<std::list<nt::Path>*>(param)};
   const auto ret = RunStandaloneDialog(*files, nullptr, SW_SHOW);
   _AtlModule.Unlock();
   return static_cast<DWORD>(ret);
@@ -255,7 +257,7 @@ HRESULT COpenHashTabShlExt::InvokeCommand(
   _In_ CMINVOKECOMMANDINFO* pici
 ) {
   if (IS_INTRESOURCE(pici->lpVerb) && (UINT)(UINT_PTR)pici->lpVerb == 0) {
-    auto files = std::make_unique<std::list<std::wstring>>(_files_raw);
+    auto files = std::make_unique<std::list<nt::Path>>(_files_raw);
     _AtlModule.Lock();
     if (!SHCreateThread(&StandaloneDialogThread, files.get(), CTF_COINIT_STA | CTF_PROCESS_REF | CTF_FREELIBANDEXIT, nullptr)) {
       _AtlModule.Unlock();

@@ -17,10 +17,9 @@
 
 #include "Coordinator.h"
 #include "MainDialog.h"
-#include "path.h"
 #include "utl.h"
 
-int RunStandaloneDialog(const std::list<std::wstring>& files, HWND parent, int show_cmd) {
+int RunStandaloneDialog(const std::list<nt::Path>& files, HWND parent, int show_cmd) {
   const auto coordinator = new StandaloneCoordinator(files);
 
   const auto dialog = wnd::CreateDialogFromChildDialogResourceParam(
@@ -66,7 +65,12 @@ extern "C" int APIENTRY StandaloneEntryW(
 
   auto argc = 0;
   const auto argv = CommandLineToArgvW(lpCmdLine, &argc);
-  const std::list<std::wstring> files{argv, argv + argc};
+  // What is relative in the arguments is so to the current directory, so they are resolved while that is still
+  // the one they were given in
+  std::list<nt::Path> files;
+  for (auto i = 0; i < argc; ++i)
+    if (nt::Path path; NT_SUCCESS(nt::Path::FromWin32(argv[i], path)))
+      files.push_back(std::move(path));
   LocalFree(argv);
 
   if (files.empty())

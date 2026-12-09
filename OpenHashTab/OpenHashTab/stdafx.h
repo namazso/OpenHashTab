@@ -61,7 +61,6 @@
 #include <CommCtrl.h>
 #include <oaidl.h>
 #include <ocidl.h>
-#include <PathCch.h>
 #include <shobjidl.h>
 #include <VersionHelpers.h>
 #include <winhttp.h>
@@ -69,12 +68,13 @@
 
 #undef Unknown
 
+#include <NtFile.h>
+
 #include <algorithm>
 #include <array>
 #include <atomic>
 #include <cassert>
 #include <cstdint>
-#include <filesystem>
 #include <future>
 #include <list>
 #include <memory>

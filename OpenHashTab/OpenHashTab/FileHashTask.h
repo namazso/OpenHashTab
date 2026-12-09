@@ -15,7 +15,7 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
-#include "path.h"
+#include "FileList.h"
 
 class Coordinator;
 
@@ -71,7 +71,9 @@ class FileHashTask {
 
   Coordinator* _prop_page;
 
-  ProcessedFileList::FileInfo _file_info;
+  std::wstring _name;
+
+  std::list<FileList::ExpectedHash> _expected_hashes;
 
   uint64_t _file_size{};
   uint64_t _current_offset{};
@@ -97,7 +99,8 @@ public:
   FileHashTask& operator=(const FileHashTask&) = delete;
   FileHashTask& operator=(FileHashTask&&) = delete;
 
-  FileHashTask(Coordinator* prop_page, const std::wstring& path, ProcessedFileList::FileInfo file_info);
+  // Takes over the handle of the file
+  FileHashTask(Coordinator* prop_page, FileList::File file);
 
   // You should only ever delete this object after Finish() was called or StartProcessing() was never called.
   // TODO: check this somehow
@@ -147,7 +150,7 @@ public:
 
   const hash_results_t& GetHashResult() const { return _hash_results; }
 
-  const std::wstring& GetDisplayName() const { return _file_info.relative_path; }
+  const std::wstring& GetDisplayName() const { return _name; }
 
   enum : int {
     MatchState_None = -1,

@@ -145,21 +145,13 @@ namespace utl {
 
   long FloorIconSize(long size);
 
-  bool AreFilesTheSame(HANDLE a, HANDLE b);
-
-  std::wstring MakePathLongCompatible(std::wstring file);
-
-  std::wstring StripLongPathPrefix(std::wstring file);
-
-  HANDLE OpenForRead(const std::wstring& file, bool async = false);
-
   DWORD SetClipboardText(HWND hwnd, std::wstring_view text);
 
   std::wstring GetClipboardText(HWND hwnd);
 
-  std::wstring SaveDialog(HWND hwnd, const wchar_t* defpath, const wchar_t* defname);
-
-  DWORD SaveMemoryAsFile(const wchar_t* path, const void* p, DWORD size);
+  // Asks where to save a file, starting in the directory if there is one. The path is empty if none was chosen,
+  // which the user was told the reason of unless it was them who cancelled.
+  nt::Path SaveDialog(HWND hwnd, const nt::Path& directory, const wchar_t* defname);
 
   std::wstring UTF8ToWide(const char* p);
   std::string WideToUTF8(const wchar_t* p);

@@ -12,14 +12,12 @@ OpenHashTab is a shell extension for conveniently calculating and checking file 
 * High performance hash calculation
 * Native Windows looks
 * High DPI screen support
-* Long path support\*
+* Long path support
 * Check hashes against VirusTotal with a button
 * Hash checking against a checksum file, see **Checksum files** for what is supported
 * Hash export to file or clipboard (Supported: \*sum output, corz .hash, SFV)
 * Optional context menu option for faster access
 * File associations and standalone mode
-
-\* to the extent Windows and configuration supports it. [Enable long paths](https://www.tenforums.com/tutorials/51704-enable-disable-win32-long-paths-windows-10-a.html) on 1607+ for better support.
 
 ## System requirements
 
@@ -31,6 +29,7 @@ OpenHashTab is a shell extension for conveniently calculating and checking file 
 Most of the actions should be obvious. Some not-so-obvious features are listed here:
 
 * You can select multiple files or folders, all files will be hashed, directories traversed
+* Junctions and symbolic links are not followed when a folder is traversed, only when they are selected themselves
 * Double click hash to copy it
 * Double click name or algorithm to copy the line in checksum file format
 * Right click for popup menu: copy hash, copy filename, copy line, copy all
@@ -109,7 +108,7 @@ Each architecture has a CMake preset (`x86`, `x64`, `ARM64`). They work from any
     cmake --preset x64
     cmake --build --preset x64
 
-The binaries end up in `build\x64\bin`. `ctest --test-dir build\x64` runs the tests of the checksum file parser. [build_all.ps1](build_all.ps1) builds all three architectures and packages them into the installers in `build\installer`. If the `AUTHENTICODE_SIGN` environment variable names a command, it is run with the path of every binary and installer to sign it.
+The binaries end up in `build\x64\bin`. `ctest --test-dir build\x64` runs the tests. [build_all.ps1](build_all.ps1) builds all three architectures and packages them into the installers in `build\installer`. If the `AUTHENTICODE_SIGN` environment variable names a command, it is run with the path of every binary and installer to sign it.
 
 ## Relationship to HashTab
 

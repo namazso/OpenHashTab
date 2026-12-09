@@ -45,6 +45,7 @@ endif()
 target_link_libraries(OpenHashTab PRIVATE
         Localization
         LegacyAlgorithms
+        NtFile
         SumFile
         tiny-json
         delayimp.lib
@@ -70,3 +71,5 @@ target_link_options(OpenHashTab PRIVATE
         )
 
 target_precompile_headers(OpenHashTab PRIVATE stdafx.h)
+
+add_subdirectory(Tests)

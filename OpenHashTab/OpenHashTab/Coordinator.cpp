@@ -20,7 +20,7 @@
 #include "utl.h"
 #include "wnd.h"
 
-Coordinator::Coordinator(std::list<std::wstring> files)
+Coordinator::Coordinator(std::list<nt::Path> files)
     : _files_raw(std::move(files)) {
   std::copy(std::begin(settings.algorithms), std::end(settings.algorithms), enabled_algorithms.begin());
 }
@@ -60,22 +60,23 @@ unsigned Coordinator::Dereference() {
   return references;
 }
 
-void Coordinator::AddFile(const std::wstring& path, const ProcessedFileList::FileInfo& fi) {
-  const auto task = new FileHashTask(this, path, fi);
+void Coordinator::AddFile(FileList::File file) {
+  const auto task = new FileHashTask(this, std::move(file));
   _size_total += task->GetSize();
   _file_tasks.emplace_back(task);
 }
 
 void Coordinator::AddFiles() {
-  _files = ProcessEverything(_files_raw, &settings, enabled_algorithms);
-  const auto type = _files.sumfile_type;
+  auto files = ListFiles(_files_raw, {settings.look_for_sumfiles, settings.hash_sumfile_too}, enabled_algorithms);
+  _base = std::move(files.base);
+  const auto type = files.sumfile_type;
   if (type != -2) {
     _is_sumfile = true;
     // A hash that the sumfile names the algorithm of needs just that one, any other all of those of its size
     LegacyHashAlgorithm::Selection algorithm_expected{};
     bool size_expected[LegacyHashAlgorithm::k_max_size + 1]{};
-    for (const auto& file : _files.files) {
-      for (const auto& expected : file.second.expected_hashes) {
+    for (const auto& file : files.files) {
+      for (const auto& expected : file.expected_hashes) {
         if (expected.algorithm >= 0)
           algorithm_expected[static_cast<size_t>(expected.algorithm)] = true;
         else if (expected.hash.size() < std::size(size_expected))
@@ -92,8 +93,8 @@ void Coordinator::AddFiles() {
       if (algorithm_expected[static_cast<size_t>(algorithm.Idx())] || size_expected[algorithm.GetSize()])
         enabled_algorithms[algorithm.Idx()] = true;
   }
-  for (const auto& file : _files.files)
-    AddFile(file.first, file.second);
+  for (auto& file : files.files)
+    AddFile(std::move(file));
 }
 
 void Coordinator::ProcessFiles() {
@@ -148,13 +149,12 @@ void Coordinator::FileProgressCallback(uint64_t size_progress) {
   }
 }
 
-std::pair<std::wstring, std::wstring> Coordinator::GetSumfileDefaultSavePathAndBaseName() {
+std::pair<nt::Path, std::wstring> Coordinator::GetSumfileDefaultSavePathAndBaseName() {
   std::wstring name{L"checksums"};
-  if (_files.files.size() == 1) {
-    const auto& file = _files.files.begin()->first;
-    const auto file_path = file.c_str();
-    const auto file_name = (LPCWSTR)PathFindFileNameW(file_path);
-    name = file_name;
+  if (_file_tasks.size() == 1) {
+    // Whether it is relative or not, what a file is shown as ends in its name
+    const auto& file = _file_tasks.front()->GetDisplayName();
+    name = file.substr(file.rfind(L'\\') + 1);
   }
-  return {_files.base_path, std::move(name)};
+  return {_base, std::move(name)};
 }
