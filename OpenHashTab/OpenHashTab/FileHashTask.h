@@ -59,11 +59,12 @@ class FileHashTask {
 
   PTP_IO _threadpool_io = nullptr;
 
-  HashBox _hash_contexts[LegacyHashAlgorithm::k_count];
+  // Only those of the enabled algorithms are usable
+  Hasher _hashers[HashAlgorithm::k_count];
 
   OVERLAPPED _overlapped{};
 
-  using hash_results_t = std::array<std::vector<uint8_t>, LegacyHashAlgorithm::k_count>;
+  using hash_results_t = std::array<std::vector<uint8_t>, HashAlgorithm::k_count>;
 
   hash_results_t _hash_results;
 
@@ -91,7 +92,7 @@ class FileHashTask {
   int _match_state{};
   std::atomic<bool> _cancelled{};
 
-  uint8_t _lparam_idx[LegacyHashAlgorithm::k_count]{};
+  uint8_t _lparam_idx[HashAlgorithm::k_count]{};
 
 public:
   FileHashTask(const FileHashTask&) = delete;

@@ -14,7 +14,7 @@
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
-#include <Hasher.h>
+#include <HashAlgorithm.h>
 
 namespace detail {
   DWORD GetMachineSettingDWORD(const char* name, DWORD default_value);
@@ -72,7 +72,7 @@ public:
 struct Settings {
   Settings();
 
-  RegistrySetting<bool> algorithms[LegacyHashAlgorithm::k_count]{};
+  RegistrySetting<bool> algorithms[HashAlgorithm::k_count]{};
 
   RegistrySetting<bool> display_uppercase{"DisplayUppercase", true};
   RegistrySetting<bool> display_monospace{"DisplayMonospace", true};

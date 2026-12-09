@@ -14,7 +14,7 @@
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
-#include <Hasher.h>
+#include <HashAlgorithm.h>
 
 class FileHashTask;
 struct Settings;
@@ -28,13 +28,13 @@ protected:
 public:
   [[nodiscard]] virtual const char* GetName() const = 0;
   [[nodiscard]] virtual const char* GetExtension() const = 0;
-  virtual bool IsEnabled(const LegacyHashAlgorithm::Selection& algorithms) const = 0;
+  virtual bool IsEnabled(const HashAlgorithm::Selection& algorithms) const = 0;
   virtual std::string GetExportString(
     Settings* settings,
     bool for_clipboard,
     const std::list<FileHashTask*>& files
   ) const = 0;
 
-  static constexpr auto k_count = LegacyHashAlgorithm::k_count + 2;
+  static constexpr auto k_count = HashAlgorithm::k_count + 2;
   static const std::array<const Exporter*, k_count> k_exporters;
 };

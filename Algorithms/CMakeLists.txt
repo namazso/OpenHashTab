@@ -97,15 +97,15 @@ endif ()
 
 foreach (ALGORITHMS_LEVEL IN LISTS LEVELS)
     set(ENTRY "get_algorithms_${ALGORITHMS_LEVEL}")
-    set(TARGETS "Hasher_${ALGORITHMS_LEVEL}")
+    set(TARGETS "Hashers_${ALGORITHMS_LEVEL}")
 
-    add_library(Hasher_${ALGORITHMS_LEVEL} OBJECT Hasher2.cpp)
-    target_compile_definitions(Hasher_${ALGORITHMS_LEVEL} PRIVATE "ALGORITHMS_ENTRY=${ENTRY}")
-    target_link_libraries(Hasher_${ALGORITHMS_LEVEL} PRIVATE crypto)
+    add_library(Hashers_${ALGORITHMS_LEVEL} OBJECT Hashers.cpp)
+    target_compile_definitions(Hashers_${ALGORITHMS_LEVEL} PRIVATE "ALGORITHMS_ENTRY=${ENTRY}")
+    target_link_libraries(Hashers_${ALGORITHMS_LEVEL} PRIVATE crypto)
 
     foreach (COMPONENT IN LISTS COMPONENTS)
         add_subdirectory(${COMPONENT} "${ALGORITHMS_LEVEL}/${COMPONENT}")
-        target_link_libraries(Hasher_${ALGORITHMS_LEVEL} PRIVATE "${COMPONENT}_${ALGORITHMS_LEVEL}")
+        target_link_libraries(Hashers_${ALGORITHMS_LEVEL} PRIVATE "${COMPONENT}_${ALGORITHMS_LEVEL}")
         list(APPEND TARGETS "${COMPONENT}_${ALGORITHMS_LEVEL}")
     endforeach ()
 

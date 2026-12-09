@@ -43,8 +43,8 @@ else()
 endif()
 
 target_link_libraries(OpenHashTab PRIVATE
+        Algorithms
         Localization
-        LegacyAlgorithms
         NtFile
         SumFile
         tiny-json

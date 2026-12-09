@@ -16,4 +16,4 @@
 
 add_executable(Benchmark Benchmark.cpp)
 
-target_link_libraries(Benchmark PRIVATE LegacyAlgorithms)
+target_link_libraries(Benchmark PRIVATE Algorithms)

@@ -14,7 +14,7 @@
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
-#include <Hasher.h>
+#include <HashAlgorithm.h>
 #include <NtFile.h>
 
 struct FileList {
@@ -60,4 +60,4 @@ struct FileListOptions {
 
 // The files to hash for the paths that were asked for: the files among them and all that is in the directories among
 // them, or the files that it lists if it is a single sumfile.
-FileList ListFiles(const std::list<nt::Path>& paths, const FileListOptions& options, const LegacyHashAlgorithm::Selection& algorithms);
+FileList ListFiles(const std::list<nt::Path>& paths, const FileListOptions& options, const HashAlgorithm::Selection& algorithms);

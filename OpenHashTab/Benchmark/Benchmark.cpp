@@ -20,7 +20,7 @@
 #include <cassert>
 #include <random>
 
-#include <Hasher.h>
+#include <HashAlgorithm.h>
 
 int main() {
   static constexpr auto k_passes = 20u;
@@ -45,21 +45,25 @@ int main() {
   LARGE_INTEGER frequency{};
   QueryPerformanceFrequency(&frequency);
 
-  int64_t measurements[LegacyHashAlgorithm::k_count][k_passes]{};
+  int64_t measurements[HashAlgorithm::k_count][k_passes]{};
 
   for (auto i = 0u; i < k_passes; ++i) {
-    for (auto j = 0u; j < LegacyHashAlgorithm::k_count; ++j) {
-      auto& h = LegacyHashAlgorithm::Algorithms()[j];
-      auto ctx = h.MakeContext();
+    for (auto j = 0u; j < HashAlgorithm::k_count; ++j) {
+      auto& h = HashAlgorithm::All()[j];
+      Hasher hasher{h};
+      if (!hasher) {
+        printf("Out of memory.");
+        return 1;
+      }
 
       LARGE_INTEGER begin{}, end{};
 
       QueryPerformanceCounter(&begin);
 
-      ctx.Update(p, k_size);
-      uint8_t hash[LegacyHashAlgorithm::k_max_size + 4];
+      hasher.Update(p, k_size);
+      uint8_t hash[HashAlgorithm::k_max_digest_size + 4];
 #ifndef NDEBUG
-      const auto size = h.GetSize();
+      const auto size = h.digest_size;
       hash[size - 4] = 0xFF;
       hash[size - 3] = 0xFF;
       hash[size - 2] = 0xFF;
@@ -69,10 +73,8 @@ int main() {
       hash[size + 2] = 0xFF;
       hash[size + 3] = 0xFF;
 #endif
-      ctx.Finish(hash);
+      hasher.Finish(hash);
 #ifndef NDEBUG
-      const auto size_according_to_ctx = ctx.GetOutputSize();
-      assert(size == size_according_to_ctx);
       const auto doesnt_overflow = std::all_of(
         &hash[size],
         &hash[size + 4],
@@ -88,7 +90,7 @@ int main() {
 #endif
 
       // copy into volatile to ensure Finish isn't optimized away
-      volatile uint8_t hash_cpy[LegacyHashAlgorithm::k_max_size];
+      volatile uint8_t hash_cpy[HashAlgorithm::k_max_digest_size];
       std::copy_n(std::begin(hash), std::size(hash_cpy), std::begin(hash_cpy));
 
       QueryPerformanceCounter(&end);
@@ -97,10 +99,10 @@ int main() {
     }
   }
 
-  for (auto i = 0u; i < LegacyHashAlgorithm::k_count; ++i) {
-    auto& h = LegacyHashAlgorithm::Algorithms()[i];
+  for (auto i = 0u; i < HashAlgorithm::k_count; ++i) {
+    auto& h = HashAlgorithm::All()[i];
 
-    printf("%-16s\t", h.GetName());
+    printf("%-16s\t", h.name);
 
     int64_t sum = 0;
 

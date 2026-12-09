@@ -37,13 +37,13 @@ public:
   constexpr SumfileExporter(size_t idx)
       : idx(idx) {}
 
-  bool IsEnabled(const LegacyHashAlgorithm::Selection& algorithms) const override { return algorithms[idx]; }
+  bool IsEnabled(const HashAlgorithm::Selection& algorithms) const override { return algorithms[idx]; }
 
   std::string GetExportString(Settings* settings, bool for_clipboard, const std::list<FileHashTask*>& files) const override;
 
-  [[nodiscard]] const char* GetName() const override { return LegacyHashAlgorithm::Algorithms()[idx].GetName(); }
+  [[nodiscard]] const char* GetName() const override { return HashAlgorithm::All()[idx].name; }
 
-  [[nodiscard]] const char* GetExtension() const override { return LegacyHashAlgorithm::Algorithms()[idx].GetExtensions()[0]; }
+  [[nodiscard]] const char* GetExtension() const override { return HashAlgorithm::All()[idx].extensions.front(); }
 };
 
 class SFVExporter : public Exporter {
@@ -52,7 +52,7 @@ public:
 
   [[nodiscard]] const char* GetName() const override { return "SFV (CRC32)"; }
 
-  bool IsEnabled(const LegacyHashAlgorithm::Selection& algorithms) const override { return algorithms[LegacyHashAlgorithm::IdxByName("CRC32")]; }
+  bool IsEnabled(const HashAlgorithm::Selection& algorithms) const override { return algorithms[HashAlgorithm::Crc32]; }
 
   std::string GetExportString(Settings* settings, bool for_clipboard, const std::list<FileHashTask*>& files) const override;
 
@@ -65,7 +65,7 @@ public:
 
   [[nodiscard]] const char* GetName() const override { return ".hash (corz)"; }
 
-  bool IsEnabled(const LegacyHashAlgorithm::Selection&) const override { return true; }
+  bool IsEnabled(const HashAlgorithm::Selection&) const override { return true; }
 
   std::string GetExportString(Settings* settings, bool for_clipboard, const std::list<FileHashTask*>& files) const override;
 
@@ -92,8 +92,6 @@ std::string SFVExporter::GetExportString(
     ss << ";" << line_end;
   }
 
-  const auto crc32 = LegacyHashAlgorithm::IdxByName("CRC32");
-
   std::vector<FileHashTask*> files_copy{files.cbegin(), files.cend()};
   std::sort(files_copy.begin(), files_copy.end(), SortByName);
 
@@ -103,7 +101,7 @@ std::string SFVExporter::GetExportString(
     auto filename = utl::WideToUTF8(file->GetDisplayName().c_str());
     if (settings->sumfile_slashes)
       std::replace(begin(filename), end(filename), '\\', '/');
-    const auto hash = utl::HashBytesToString<char>(file->GetHashResult()[crc32], settings->sumfile_uppercase);
+    const auto hash = utl::HashBytesToString<char>(file->GetHashResult()[HashAlgorithm::Crc32], settings->sumfile_uppercase);
     ss << filename << " " << hash << line_end;
   }
 
@@ -134,9 +132,9 @@ static std::string GetExportStringSumfile(
     ss << "#" << line_end;
   }
 
-  std::string hash_name_dothash[LegacyHashAlgorithm::k_count];
-  for (auto i = 0u; i < LegacyHashAlgorithm::k_count; ++i) {
-    std::string name = LegacyHashAlgorithm::Algorithms()[i].GetName();
+  std::string hash_name_dothash[HashAlgorithm::k_count];
+  for (auto i = 0u; i < HashAlgorithm::k_count; ++i) {
+    std::string name = HashAlgorithm::All()[i].name;
     std::transform(begin(name), end(name), begin(name), tolower);
     name.erase(std::remove(begin(name), end(name), '-'), end(name));
     hash_name_dothash[i] = std::move(name);
@@ -157,12 +155,12 @@ static std::string GetExportStringSumfile(
       const auto hash = utl::HashBytesToString<char>(file->GetHashResult()[idx], uppercase);
       if (dot_hash_compatible)
         ss << "#" << hash_name_dothash[idx] << "#" << filename_original << "#1970.01.01@00.00:00" << line_end; // ISO8601 or gtfo
-      ss << LegacyHashAlgorithm::Algorithms()[idx].GetSumfilePrefix() << hash << separator << filename << line_end;
+      ss << HashAlgorithm::All()[idx].sumfile_prefix << hash << separator << filename << line_end;
     };
     if (!dot_hash)
       write_hash(algorithm);
     else
-      for (auto i = 0u; i < LegacyHashAlgorithm::k_count; ++i)
+      for (auto i = 0u; i < HashAlgorithm::k_count; ++i)
         if (!file->GetHashResult()[i].empty())
           write_hash(i);
   }
@@ -209,12 +207,12 @@ static constexpr auto s_dot_hash_exporter = DotHashExporter();
 static constexpr auto s_sfv_exporter = SFVExporter();
 
 constexpr std::array<const Exporter*, Exporter::k_count> Exporter::k_exporters = [] {
-  static_assert(Exporter::k_count == LegacyHashAlgorithm::k_count + 2, "Wrong exporter count");
+  static_assert(Exporter::k_count == HashAlgorithm::k_count + 2, "Wrong exporter count");
   std::array<const Exporter*, k_count> elems{};
   auto i = 0u;
-  for (; i < LegacyHashAlgorithm::k_count; ++i)
-    elems[i] = &Array<SumfileExporter, LegacyHashAlgorithm::k_count>::value[i];
-  elems[LegacyHashAlgorithm::k_count] = &s_dot_hash_exporter;
-  elems[LegacyHashAlgorithm::k_count + 1] = &s_sfv_exporter;
+  for (; i < HashAlgorithm::k_count; ++i)
+    elems[i] = &Array<SumfileExporter, HashAlgorithm::k_count>::value[i];
+  elems[HashAlgorithm::k_count] = &s_dot_hash_exporter;
+  elems[HashAlgorithm::k_count + 1] = &s_sfv_exporter;
   return elems;
 }();

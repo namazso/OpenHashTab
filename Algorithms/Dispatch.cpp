@@ -13,13 +13,15 @@
 //
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
-#include "Hasher2.h"
+#include "HashAlgorithm.h"
+
+// Hashers.cpp is built once for each level, and gives the HashAlgorithm::k_count algorithms of it
 
 #if defined(_M_IX86)
 
-extern "C" HashAlgorithmTable get_algorithms_x86();
+extern "C" const HashAlgorithm* get_algorithms_x86();
 
-HashAlgorithmTable GetHashAlgorithms()
+static const HashAlgorithm* GetAlgorithmsForCpu()
 {
   return get_algorithms_x86();
 }
@@ -29,10 +31,10 @@ HashAlgorithmTable GetHashAlgorithms()
 #include <immintrin.h>
 #include <intrin.h>
 
-extern "C" HashAlgorithmTable get_algorithms_v1();
-extern "C" HashAlgorithmTable get_algorithms_v2();
-extern "C" HashAlgorithmTable get_algorithms_v3();
-extern "C" HashAlgorithmTable get_algorithms_v4();
+extern "C" const HashAlgorithm* get_algorithms_v1();
+extern "C" const HashAlgorithm* get_algorithms_v2();
+extern "C" const HashAlgorithm* get_algorithms_v3();
+extern "C" const HashAlgorithm* get_algorithms_v4();
 
 enum : uint32_t
 {
@@ -112,10 +114,9 @@ static unsigned GetMicroarchitectureLevel()
   return 4;
 }
 
-HashAlgorithmTable GetHashAlgorithms()
+static const HashAlgorithm* GetAlgorithmsForCpu()
 {
-  static const auto level = GetMicroarchitectureLevel();
-  switch (level)
+  switch (GetMicroarchitectureLevel())
   {
   case 4:
     return get_algorithms_v4();
@@ -130,9 +131,9 @@ HashAlgorithmTable GetHashAlgorithms()
 
 #elif defined(_M_ARM64)
 
-extern "C" HashAlgorithmTable get_algorithms_arm64();
+extern "C" const HashAlgorithm* get_algorithms_arm64();
 
-HashAlgorithmTable GetHashAlgorithms()
+static const HashAlgorithm* GetAlgorithmsForCpu()
 {
   return get_algorithms_arm64();
 }
@@ -140,3 +141,9 @@ HashAlgorithmTable GetHashAlgorithms()
 #else
 #error "Unsupported architecture"
 #endif
+
+std::span<const HashAlgorithm, HashAlgorithm::k_count> HashAlgorithm::All()
+{
+  static const auto algorithms = GetAlgorithmsForCpu();
+  return std::span<const HashAlgorithm, k_count>{ algorithms, k_count };
+}

@@ -22,7 +22,7 @@ add_executable(FileListTests
         )
 
 target_link_libraries(FileListTests PRIVATE
-        LegacyAlgorithms
+        Algorithms
         NtFile
         SumFile
         )

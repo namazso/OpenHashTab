@@ -80,9 +80,9 @@ std::wstring detail::GetSettingString(const char* name) {
 }
 
 Settings::Settings() {
-  bool defaults[LegacyHashAlgorithm::k_count]{};
-  for (const auto name : {"MD5", "SHA-1", "SHA-256", "SHA-512"})
-    defaults[LegacyHashAlgorithm::IdxByName(name)] = true;
-  for (auto i = 0u; i < LegacyHashAlgorithm::k_count; ++i)
-    algorithms[i].Init(LegacyHashAlgorithm::Algorithms()[i].GetName(), defaults[i]);
+  HashAlgorithm::Selection defaults{};
+  for (const auto id : {HashAlgorithm::Md5, HashAlgorithm::Sha1, HashAlgorithm::Sha256, HashAlgorithm::Sha512})
+    defaults[id] = true;
+  for (const auto& algorithm : HashAlgorithm::All())
+    algorithms[algorithm.id].Init(algorithm.name, defaults[algorithm.id]);
 }

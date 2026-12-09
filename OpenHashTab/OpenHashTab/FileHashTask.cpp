@@ -97,19 +97,18 @@ void FileHashTask::ReleaseBlock(uint8_t* block) {
 }
 
 FileHashTask::FileHashTask(Coordinator* prop_page, FileList::File file)
-    : _hash_contexts{}
-    , _handle{file.handle.release()}
+    : _handle{file.handle.release()}
     , _prop_page{prop_page}
     , _name{std::move(file.name)}
     , _expected_hashes{std::move(file.expected_hashes)} {
   // Instead of exception, set _error because a failed file is still a finished
   // file task. Finish mechanism will trigger on first block read
 
-  for (auto i = 0u; i < LegacyHashAlgorithm::k_count; ++i) {
+  for (auto i = 0u; i < HashAlgorithm::k_count; ++i) {
     _lparam_idx[i] = static_cast<uint8_t>(i);
     if (_prop_page->enabled_algorithms[i]) {
-      _hash_contexts[i] = LegacyHashAlgorithm::Algorithms()[i].MakeContext();
-      if (!_hash_contexts[i].IsInitialized())
+      _hashers[i] = Hasher{HashAlgorithm::All()[i]};
+      if (!_hashers[i])
         _error = ERROR_NOT_ENOUGH_MEMORY;
     }
   }
@@ -272,19 +271,18 @@ void FileHashTask::OverlappedCompletionRoutine(ULONG error_code, ULONG_PTR bytes
 void FileHashTask::AddToHashQueue() {
   assert(_block);
 
-  _hash_start_counter.store(LegacyHashAlgorithm::k_count, std::memory_order_relaxed);
-  _hash_finish_counter.store(LegacyHashAlgorithm::k_count, std::memory_order_relaxed);
+  _hash_start_counter.store(HashAlgorithm::k_count, std::memory_order_relaxed);
+  _hash_finish_counter.store(HashAlgorithm::k_count, std::memory_order_relaxed);
 
-  for (auto i = 0u; i < LegacyHashAlgorithm::k_count; ++i)
+  for (auto i = 0u; i < HashAlgorithm::k_count; ++i)
     SubmitThreadpoolWork(_threadpool_hash_work);
 }
 
 void FileHashTask::DoHashRound() {
-  const auto ctx_index = --_hash_start_counter;
-  auto& ctx = _hash_contexts[ctx_index];
+  auto& hasher = _hashers[--_hash_start_counter];
   const auto block_size = GetCurrentBlockSize();
-  if (ctx.IsInitialized() && !_cancelled)
-    ctx.Update(_block, block_size);
+  if (hasher && !_cancelled)
+    hasher.Update(_block, block_size);
   const auto locks_on_this = --_hash_finish_counter;
   if (locks_on_this == 0)
     FinishedBlock();
@@ -324,12 +322,11 @@ void FileHashTask::Finish() {
   if (!_error) {
     _match_state = MatchState_None;
 
-    for (auto i = 0u; i < LegacyHashAlgorithm::k_count; ++i) {
+    for (auto i = 0u; i < HashAlgorithm::k_count; ++i) {
       auto& it_result = _hash_results[i];
-      auto& it_ctx = _hash_contexts[i];
-      if (it_ctx.IsInitialized()) {
-        it_result.resize(it_ctx.GetOutputSize());
-        it_ctx.Finish(it_result.data());
+      if (auto& hasher = _hashers[i]) {
+        it_result.resize(HashAlgorithm::All()[i].digest_size);
+        hasher.Finish(it_result.data());
       }
 
       // TODO: O(n^2) BABY HERE WE GO
@@ -344,7 +341,7 @@ void FileHashTask::Finish() {
           continue;
         }
         // secure algorithms trump insecure ones
-        if (_match_state == MatchState_None || _match_state == MatchState_Mismatch || !LegacyHashAlgorithm::Algorithms()[_match_state].IsSecure())
+        if (_match_state == MatchState_None || _match_state == MatchState_Mismatch || !HashAlgorithm::All()[static_cast<size_t>(_match_state)].is_secure)
           _match_state = (int)i; // TODO: store all matches somehow
       }
     }

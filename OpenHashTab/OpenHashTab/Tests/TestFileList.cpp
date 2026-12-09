@@ -93,9 +93,9 @@ namespace {
     void RemoveJunction(std::wstring_view name) const { RemoveDirectoryW(Win32(name).c_str()); }
   };
 
-  LegacyHashAlgorithm::Selection Sha256() {
-    LegacyHashAlgorithm::Selection algorithms{};
-    algorithms[static_cast<size_t>(LegacyHashAlgorithm::IdxByName("SHA-256"))] = true;
+  HashAlgorithm::Selection Sha256() {
+    HashAlgorithm::Selection algorithms{};
+    algorithms[HashAlgorithm::Sha256] = true;
     return algorithms;
   }
 
@@ -186,7 +186,7 @@ namespace {
 
     auto list = ListFiles({tree.Path(L"Dir\\sums.sha256")}, {}, Sha256());
     auto files = ByName(list);
-    Check("sumfile: of the algorithm of its extension", list.sumfile_type == LegacyHashAlgorithm::IdxByName("SHA-256"));
+    Check("sumfile: of the algorithm of its extension", list.sumfile_type == HashAlgorithm::Sha256);
     Check("sumfile: names are relative to where it is", list.base == tree.Path(L"Dir"));
     Check("sumfile: each file once, without the sumfile", files.size() == 5);
     Check("sumfile: file", IsOpen(files, L"a.txt"));

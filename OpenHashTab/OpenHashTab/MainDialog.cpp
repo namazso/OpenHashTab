@@ -50,7 +50,7 @@ static HashColorType HashColorTypeForFile(FileHashTask* file, size_t hasher) {
     return HashColorType::Mismatch;
 
   if (match != FileHashTask::MatchState_None && static_cast<size_t>(match) == hasher) {
-    if (LegacyHashAlgorithm::Algorithms()[hasher].IsSecure())
+    if (HashAlgorithm::All()[hasher].is_secure)
       return HashColorType::Match;
 
     return HashColorType::Insecure;
@@ -422,25 +422,25 @@ INT_PTR MainDialog::OnInitDialog(UINT, WPARAM, LPARAM) {
     const auto clip = utl::GetClipboardText(_hwnd);
     // just ignore stupid long clibpoard contents
     if (clip.size() < std::numeric_limits<short>::max()) {
-      const auto& algorithms = LegacyHashAlgorithm::Algorithms();
+      const auto algorithms = HashAlgorithm::All();
       auto& enabled = _prop_page->enabled_algorithms;
-      bool size_found[LegacyHashAlgorithm::k_max_size + 1]{};
-      bool size_enabled[LegacyHashAlgorithm::k_max_size + 1]{};
+      bool size_found[HashAlgorithm::k_max_digest_size + 1]{};
+      bool size_enabled[HashAlgorithm::k_max_digest_size + 1]{};
       for (const auto& hash : FindHashes(clip))
         if (hash.size() < std::size(size_found))
           size_found[hash.size()] = true;
       for (const auto& algo : algorithms)
-        if (enabled[algo.Idx()])
-          size_enabled[algo.GetSize()] = true;
-      const auto autoenable = [&](const LegacyHashAlgorithm& algo) {
-        return size_found[algo.GetSize()] && !(_prop_page->settings.autoenable_if_none && size_enabled[algo.GetSize()]);
+        if (enabled[algo.id])
+          size_enabled[algo.digest_size] = true;
+      const auto autoenable = [&](const HashAlgorithm& algo) {
+        return size_found[algo.digest_size] && !(_prop_page->settings.autoenable_if_none && size_enabled[algo.digest_size]);
       };
       if (std::any_of(std::begin(algorithms), std::end(algorithms), autoenable))
         for (const auto& algo : algorithms) {
           if (autoenable(algo))
-            enabled[algo.Idx()] = true;
-          else if (_prop_page->settings.autoenable_exclusive && !size_found[algo.GetSize()])
-            enabled[algo.Idx()] = false;
+            enabled[algo.id] = true;
+          else if (_prop_page->settings.autoenable_exclusive && !size_found[algo.digest_size])
+            enabled[algo.id] = false;
         }
     }
   }
@@ -483,11 +483,11 @@ void MainDialog::FileFinished(FileHashTask* file) {
 
     const auto& results = file->GetHashResult();
 
-    for (auto i = 0u; i < LegacyHashAlgorithm::k_count; ++i) {
+    for (auto i = 0u; i < HashAlgorithm::k_count; ++i) {
       auto& result = results[i];
       if (!result.empty()) {
         const auto hash_str = utl::HashBytesToString<wchar_t>(result, _prop_page->settings.display_uppercase);
-        const auto tname = utl::UTF8ToWide(LegacyHashAlgorithm::Algorithms()[i].GetName());
+        const auto tname = utl::UTF8ToWide(HashAlgorithm::All()[i].name);
         AddItemToFileList(file->GetDisplayName().c_str(), tname.c_str(), hash_str.c_str(), file->ToLparam(i));
       }
     }
@@ -620,12 +620,12 @@ INT_PTR MainDialog::OnVTClicked(UINT, WPARAM, LPARAM) {
     for (const auto& f : _prop_page->GetFiles())
       if (!f->GetError())
         l.push_back(f.get());
-    const int algos[] = {
-      LegacyHashAlgorithm::IdxByName("SHA-256"),
-      LegacyHashAlgorithm::IdxByName("SHA-1"),
-      LegacyHashAlgorithm::IdxByName("MD5")};
-    const auto algo = std::find_if(std::begin(algos), std::end(algos), [&](const int& v) {
-      const auto has_hash = [v](const FileHashTask* f) { return !f->GetHashResult()[static_cast<size_t>(v)].empty(); };
+    const HashAlgorithm::Id algos[] = {
+      HashAlgorithm::Sha256,
+      HashAlgorithm::Sha1,
+      HashAlgorithm::Md5};
+    const auto algo = std::find_if(std::begin(algos), std::end(algos), [&](const HashAlgorithm::Id v) {
+      const auto has_hash = [v](const FileHashTask* f) { return !f->GetHashResult()[v].empty(); };
       return std::all_of(l.begin(), l.end(), has_hash);
     });
     if (algo == std::end(algos)) {
@@ -637,7 +637,7 @@ INT_PTR MainDialog::OnVTClicked(UINT, WPARAM, LPARAM) {
       );
     } else {
       Button_Enable(_hwnd_BUTTON_VT, false);
-      _vt_algorithm = static_cast<size_t>(*algo);
+      _vt_algorithm = *algo;
       _vt_reports = wnd::RunInBackground(_hwnd, wnd::WM_USER_VT_FINISHED, [query = vt::MakeQuery(l, _vt_algorithm)] {
         return vt::Query(query);
       });
@@ -716,13 +716,13 @@ INT_PTR MainDialog::OnHashEditChanged(UINT, WPARAM, LPARAM) {
   const auto hashes = FindHashes(utl::GetWindowTextString(_hwnd_EDIT_HASH));
 
   const FileHashTask* match_file = nullptr;
-  const LegacyHashAlgorithm* match_algorithm = nullptr;
+  const HashAlgorithm* match_algorithm = nullptr;
   for (const auto& file : _prop_page->GetFiles())
-    for (const auto& algorithm : LegacyHashAlgorithm::Algorithms()) {
-      const auto& result = file->GetHashResult()[algorithm.Idx()];
+    for (const auto& algorithm : HashAlgorithm::All()) {
+      const auto& result = file->GetHashResult()[algorithm.id];
       if (result.empty() || std::find(hashes.begin(), hashes.end(), result) == hashes.end())
         continue;
-      if (!match_algorithm || (algorithm.IsSecure() && !match_algorithm->IsSecure())) {
+      if (!match_algorithm || (algorithm.is_secure && !match_algorithm->is_secure)) {
         match_file = file.get();
         match_algorithm = &algorithm;
       }
@@ -730,15 +730,15 @@ INT_PTR MainDialog::OnHashEditChanged(UINT, WPARAM, LPARAM) {
 
   if (!hashes.empty() && _prop_page->settings.check_autoformat && _pasting) {
     _pasting = false;
-    const auto& hash = match_file ? match_file->GetHashResult()[match_algorithm->Idx()] : hashes.front();
+    const auto& hash = match_file ? match_file->GetHashResult()[match_algorithm->id] : hashes.front();
     const auto hash_str = utl::HashBytesToString<wchar_t>(hash, _prop_page->settings.display_uppercase);
     SetWindowTextW(_hwnd_EDIT_HASH, hash_str.c_str());
   }
   HashColorType color = HashColorType::Unknown;
   std::wstring text{};
   if (match_file) {
-    color = match_algorithm->IsSecure() ? HashColorType::Match : HashColorType::Insecure;
-    text = utl::UTF8ToWide(match_algorithm->GetName()) + L" / " + match_file->GetDisplayName();
+    color = match_algorithm->is_secure ? HashColorType::Match : HashColorType::Insecure;
+    text = utl::UTF8ToWide(match_algorithm->name) + L" / " + match_file->GetDisplayName();
   } else if (!hashes.empty()) {
     color = HashColorType::Mismatch;
     text = utl::GetString(IDS_NOMATCH);

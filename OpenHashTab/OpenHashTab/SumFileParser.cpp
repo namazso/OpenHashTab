@@ -15,54 +15,53 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #include "SumFileParser.h"
 
-#include <Hasher.h>
+#include <HashAlgorithm.h>
 #include <SumFile.h>
 
 namespace {
-  struct AlgorithmName {
-    sumfile::Algorithm algorithm;
-    // Tells apart the ones that are the same algorithm with digests of another size
-    size_t size;
-    const char* name;
+  struct KnownAlgorithm {
+    // What a sumfile names it. Those that share a name are told apart by the size of the digest.
+    sumfile::Algorithm name;
+    HashAlgorithm::Id id;
   };
 
-  constexpr AlgorithmName k_algorithms[] = {
-    {      sumfile::Algorithm::Crc32,  4,           "CRC32"},
-    {      sumfile::Algorithm::Crc64,  8,           "CRC64"},
-    {      sumfile::Algorithm::Xxh32,  4,           "XXH32"},
-    {      sumfile::Algorithm::Xxh64,  8,           "XXH64"},
-    {    sumfile::Algorithm::Xxh3_64,  8,         "XXH3-64"},
-    {   sumfile::Algorithm::Xxh3_128, 16,        "XXH3-128"},
-    {        sumfile::Algorithm::Md4, 16,             "MD4"},
-    {        sumfile::Algorithm::Md5, 16,             "MD5"},
-    {  sumfile::Algorithm::Ripemd160, 20,       "RipeMD160"},
-    {       sumfile::Algorithm::Sha1, 20,           "SHA-1"},
-    {     sumfile::Algorithm::Sha224, 28,         "SHA-224"},
-    {     sumfile::Algorithm::Sha256, 32,         "SHA-256"},
-    {     sumfile::Algorithm::Sha384, 48,         "SHA-384"},
-    {     sumfile::Algorithm::Sha512, 64,         "SHA-512"},
-    {   sumfile::Algorithm::Blake2sp, 32,        "Blake2sp"},
-    {   sumfile::Algorithm::Sha3_224, 28,        "SHA3-224"},
-    {   sumfile::Algorithm::Sha3_256, 32,        "SHA3-256"},
-    {   sumfile::Algorithm::Sha3_384, 48,        "SHA3-384"},
-    {   sumfile::Algorithm::Sha3_512, 64,        "SHA3-512"},
-    {        sumfile::Algorithm::K12, 33,         "K12-264"},
-    {        sumfile::Algorithm::K12, 32,         "K12-256"},
-    {        sumfile::Algorithm::K12, 64,         "K12-512"},
-    {     sumfile::Algorithm::Blake3, 32,          "BLAKE3"},
-    {     sumfile::Algorithm::Blake3, 64,      "BLAKE3-512"},
-    {sumfile::Algorithm::Streebog256, 32, "GOST 2012 (256)"},
-    {sumfile::Algorithm::Streebog512, 64, "GOST 2012 (512)"},
-    {       sumfile::Algorithm::Ed2k, 16,            "eD2k"},
-    {    sumfile::Algorithm::Ed2kOld, 16,      "eD2k (Old)"},
-    {   sumfile::Algorithm::QuickXor, 20,    "QuickXorHash"},
+  constexpr KnownAlgorithm k_algorithms[] = {
+    {      sumfile::Algorithm::Crc32,       HashAlgorithm::Crc32},
+    {      sumfile::Algorithm::Crc64,       HashAlgorithm::Crc64},
+    {      sumfile::Algorithm::Xxh32,       HashAlgorithm::Xxh32},
+    {      sumfile::Algorithm::Xxh64,       HashAlgorithm::Xxh64},
+    {    sumfile::Algorithm::Xxh3_64,     HashAlgorithm::Xxh3_64},
+    {   sumfile::Algorithm::Xxh3_128,    HashAlgorithm::Xxh3_128},
+    {        sumfile::Algorithm::Md4,         HashAlgorithm::Md4},
+    {        sumfile::Algorithm::Md5,         HashAlgorithm::Md5},
+    {  sumfile::Algorithm::Ripemd160,   HashAlgorithm::Ripemd160},
+    {       sumfile::Algorithm::Sha1,        HashAlgorithm::Sha1},
+    {     sumfile::Algorithm::Sha224,      HashAlgorithm::Sha224},
+    {     sumfile::Algorithm::Sha256,      HashAlgorithm::Sha256},
+    {     sumfile::Algorithm::Sha384,      HashAlgorithm::Sha384},
+    {     sumfile::Algorithm::Sha512,      HashAlgorithm::Sha512},
+    {   sumfile::Algorithm::Blake2sp,    HashAlgorithm::Blake2sp},
+    {   sumfile::Algorithm::Sha3_224,    HashAlgorithm::Sha3_224},
+    {   sumfile::Algorithm::Sha3_256,    HashAlgorithm::Sha3_256},
+    {   sumfile::Algorithm::Sha3_384,    HashAlgorithm::Sha3_384},
+    {   sumfile::Algorithm::Sha3_512,    HashAlgorithm::Sha3_512},
+    {        sumfile::Algorithm::K12,     HashAlgorithm::K12_264},
+    {        sumfile::Algorithm::K12,     HashAlgorithm::K12_256},
+    {        sumfile::Algorithm::K12,     HashAlgorithm::K12_512},
+    {     sumfile::Algorithm::Blake3,      HashAlgorithm::Blake3},
+    {     sumfile::Algorithm::Blake3,  HashAlgorithm::Blake3_512},
+    {sumfile::Algorithm::Streebog256, HashAlgorithm::Streebog256},
+    {sumfile::Algorithm::Streebog512, HashAlgorithm::Streebog512},
+    {       sumfile::Algorithm::Ed2k,        HashAlgorithm::Ed2k},
+    {    sumfile::Algorithm::Ed2kOld,     HashAlgorithm::Ed2kOld},
+    {   sumfile::Algorithm::QuickXor,    HashAlgorithm::QuickXor},
   };
 
   // Index of the algorithm, -1 if the sumfile names one that we do not have
   int FindAlgorithm(sumfile::Algorithm algorithm, size_t size) {
     for (const auto& known : k_algorithms)
-      if (known.algorithm == algorithm && known.size == size)
-        return LegacyHashAlgorithm::IdxByName(known.name);
+      if (known.name == algorithm && HashAlgorithm::All()[known.id].digest_size == size)
+        return known.id;
     return -1;
   }
 

@@ -35,10 +35,10 @@ namespace {
     for (const auto generic : k_generic)
       if (0 == _wcsicmp(generic, extension))
         return -1;
-    for (const auto& algo : LegacyHashAlgorithm::Algorithms())
-      for (auto ext = algo.GetExtensions(); *ext; ++ext)
-        if (0 == _wcsicmp(Widen(*ext).c_str(), extension))
-          return algo.Idx();
+    for (const auto& algo : HashAlgorithm::All())
+      for (const auto ext : algo.extensions)
+        if (0 == _wcsicmp(Widen(ext).c_str(), extension))
+          return algo.id;
     return -2;
   }
 
@@ -51,7 +51,7 @@ namespace {
 
   class Scanner {
     const FileListOptions _options;
-    const LegacyHashAlgorithm::Selection& _algorithms;
+    const HashAlgorithm::Selection& _algorithms;
     FileList _list;
 
     // What is listed, by its path, as a file is to be listed and hashed once however often it comes up
@@ -190,13 +190,13 @@ namespace {
       if (!_options.look_for_sumfiles)
         return;
 
-      for (auto i = 0u; i < LegacyHashAlgorithm::k_count; ++i) {
-        if (!_algorithms[i])
+      for (const auto& algo : HashAlgorithm::All()) {
+        if (!_algorithms[algo.id])
           continue;
 
-        for (auto ext = LegacyHashAlgorithm::Algorithms()[i].GetExtensions(); *ext; ++ext) {
+        for (const auto ext : algo.extensions) {
           nt::Handle sumfile;
-          if (!NT_SUCCESS(directory.OpenFile(std::wstring{name} + L'.' + Widen(*ext), sumfile)))
+          if (!NT_SUCCESS(directory.OpenFile(std::wstring{name} + L'.' + Widen(ext), sumfile)))
             continue;
           FileSumList sums;
           // we ignore the error returned, result will just be empty
@@ -309,7 +309,7 @@ namespace {
     }
 
   public:
-    Scanner(const FileListOptions& options, const LegacyHashAlgorithm::Selection& algorithms)
+    Scanner(const FileListOptions& options, const HashAlgorithm::Selection& algorithms)
         : _options(options)
         , _algorithms(algorithms) {}
 
@@ -340,6 +340,6 @@ namespace {
   };
 } // namespace
 
-FileList ListFiles(const std::list<nt::Path>& paths, const FileListOptions& options, const LegacyHashAlgorithm::Selection& algorithms) {
+FileList ListFiles(const std::list<nt::Path>& paths, const FileListOptions& options, const HashAlgorithm::Selection& algorithms) {
   return Scanner{options, algorithms}.List(paths);
 }

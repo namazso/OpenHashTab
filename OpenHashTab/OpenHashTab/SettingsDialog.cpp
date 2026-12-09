@@ -140,8 +140,8 @@ INT_PTR SettingsDialog::DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam) {
     const auto list = _hwnd_ALGORITHM_LIST;
     ListView_SetExtendedListViewStyleEx(list, LVS_EX_CHECKBOXES, LVS_EX_CHECKBOXES);
     auto width = 0;
-    for (const auto& algorithm : LegacyHashAlgorithm::Algorithms()) {
-      const auto name = utl::UTF8ToWide(algorithm.GetName());
+    for (const auto& algorithm : HashAlgorithm::All()) {
+      const auto name = utl::UTF8ToWide(algorithm.name);
       width = std::max(width, ListView_GetStringWidth(list, name.c_str()));
       LVITEMW lvitem{
         LVIF_PARAM,
@@ -153,7 +153,7 @@ INT_PTR SettingsDialog::DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam) {
       lvitem.lParam = reinterpret_cast<LPARAM>(&algorithm);
       const auto item = ListView_InsertItem(list, &lvitem);
       ListView_SetItemText(list, item, 0, const_cast<LPWSTR>(name.c_str()));
-      ListView_SetCheckState(list, item, _settings->algorithms[algorithm.Idx()]);
+      ListView_SetCheckState(list, item, _settings->algorithms[algorithm.id]);
     }
 
     // let's hope 40 px padding is good enough
@@ -231,8 +231,8 @@ INT_PTR SettingsDialog::DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam) {
         LVIF_PARAM,
         static_cast<int>(idx)};
       ListView_GetItem(list, &lvitem);
-      const auto algorithm = reinterpret_cast<const LegacyHashAlgorithm*>(lvitem.lParam);
-      _settings->algorithms[algorithm->Idx()].Set(check);
+      const auto algorithm = reinterpret_cast<const HashAlgorithm*>(lvitem.lParam);
+      _settings->algorithms[algorithm->id].Set(check);
       return TRUE;
     } else if (pnmhdr->idFrom == IDC_PROJECT_LINK && (pnmhdr->code == NM_CLICK || pnmhdr->code == NM_RETURN)) {
       const auto pnmlink = (PNMLINK)pnmhdr;
