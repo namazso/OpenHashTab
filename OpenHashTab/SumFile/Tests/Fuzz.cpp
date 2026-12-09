@@ -97,5 +97,17 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
   const sumfile::Limits limits{.max_line_length = 16 + size % 64, .max_gap = 32 + size % 128, .max_entries = 1 + size % 4};
   Run(input, {.lenient = false, .limits = limits});
   Run(input, {.lenient = true, .limits = limits});
+
+  for (const auto encoding : {sumfile::Encoding::Bytes, sumfile::Encoding::Utf16LE, sumfile::Encoding::Utf16BE}) {
+    size_t digits = 0;
+    sumfile::FindDigests(input, encoding, [&](const sumfile::Digest& digest) {
+      if (digest.size < 4 || digest.size > sumfile::k_max_digest_size)
+        Fail("a digest of no size in text");
+      digits += 2 * digest.size;
+    });
+    // A digit is found at most twice: in the digest of its word, and in the one that the word is a group of
+    if (digits > 2 * size)
+      Fail("more digests than the text has digits for");
+  }
   return 0;
 }

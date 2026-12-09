@@ -25,6 +25,8 @@
 #include "virustotal.h"
 #include "wnd.h"
 
+#include <SumFile.h>
+
 static bool ColorLine(const Settings& settings, LPNMLVCUSTOMDRAW plvcd, HashColorType type) {
   auto& entry = HASH_COLOR_SETTING_MAP[(size_t)type];
   bool was_set = false;
@@ -280,11 +282,17 @@ std::string MainDialog::GetSumfileAsString(const Exporter* exporter, bool for_cl
 }
 
 std::vector<std::vector<uint8_t>> MainDialog::FindHashes(std::wstring_view text) const {
-  if (!_prop_page->settings.check_strict)
-    return utl::FindHashesInString(text);
+  std::vector<std::vector<uint8_t>> hashes;
+  if (!_prop_page->settings.check_strict) {
+    const std::span bytes{reinterpret_cast<const uint8_t*>(text.data()), text.size() * sizeof(wchar_t)};
+    sumfile::FindDigests(bytes, sumfile::Encoding::Utf16LE, [&](const sumfile::Digest& digest) {
+      const auto found = digest.View();
+      hashes.emplace_back(found.begin(), found.end());
+    });
+    return hashes;
+  }
 
   static constexpr std::wstring_view whitespace = L" \t\r\n";
-  std::vector<std::vector<uint8_t>> hashes;
   const auto begin = text.find_first_not_of(whitespace);
   if (begin == text.npos)
     return hashes;

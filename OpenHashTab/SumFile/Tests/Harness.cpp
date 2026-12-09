@@ -191,6 +191,34 @@ void test::RejectBytes(const char* what, std::string_view bytes, const Options& 
   RejectVariant(what, "bytes", bytes, options);
 }
 
+void test::FindAll(const char* what, std::string_view text, const std::vector<std::string>& digests) {
+  const auto find = [&](const char* variant, std::string_view bytes, sumfile::Encoding encoding) {
+    static constexpr char k_hex[] = "0123456789abcdef";
+    std::vector<std::string> found;
+    sumfile::FindDigests(AsBytes(bytes), encoding, [&](const sumfile::Digest& digest) {
+      auto& hex = found.emplace_back();
+      for (const auto byte : digest.View()) {
+        hex += k_hex[byte >> 4];
+        hex += k_hex[byte & 0xF];
+      }
+    });
+
+    ++s_checks;
+    if (found == digests)
+      return;
+    std::string why = "    wanted\n";
+    for (const auto& digest : digests)
+      why += "      " + digest + "\n";
+    why += "    got\n";
+    for (const auto& digest : found)
+      why += "      " + digest + "\n";
+    Fail(what, variant, why);
+  };
+  find("as it is", text, sumfile::Encoding::Bytes);
+  find("UTF-16LE", ToUtf16(text, false, false), sumfile::Encoding::Utf16LE);
+  find("UTF-16BE", ToUtf16(text, true, false), sumfile::Encoding::Utf16BE);
+}
+
 void test::Check(const char* what, bool condition) {
   ++s_checks;
   if (!condition)
@@ -203,6 +231,7 @@ int main() {
   TestTables();
   TestLimits();
   TestTools();
+  TestFind();
   std::printf("%d checks, %d failed\n", s_checks, s_failures);
   return s_failures ? 1 : 0;
 }

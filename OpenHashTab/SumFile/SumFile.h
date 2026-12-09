@@ -189,6 +189,31 @@ namespace sumfile {
     );
   }
 
+  using DigestCallback = void(void* context, const Digest& digest);
+
+  // Finds what may be a digest in text that is no checksum file, like a sentence or what was copied from a page,
+  // and calls back for each in the order of the text. A digest is 4 to k_max_digest_size bytes in hex, written as
+  //  - a word, or
+  //  - words of one size with only spaces between them, as tools print the bytes of a digest apart or in groups.
+  //    Single bytes may have a colon or a dash between them instead, as the fingerprint of a certificate has.
+  //    Words that are long enough for a digest are also found by themselves, after it.
+  // A word ends at anything but an ASCII letter, a digit or an underscore, and has an even number of digits. The
+  // letters of a digest are all in one case.
+  //
+  // The encoding is not detected, as such text may be too short to tell it by.
+  void FindDigests(std::span<const uint8_t> data, Encoding encoding, DigestCallback* callback, void* context);
+
+  template <typename Fn>
+    requires std::is_invocable_v<Fn&, const Digest&>
+  void FindDigests(std::span<const uint8_t> data, Encoding encoding, Fn&& fn) {
+    FindDigests(
+      data,
+      encoding,
+      [](void* context, const Digest& digest) { (*static_cast<std::remove_reference_t<Fn>*>(context))(digest); },
+      const_cast<void*>(static_cast<const void*>(&fn))
+    );
+  }
+
   // Size in bytes of the digests of an algorithm, 0 if it varies or is not known
   size_t DigestSize(Algorithm algorithm);
 } // namespace sumfile

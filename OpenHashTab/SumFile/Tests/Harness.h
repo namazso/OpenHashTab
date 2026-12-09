@@ -74,12 +74,21 @@ namespace test {
 
   void RejectBytes(const char* what, std::string_view bytes, const Options& options = {});
 
+  void FindAll(const char* what, std::string_view text, const std::vector<std::string>& digests);
+
+  // What FindDigests is to find in the text, in lower case hex. The text is UTF-8 and is also tried as UTF-16.
+  template <std::convertible_to<std::string>... Digests>
+  void Find(const char* what, std::string_view text, const Digests&... digests) {
+    FindAll(what, text, {std::string(digests)...});
+  }
+
   void Check(const char* what, bool condition);
 
   std::string ToUtf16(std::string_view utf8, bool big_endian, bool mark);
 
   constexpr Options k_lenient{.lenient = true, .limits = {}};
 
+  void TestFind();
   void TestSums();
   void TestOthers();
   void TestTables();

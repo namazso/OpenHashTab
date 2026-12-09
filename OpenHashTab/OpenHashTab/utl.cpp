@@ -89,21 +89,6 @@ PTP_CALLBACK_ENVIRON utl::GetCallbackEnvironment() {
   return &environment;
 }
 
-std::vector<std::vector<uint8_t>> utl::FindHashesInString(std::wstring_view wv) {
-  static constexpr auto runs = ctre::search_all<LR"(\b(?:[0-9a-f]{2})(?: ?+[0-9a-f]{2}){3,}+\b|\b(?:[0-9A-F]{2})(?: ?+[0-9A-F]{2}){3,}+\b)">;
-  static constexpr auto groups = ctre::search_all<LR"([0-9a-fA-F]{8,}+)">;
-
-  std::vector<std::vector<uint8_t>> hashes;
-  for (const auto run : runs(wv)) {
-    const auto run_view = run.to_view();
-    hashes.push_back(HashStringToBytes(run_view));
-    if (run_view.find(L' ') != std::wstring_view::npos)
-      for (const auto group : groups(run_view))
-        hashes.push_back(HashStringToBytes(group.to_view()));
-  }
-  return hashes;
-}
-
 int utl::FormattedMessageBox(HWND hwnd, LPCWSTR caption, UINT type, _In_z_ _Printf_format_string_ LPCWSTR fmt, ...) {
   va_list args;
   va_start(args, fmt);

@@ -19,6 +19,7 @@ add_compile_options(-Wno-switch-default)
 
 add_library(SumFile STATIC
         Digest.cpp
+        Find.cpp
         GrammarRecords.cpp
         GrammarSums.cpp
         GrammarTables.cpp

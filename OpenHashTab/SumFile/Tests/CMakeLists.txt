@@ -16,6 +16,7 @@
 
 add_executable(SumFileTests
         Harness.cpp
+        TestFind.cpp
         TestLimits.cpp
         TestOthers.cpp
         TestSums.cpp

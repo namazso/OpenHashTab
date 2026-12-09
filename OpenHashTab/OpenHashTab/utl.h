@@ -94,8 +94,6 @@ namespace utl {
 
   PTP_CALLBACK_ENVIRON GetCallbackEnvironment();
 
-  std::vector<std::vector<uint8_t>> FindHashesInString(std::wstring_view wv);
-
   template <typename Char>
   auto FormatStringV(const _In_z_ _Printf_format_string_ Char* fmt, va_list va) -> std::basic_string<Char> {
     using cfn_t = int (*)(const Char*, va_list);
