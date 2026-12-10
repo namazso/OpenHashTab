@@ -15,6 +15,8 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #include "Grammar.h"
 
+#include <algorithm>
+
 using namespace sumfile;
 using namespace sumfile::detail;
 
@@ -104,8 +106,7 @@ Line CertUtilGrammar::Feed(const Text& text, Range line, Out& out) {
 
 bool PropertiesGrammar::Flush(const Text& text, Out& out) {
   auto good = true;
-  for (size_t i = 0; i < _count; ++i) {
-    const auto& value = _digests[i];
+  for (const auto& value : std::span(_digests).first(_count)) {
     auto algorithm = value.generic ? _algorithm : value.algorithm;
     Digest digest;
     auto decoded = false;
@@ -198,15 +199,12 @@ Line PropertiesGrammar::Feed(const Text& text, Range line, Out& out) {
     if (value.Empty())
       break;
     const auto generic = kind.field == Field::Hash;
-    for (size_t i = 0; i < _count; ++i) {
-      if (_digests[i].generic == generic && _digests[i].algorithm == kind.algorithm) {
-        good = Flush(text, out);
-        break;
-      }
-    }
+    const auto same_kind = [&](const Value& digest) { return digest.generic == generic && digest.algorithm == kind.algorithm; };
+    if (std::ranges::any_of(std::span(_digests).first(_count), same_kind))
+      good = Flush(text, out);
     if (_count == k_max_digests)
       return Line::Unfit;
-    _digests[_count++] = {value, kind.algorithm, generic, false};
+    _digests[_count++] = {.range = value, .algorithm = kind.algorithm, .generic = generic, .wrapped = false};
     _last = Last::Digest;
     return good ? Line::Part : Line::Unfit;
   }

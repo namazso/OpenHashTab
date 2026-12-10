@@ -55,7 +55,7 @@ namespace {
   // works for one of any length without the process or the system having to allow for long paths.
   NTSTATUS GetFullPath(std::wstring_view win32, std::wstring& full) {
     // ntdll takes the path to end at the first of these
-    if (win32.find(L'\0') != win32.npos)
+    if (win32.contains(L'\0'))
       return STATUS_OBJECT_NAME_INVALID;
     if (win32.size() > UNICODE_STRING_MAX_CHARS)
       return STATUS_NAME_TOO_LONG;
@@ -81,7 +81,7 @@ namespace {
 } // namespace
 
 NTSTATUS Path::FromDevicePath(std::wstring_view device_path, Path& path) {
-  if (device_path.find(L'\0') != device_path.npos)
+  if (device_path.contains(L'\0'))
     return STATUS_OBJECT_NAME_INVALID;
 
   Path result;
@@ -135,7 +135,7 @@ NTSTATUS Path::FromWin32(std::wstring_view win32, Path& path) {
 }
 
 NTSTATUS Path::Resolve(std::wstring_view name, Path& path) const {
-  if (IsEmpty() || name.empty() || name.find(L'\0') != name.npos)
+  if (IsEmpty() || name.empty() || name.contains(L'\0'))
     return STATUS_OBJECT_NAME_INVALID;
 
   // Where the names in it start from

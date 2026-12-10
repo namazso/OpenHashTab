@@ -20,6 +20,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
+#include <ranges>
 
 using namespace test;
 
@@ -161,14 +162,13 @@ void Scratch::MakeFile(std::wstring_view name, std::string_view content) const {
   if (file == INVALID_HANDLE_VALUE)
     return;
   // A write takes its size in 32 bits
-  for (size_t offset = 0; offset < content.size();) {
-    const auto size = static_cast<DWORD>(std::min<size_t>(content.size() - offset, 1 << 30));
+  for (const auto part : content | std::views::chunk(1 << 30)) {
+    const auto size = static_cast<DWORD>(part.size());
     DWORD written = 0;
-    if (!::WriteFile(file, content.data() + offset, size, &written, nullptr) || written != size) {
+    if (!::WriteFile(file, part.data(), size, &written, nullptr) || written != size) {
       Check("writing a file", false);
       break;
     }
-    offset += size;
   }
   CloseHandle(file);
 }

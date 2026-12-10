@@ -38,7 +38,7 @@ static std::vector<std::wstring> PreferredLanguages() {
   // Windows puts the parents of each language it lists right after it, so do the same for the override. The
   // chain normally ends at the invariant locale, whose name is empty, but a custom locale may loop instead.
   auto name = detail::GetSettingString("LanguageOverride");
-  while (!name.empty() && std::ranges::find(languages, name) == languages.end()) {
+  while (!name.empty() && !std::ranges::contains(languages, name)) {
     languages.push_back(name);
     wchar_t parent[LOCALE_NAME_MAX_LENGTH];
     if (!GetLocaleInfoEx(name.c_str(), LOCALE_SPARENT, parent, static_cast<int>(std::size(parent))))
@@ -66,7 +66,7 @@ static LocaleList PickLocales() {
   LocaleList picked{};
   auto end = picked.begin();
   const auto pick = [&](const Locale& locale) {
-    if (std::find(picked.begin(), end, &locale) == end)
+    if (!std::ranges::contains(picked.begin(), end, &locale))
       *end++ = &locale;
   };
 
@@ -167,7 +167,7 @@ utl::UniqueIcon utl::SetIconButton(HWND button, int resource) {
 
 DWORD utl::SetClipboardText(HWND hwnd, std::wstring_view text) {
   struct GlobalDeleter {
-    void operator()(HGLOBAL memory) const { GlobalFree(memory); }
+    static void operator()(HGLOBAL memory) { GlobalFree(memory); }
   };
 
   std::unique_ptr<void, GlobalDeleter> memory{GlobalAlloc(GMEM_MOVEABLE, (text.size() + 1) * sizeof(wchar_t))};
@@ -303,9 +303,6 @@ std::string utl::WideToUTF8(const wchar_t* p) {
 std::wstring utl::ErrorToString(DWORD error) {
   std::wstring wstr{};
 
-  // FormatMessageW: "This buffer cannot be larger than 64K bytes."
-  wstr.resize(64 * 1024 / sizeof(wchar_t));
-
   HMODULE source = nullptr;
   DWORD flags = FORMAT_MESSAGE_IGNORE_INSERTS;
   if (error >= WINHTTP_ERROR_BASE && error < WINHTTP_ERROR_BASE + 1000) {
@@ -315,16 +312,18 @@ std::wstring utl::ErrorToString(DWORD error) {
     flags |= FORMAT_MESSAGE_FROM_SYSTEM;
   }
 
-  const auto size = FormatMessageW(
-    flags,
-    source,
-    error,
-    0,
-    wstr.data(),
-    static_cast<DWORD>(wstr.size()),
-    nullptr
-  );
-  wstr.resize(size);
+  // FormatMessageW: "This buffer cannot be larger than 64K bytes."
+  wstr.resize_and_overwrite(64 * 1024 / sizeof(wchar_t), [&](wchar_t* buffer, size_t size) {
+    return FormatMessageW(
+      flags,
+      source,
+      error,
+      0,
+      buffer,
+      static_cast<DWORD>(size),
+      nullptr
+    );
+  });
   const auto pos = wstr.find_last_not_of(L"\r\n");
   if (pos != std::wstring::npos)
     wstr.resize(pos + 1);

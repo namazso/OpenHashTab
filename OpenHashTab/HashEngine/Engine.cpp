@@ -330,19 +330,19 @@ void Engine::Run() {
     admitted = count != 0;
 
     unsigned woken = 0;
-    for (ULONG i = 0; i < count; ++i)
-      woken += !packets[i].KeyContext;
+    for (const auto& packet : std::span{packets, count})
+      woken += !packet.KeyContext;
     if (wait || woken != 0) {
       const Guard guard{lock};
       sleepers -= wait;
       wakes -= woken;
     }
 
-    for (ULONG i = 0; i < count; ++i) {
-      if (!packets[i].KeyContext)
+    for (const auto& packet : std::span{packets, count}) {
+      if (!packet.KeyContext)
         continue;
-      const auto stream = static_cast<Stream*>(packets[i].ApcContext);
-      stream->Completed(*this, packets[i].IoStatusBlock.Status, packets[i].IoStatusBlock.Information);
+      const auto stream = static_cast<Stream*>(packet.ApcContext);
+      stream->Completed(*this, packet.IoStatusBlock.Status, packet.IoStatusBlock.Information);
       // What it had for being in flight
       stream->Drop();
     }

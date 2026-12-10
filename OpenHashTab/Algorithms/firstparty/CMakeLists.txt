@@ -6,3 +6,5 @@ add_library(firstparty_${ALGORITHMS_LEVEL} OBJECT
         ripemd160.cpp
         streebog.cpp
         )
+
+target_compile_options(firstparty_${ALGORITHMS_LEVEL} PRIVATE ${WARNING_OPTIONS})

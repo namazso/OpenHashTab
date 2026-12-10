@@ -369,7 +369,7 @@ namespace engine::detail {
   };
 
   struct FileKeyHash {
-    size_t operator()(const FileKey& key) const {
+    static size_t operator()(const FileKey& key) {
       const auto hash = std::hash<uint64_t>{}(key.file_id);
       return hash ^ (std::hash<const void*>{}(key.volume) + 0x9E3779B9 + (hash << 6) + (hash >> 2));
     }
@@ -427,7 +427,7 @@ namespace engine::detail {
     };
 
     struct AskedHash {
-      size_t operator()(const Asked& asked) const {
+      static size_t operator()(const Asked& asked) {
         const auto hash = std::hash<std::wstring>{}(asked.name);
         return hash ^ (asked.above + 0x9E3779B9 + (hash << 6) + (hash >> 2));
       }

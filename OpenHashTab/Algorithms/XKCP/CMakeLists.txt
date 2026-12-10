@@ -73,5 +73,5 @@ endif ()
 add_library(XKCP_${ALGORITHMS_LEVEL} OBJECT ${FILES})
 
 # config.h is empty, the definitions configure the library instead.
-target_include_directories(XKCP_${ALGORITHMS_LEVEL} PUBLIC ${INCLUDES} ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(XKCP_${ALGORITHMS_LEVEL} SYSTEM PUBLIC ${INCLUDES} ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(XKCP_${ALGORITHMS_LEVEL} PUBLIC ${DEFINITIONS})

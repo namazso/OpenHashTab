@@ -17,6 +17,7 @@
 
 #include <Windows.h>
 
+#include <algorithm>
 #include <cassert>
 #include <random>
 
@@ -64,14 +65,7 @@ int main() {
       uint8_t hash[HashAlgorithm::k_max_digest_size + 4];
 #ifndef NDEBUG
       const auto size = h.digest_size;
-      hash[size - 4] = 0xFF;
-      hash[size - 3] = 0xFF;
-      hash[size - 2] = 0xFF;
-      hash[size - 1] = 0xFF;
-      hash[size] = 0xFF;
-      hash[size + 1] = 0xFF;
-      hash[size + 2] = 0xFF;
-      hash[size + 3] = 0xFF;
+      std::fill_n(&hash[size - 4], 8, 0xFF);
 #endif
       hasher.Finish(hash);
 #ifndef NDEBUG
@@ -107,7 +101,7 @@ int main() {
     int64_t sum = 0;
 
     auto& measurement = measurements[i];
-    std::sort(std::begin(measurement), std::end(measurement));
+    std::ranges::sort(measurement);
 
     static constexpr auto skip = (unsigned)(0.2 * k_passes);
     for (auto j = skip; j < k_passes - skip; ++j) {

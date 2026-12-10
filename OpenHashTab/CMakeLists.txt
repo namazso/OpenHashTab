@@ -20,18 +20,30 @@ set(CMAKE_RC_FLAGS "-C65001")
 
 include(FetchContent)
 
+# phnt is a part of System Informer that is not released by itself, so this is a commit from master.
+FetchContent_Declare(
+        phnt
+        URL https://github.com/winsiderss/systeminformer/archive/25572e34946cda6ec0b58fcfc23278028e51cdba.tar.gz
+        URL_HASH SHA256=fcd9b8fd9067da97059723b20531e2ae2b7897d0135955f869e5457de9f88bdb
+        SOURCE_SUBDIR phnt
+        EXCLUDE_FROM_ALL
+        SYSTEM
+)
+
 FetchContent_Declare(
         tiny-json
         URL https://github.com/rafagafe/tiny-json/archive/025cdde5f2574290d8b2a8524bc257db2829bb7c.tar.gz
         URL_HASH SHA256=af663dcb8a49f472be11864e22b55e6501b4b6bbe7f7b0d8a51a20cfa9b2a522
 )
 
-FetchContent_MakeAvailable(tiny-json)
+FetchContent_MakeAvailable(phnt tiny-json)
+
+target_compile_definitions(phnt INTERFACE PHNT_VERSION=PHNT_WINDOWS_7)
 
 add_library(tiny-json STATIC ${tiny-json_SOURCE_DIR}/tiny-json.c)
 target_include_directories(tiny-json PUBLIC ${tiny-json_SOURCE_DIR})
 
-add_compile_options(
+set(WARNING_OPTIONS
         -Wall
         -Wpedantic
         -Wno-c++98-compat
@@ -42,6 +54,13 @@ add_compile_options(
         -Wno-shadow-field-in-constructor
         -Wno-language-extension-token
         -Wno-ctad-maybe-unsupported
+        -Wno-switch-default
+)
+
+add_subdirectory(Algorithms)
+
+add_compile_options(
+        ${WARNING_OPTIONS}
         $<$<CONFIG:Debug>:-fsanitize=undefined>
         $<$<CONFIG:Debug>:-fsanitize-trap>
 )

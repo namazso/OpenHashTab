@@ -98,4 +98,4 @@ EXTERN_C const IID CLSID_OpenHashTabShlExt;
 
 #undef CONTAINING_RECORD
 #define CONTAINING_RECORD(address, type, field) \
-  ((std::add_pointer_t<type>)((ULONG_PTR)(address)-offsetof(type, field)))
+  ((std::add_pointer_t<type>)((ULONG_PTR)(address) - offsetof(type, field)))

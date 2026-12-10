@@ -16,6 +16,8 @@
 #include "Harness.h"
 
 #include <cstdio>
+#include <ranges>
+#include <utility>
 
 using namespace test;
 
@@ -53,23 +55,14 @@ namespace {
   }
 
   std::string ReplaceAll(std::string_view text, std::string_view from, std::string_view to) {
-    std::string out;
-    for (size_t i = 0; i < text.size();) {
-      if (text.substr(i, from.size()) == from) {
-        out += to;
-        i += from.size();
-      } else {
-        out += text[i++];
-      }
-    }
-    return out;
+    return text | std::views::split(from) | std::views::join_with(to) | std::ranges::to<std::string>();
   }
 
   std::string Describe(const Parsed& parsed) {
-    std::string text = "status " + std::to_string(static_cast<int>(parsed.result.status))
-                       + ", format " + std::to_string(static_cast<int>(parsed.result.format)) + "\n";
+    std::string text = "status " + std::to_string(std::to_underlying(parsed.result.status))
+                       + ", format " + std::to_string(std::to_underlying(parsed.result.format)) + "\n";
     for (const auto& sum : parsed.sums)
-      text += "      [" + sum.name + "] " + std::to_string(static_cast<int>(sum.algorithm)) + " " + sum.digest + "\n";
+      text += "      [" + sum.name + "] " + std::to_string(std::to_underlying(sum.algorithm)) + " " + sum.digest + "\n";
     return text;
   }
 

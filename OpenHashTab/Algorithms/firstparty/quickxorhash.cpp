@@ -3,8 +3,7 @@
 #include <algorithm>
 #include <cstring>
 
-void QuickXorHash::Update(const void* data, size_t size)
-{
+void QuickXorHash::Update(const void* data, size_t size) {
   auto in = static_cast<const uint8_t*>(data);
 
   std::array<uint8_t, k_bits> block{};
@@ -20,13 +19,11 @@ void QuickXorHash::Update(const void* data, size_t size)
   _size += size;
 }
 
-void QuickXorHash::Finish(uint8_t* out) const
-{
+void QuickXorHash::Finish(uint8_t* out) const {
   constexpr size_t k_shift = 11;
 
   std::array<uint8_t, k_digest_size> hash{};
-  for (size_t i = 0; i < k_bits; ++i)
-  {
+  for (size_t i = 0; i < k_bits; ++i) {
     const size_t bit = i * k_shift % k_bits;
     const unsigned value = _cells[i] << (bit % 8);
     hash[bit / 8] ^= static_cast<uint8_t>(value);

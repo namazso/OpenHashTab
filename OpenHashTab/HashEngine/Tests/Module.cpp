@@ -19,6 +19,8 @@
 
 #include <HashEngine.h>
 
+#include <memory>
+
 // A module with an engine of its own in it, as the shell extension is one. The tests load it, have it hash, and
 // unload it or end the process while its engine is at work.
 namespace {
@@ -54,12 +56,10 @@ void* HashEngineTestStart(const wchar_t* win32_path) {
   algorithms[HashAlgorithm::Md5] = true;
   algorithms[HashAlgorithm::Sha256] = true;
 
-  const auto hashing = new Hashing;
-  if (!hashing->session || hashing->session.Submit(path, {algorithms, 0}) == 0) {
-    delete hashing;
+  auto hashing = std::make_unique<Hashing>();
+  if (!hashing->session || hashing->session.Submit(path, {algorithms, 0}) == 0)
     return nullptr;
-  }
-  return hashing;
+  return hashing.release();
 }
 
 int HashEngineTestWait(void* started, bool until_idle) {

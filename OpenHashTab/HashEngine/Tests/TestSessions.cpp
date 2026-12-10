@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <memory>
+#include <ranges>
 #include <thread>
 
 using namespace test;
@@ -303,15 +304,15 @@ namespace {
         auto& run = runs.emplace_back(std::make_unique<Run>());
         run->Submit(i % 3 ? tree.Top() : tree.scratch.Path(Tree::Directory(static_cast<size_t>(i) % k_directories)), k_algorithms);
       }
-      for (size_t i = 0; i < runs.size(); ++i) {
-        runs[i]->Wait();
-        CheckRun("many sessions", *runs[i], tree);
-        Check("many sessions: all files", runs[i]->files.size() == (i % 3 ? tree.contents.size() : k_files) && runs[i]->Count(STATUS_SUCCESS) == runs[i]->files.size());
+      for (const auto [i, run] : std::views::enumerate(runs)) {
+        run->Wait();
+        CheckRun("many sessions", *run, tree);
+        Check("many sessions: all files", run->files.size() == (i % 3 ? tree.contents.size() : k_files) && run->Count(STATUS_SUCCESS) == run->files.size());
       }
     }
     {
       // Each on a thread of its own, coming and going
-      std::vector<std::thread> threads;
+      std::vector<std::jthread> threads;
       for (auto i = 0; i < 6; ++i)
         threads.emplace_back([&] {
           for (auto round = 0; round < 12; ++round) {
@@ -321,8 +322,6 @@ namespace {
             CheckComplete("sessions on threads", run, tree);
           }
         });
-      for (auto& thread : threads)
-        thread.join();
     }
   }
 

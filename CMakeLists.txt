@@ -18,7 +18,7 @@ cmake_minimum_required(VERSION 3.28)
 
 project(OpenHashTab LANGUAGES C CXX ASM)
 
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
@@ -38,10 +38,8 @@ add_link_options(
         /DEBUG
 )
 
-set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+set(PACKAGED_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
 enable_testing()
-
-add_subdirectory(Algorithms)
 
 add_subdirectory(OpenHashTab)

@@ -34,7 +34,7 @@ typedef _Return_type_success_(return >= 0) LONG NTSTATUS;
 // in, and Win32 paths again where they are shown.
 namespace nt {
   struct HandleCloser {
-    void operator()(HANDLE handle) const;
+    static void operator()(HANDLE handle);
   };
 
   using Handle = std::unique_ptr<void, HandleCloser>;

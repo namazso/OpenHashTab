@@ -133,7 +133,8 @@ HRESULT STDMETHODCALLTYPE COpenHashTabShlExt::Initialize(
   // Init the common controls.
   INITCOMMONCONTROLSEX iccex{
     sizeof(INITCOMMONCONTROLSEX),
-    ICC_WIN95_CLASSES};
+    ICC_WIN95_CLASSES
+  };
   InitCommonControlsEx(&iccex);
 
   CComPtr<IShellItemArray> items;

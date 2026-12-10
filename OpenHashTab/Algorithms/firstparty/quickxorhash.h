@@ -3,8 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 
-class QuickXorHash
-{
+class QuickXorHash {
 public:
   static constexpr size_t k_digest_size = 20;
 

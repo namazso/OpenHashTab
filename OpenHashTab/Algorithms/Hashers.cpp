@@ -23,14 +23,14 @@
 #include <new>
 #include <type_traits>
 
+#include <blake3.h>
 #include <openssl/md4.h>
 #include <openssl/md5.h>
 #include <openssl/sha.h>
 #include <openssl/sha2.h>
-#include <blake3.h>
 extern "C" {
-#include "KeccakHash.h"
 #include "KangarooTwelve.h"
+#include "KeccakHash.h"
 }
 #include "firstparty/blake2sp.h"
 #include "firstparty/crc32.h"
@@ -46,8 +46,7 @@ extern "C" {
 // An algorithm is a class with k_digest_size, Update() and Finish(). The first party ones are that already.
 
 template <std::unsigned_integral T>
-void StoreBigEndian(uint8_t* out, T value)
-{
+void StoreBigEndian(uint8_t* out, T value) {
   for (size_t i = 0; i < sizeof(T); ++i)
     out[i] = static_cast<uint8_t>(value >> (8 * (sizeof(T) - 1 - i)));
 }
@@ -57,27 +56,22 @@ template <
   size_t Size,
   int (*Init)(Ctx* ctx),
   int (*UpdateFn)(Ctx* ctx, const void*, size_t),
-  int (*Final)(uint8_t*, Ctx* ctx)
->
-class BoringHash
-{
+  int (*Final)(uint8_t*, Ctx* ctx)>
+class BoringHash {
   Ctx ctx{};
 
 public:
   static constexpr size_t k_digest_size = Size;
 
-  BoringHash()
-  {
+  BoringHash() {
     Init(&ctx);
   }
 
-  void Update(const void* data, size_t size)
-  {
+  void Update(const void* data, size_t size) {
     UpdateFn(&ctx, data, size);
   }
 
-  void Finish(uint8_t* out)
-  {
+  void Finish(uint8_t* out) {
     Final(out, &ctx);
   }
 };
@@ -91,20 +85,17 @@ using Sha384Hash = BoringHash<SHA512_CTX, SHA384_DIGEST_LENGTH, &SHA384_Init, &S
 using Sha512Hash = BoringHash<SHA512_CTX, SHA512_DIGEST_LENGTH, &SHA512_Init, &SHA512_Update, &SHA512_Final>;
 
 template <std::unsigned_integral T, T (*Crc)(T crc, const void* data, size_t size)>
-class CrcHash
-{
+class CrcHash {
   T crc{};
 
 public:
   static constexpr size_t k_digest_size = sizeof(T);
 
-  void Update(const void* data, size_t size)
-  {
+  void Update(const void* data, size_t size) {
     crc = Crc(crc, data, size);
   }
 
-  void Finish(uint8_t* out)
-  {
+  void Finish(uint8_t* out) {
     StoreBigEndian(out, crc);
   }
 };
@@ -113,25 +104,22 @@ using Crc32Hash = CrcHash<uint32_t, &Crc32>;
 using Crc64Hash = CrcHash<uint64_t, &Crc64>;
 
 template <bool ExtraNullVersion>
-class Ed2kHash
-{
+class Ed2kHash {
   MD4_CTX current_chunk{};
   MD4_CTX root_hash{};
-  uint8_t last_chunk_hash[MD4_DIGEST_LENGTH] = { 0x31, 0xd6, 0xcf, 0xe0, 0xd1, 0x6a, 0xe9, 0x31, 0xb7, 0x3c, 0x59, 0xd7, 0xe0, 0xc0, 0x89, 0xc0 };
+  uint8_t last_chunk_hash[MD4_DIGEST_LENGTH] = {0x31, 0xd6, 0xcf, 0xe0, 0xd1, 0x6a, 0xe9, 0x31, 0xb7, 0x3c, 0x59, 0xd7, 0xe0, 0xc0, 0x89, 0xc0};
   uint64_t hashed{};
 
-  constexpr static auto k_chunk_size = 9728000;
+  static constexpr auto k_chunk_size = 9728000;
 
-  void UpdateInternal(const void* data, size_t size)
-  {
+  void UpdateInternal(const void* data, size_t size) {
     if (size == 0)
       return;
 
     MD4_Update(&current_chunk, data, size);
     hashed += size;
 
-    if (hashed % k_chunk_size == 0)
-    {
+    if (hashed % k_chunk_size == 0) {
       MD4_Final(last_chunk_hash, &current_chunk);
       MD4_Init(&current_chunk);
 
@@ -142,17 +130,14 @@ class Ed2kHash
 public:
   static constexpr size_t k_digest_size = MD4_DIGEST_LENGTH;
 
-  Ed2kHash()
-  {
+  Ed2kHash() {
     MD4_Init(&current_chunk);
     MD4_Init(&root_hash);
   }
 
-  void Update(const void* data, size_t size)
-  {
+  void Update(const void* data, size_t size) {
     auto bytes = (const uint8_t*)data;
-    while (size)
-    {
+    while (size) {
       const auto needed_for_next_chunk = (size_t)(((hashed / k_chunk_size) + 1) * k_chunk_size - hashed);
       const auto part = std::min(needed_for_next_chunk, size);
 
@@ -162,23 +147,18 @@ public:
     }
   }
 
-  void Finish(uint8_t* out)
-  {
-    if (hashed < k_chunk_size)
-    {
+  void Finish(uint8_t* out) {
+    if (hashed < k_chunk_size) {
       MD4_Final(out, &current_chunk);
       return;
     }
 
-    if (!ExtraNullVersion)
-    {
-      if (hashed == k_chunk_size)
-      {
+    if (!ExtraNullVersion) {
+      if (hashed == k_chunk_size) {
         memcpy(out, last_chunk_hash, sizeof(last_chunk_hash));
         return;
       }
-      if (hashed % k_chunk_size == 0)
-      {
+      if (hashed % k_chunk_size == 0) {
         MD4_Final(out, &root_hash);
         return;
       }
@@ -194,117 +174,97 @@ public:
 };
 
 template <unsigned Bits>
-class Blake3Hash
-{
+class Blake3Hash {
   blake3_hasher ctx{};
 
 public:
   static constexpr size_t k_digest_size = Bits / 8;
 
-  Blake3Hash()
-  {
+  Blake3Hash() {
     blake3_hasher_init(&ctx);
   }
 
-  void Update(const void* data, size_t size)
-  {
+  void Update(const void* data, size_t size) {
     blake3_hasher_update(&ctx, data, size);
   }
 
-  void Finish(uint8_t* out)
-  {
+  void Finish(uint8_t* out) {
     blake3_hasher_finalize(&ctx, out, k_digest_size);
   }
 };
 
-class Xxh32Hash
-{
+class Xxh32Hash {
   XXH32_state_t ctx{};
 
 public:
   static constexpr size_t k_digest_size = 4;
 
-  Xxh32Hash()
-  {
+  Xxh32Hash() {
     XXH32_reset(&ctx, 0);
   }
 
-  void Update(const void* data, size_t size)
-  {
+  void Update(const void* data, size_t size) {
     XXH32_update(&ctx, data, size);
   }
 
-  void Finish(uint8_t* out)
-  {
+  void Finish(uint8_t* out) {
     StoreBigEndian(out, XXH32_digest(&ctx));
   }
 };
 
-class Xxh64Hash
-{
+class Xxh64Hash {
   XXH64_state_t ctx{};
 
 public:
   static constexpr size_t k_digest_size = 8;
 
-  Xxh64Hash()
-  {
+  Xxh64Hash() {
     XXH64_reset(&ctx, 0);
   }
 
-  void Update(const void* data, size_t size)
-  {
+  void Update(const void* data, size_t size) {
     XXH64_update(&ctx, data, size);
   }
 
-  void Finish(uint8_t* out)
-  {
+  void Finish(uint8_t* out) {
     StoreBigEndian(out, XXH64_digest(&ctx));
   }
 };
 
-class Xxh3_64Hash
-{
+class Xxh3_64Hash {
   XXH3_state_t ctx{};
 
 public:
   static constexpr size_t k_digest_size = 8;
 
-  Xxh3_64Hash()
-  {
+  Xxh3_64Hash() {
     XXH3_64bits_reset(&ctx);
   }
 
-  void Update(const void* data, size_t size)
-  {
+  void Update(const void* data, size_t size) {
     XXH3_64bits_update(&ctx, data, size);
   }
 
-  void Finish(uint8_t* out)
-  {
+  void Finish(uint8_t* out) {
     StoreBigEndian(out, XXH3_64bits_digest(&ctx));
   }
 };
 
-class Xxh3_128Hash
-{
+class Xxh3_128Hash {
   XXH3_state_t ctx{};
 
 public:
   static constexpr size_t k_digest_size = 16;
 
-  Xxh3_128Hash()
-  {
+  Xxh3_128Hash() {
     XXH3_128bits_reset(&ctx);
   }
 
-  void Update(const void* data, size_t size)
-  {
+  void Update(const void* data, size_t size) {
     XXH3_128bits_update(&ctx, data, size);
   }
 
-  void Finish(uint8_t* out)
-  {
+  void Finish(uint8_t* out) {
     const auto xxh128 = XXH3_128bits_digest(&ctx);
     StoreBigEndian(out, xxh128.high64);
     StoreBigEndian(out + 8, xxh128.low64);
@@ -312,27 +272,23 @@ public:
 };
 
 template <unsigned Bits>
-class Sha3Hash
-{
+class Sha3Hash {
   Keccak_HashInstance ctx{};
 
 public:
   static constexpr size_t k_digest_size = Bits / 8;
 
-  Sha3Hash()
-  {
+  Sha3Hash() {
     // The capacity is twice the size of the digest, and the rate is the rest of the 1600 bits of state
     Keccak_HashInitialize(&ctx, 1600 - 2 * Bits, 2 * Bits, Bits, 0x06);
   }
 
-  void Update(const void* data, size_t size)
-  {
+  void Update(const void* data, size_t size) {
     // The size is taken in bits, which that of a large buffer does not fit in
     constexpr auto k_max_size = std::numeric_limits<size_t>::max() / 8;
 
     auto bytes = (const BitSequence*)data;
-    while (size)
-    {
+    while (size) {
       const auto part = std::min(size, k_max_size);
 
       Keccak_HashUpdate(&ctx, bytes, part * 8);
@@ -341,44 +297,38 @@ public:
     }
   }
 
-  void Finish(uint8_t* out)
-  {
+  void Finish(uint8_t* out) {
     Keccak_HashFinal(&ctx, out);
   }
 };
 
 template <unsigned Bits>
-class K12Hash
-{
+class K12Hash {
   KangarooTwelve_Instance ctx{};
 
 public:
   static constexpr size_t k_digest_size = Bits / 8;
 
-  K12Hash()
-  {
+  K12Hash() {
     KangarooTwelve_Initialize(&ctx, 128, k_digest_size);
   }
 
-  void Update(const void* data, size_t size)
-  {
+  void Update(const void* data, size_t size) {
     KangarooTwelve_Update(&ctx, (const unsigned char*)data, size);
   }
 
-  void Finish(uint8_t* out)
-  {
+  void Finish(uint8_t* out) {
     KangarooTwelve_Final(&ctx, out, (const unsigned char*)"", 0);
   }
 };
 
 template <unsigned Bits>
-class StreebogHash : public Streebog
-{
+class StreebogHash : public Streebog {
 public:
   static constexpr size_t k_digest_size = Bits / 8;
 
   StreebogHash()
-    : Streebog(k_digest_size) {}
+      : Streebog(k_digest_size) {}
 };
 
 template <typename T>
@@ -388,58 +338,57 @@ constexpr HashAlgorithm Algorithm(
   bool is_secure,
   std::span<const char* const> extensions,
   const char* sumfile_prefix = ""
-)
-{
+) {
   // The memory of the state is freed without destroying it
   static_assert(std::is_trivially_destructible_v<T>);
 
   return {
-    id,
-    name,
-    T::k_digest_size,
-    is_secure,
-    extensions,
-    sumfile_prefix,
-    sizeof(T),
-    alignof(T),
-    [](void* state) { new (state) T{}; },
-    [](void* state, const void* data, size_t size) { static_cast<T*>(state)->Update(data, size); },
-    [](void* state, uint8_t* out) { static_cast<T*>(state)->Finish(out); },
+    .id = id,
+    .name = name,
+    .digest_size = T::k_digest_size,
+    .is_secure = is_secure,
+    .extensions = extensions,
+    .sumfile_prefix = sumfile_prefix,
+    .state_size = sizeof(T),
+    .state_align = alignof(T),
+    .init = [](void* state) { new (state) T{}; },
+    .update = [](void* state, const void* data, size_t size) { static_cast<T*>(state)->Update(data, size); },
+    .finish = [](void* state, uint8_t* out) { static_cast<T*>(state)->Finish(out); },
   };
 }
 
 // these are what I found with a quick FTP search
-constexpr const char* k_crc32_extensions[] = { "crc32", "sfv" };
-constexpr const char* k_md5_extensions[] = { "md5", "md5sum", "md5sums" };
-constexpr const char* k_ripemd160_extensions[] = { "ripemd160", "ripemd160sum" };
-constexpr const char* k_sha1_extensions[] = { "sha1", "sha1sum", "sha1sums" };
-constexpr const char* k_sha224_extensions[] = { "sha224", "sha224sum", "sha224sums" };
-constexpr const char* k_sha256_extensions[] = { "sha256", "sha256sum", "sha256sums" };
-constexpr const char* k_sha384_extensions[] = { "sha384", "sha384sum", "sha384sums" };
-constexpr const char* k_sha512_extensions[] = { "sha512", "sha512sum", "sha512sums" };
-constexpr const char* k_sha3_512_extensions[] = { "sha3", "sha3-512", "sha3sum", "sha3sums" };
+constexpr const char* k_crc32_extensions[] = {"crc32", "sfv"};
+constexpr const char* k_md5_extensions[] = {"md5", "md5sum", "md5sums"};
+constexpr const char* k_ripemd160_extensions[] = {"ripemd160", "ripemd160sum"};
+constexpr const char* k_sha1_extensions[] = {"sha1", "sha1sum", "sha1sums"};
+constexpr const char* k_sha224_extensions[] = {"sha224", "sha224sum", "sha224sums"};
+constexpr const char* k_sha256_extensions[] = {"sha256", "sha256sum", "sha256sums"};
+constexpr const char* k_sha384_extensions[] = {"sha384", "sha384sum", "sha384sums"};
+constexpr const char* k_sha512_extensions[] = {"sha512", "sha512sum", "sha512sums"};
+constexpr const char* k_sha3_512_extensions[] = {"sha3", "sha3-512", "sha3sum", "sha3sums"};
 
 // i made these up so people don't complain about default filenames
-constexpr const char* k_sha3_224_extensions[] = { "sha3-224" };
-constexpr const char* k_sha3_256_extensions[] = { "sha3-256" };
-constexpr const char* k_sha3_384_extensions[] = { "sha3-384" };
-constexpr const char* k_k12_264_extensions[] = { "k12-264" };
-constexpr const char* k_blake3_extensions[] = { "blake3", "blake3sum" };
-constexpr const char* k_blake2sp_extensions[] = { "blake2sp" };
-constexpr const char* k_xxh32_extensions[] = { "xxh32" };
-constexpr const char* k_xxh64_extensions[] = { "xxh64" };
-constexpr const char* k_xxh3_64_extensions[] = { "xxh3-64", "xxh3", "xxh3sum", "xxhash3sum" };
-constexpr const char* k_xxh3_128_extensions[] = { "xxh3-128", "xxh128", "xxh128sum", "xxhash128sum" };
-constexpr const char* k_md4_extensions[] = { "md4", "md4sum", "md4sums" };
-constexpr const char* k_crc64_extensions[] = { "crc64" };
-constexpr const char* k_k12_256_extensions[] = { "k12-256" };
-constexpr const char* k_k12_512_extensions[] = { "k12-512" };
-constexpr const char* k_blake3_512_extensions[] = { "blake3-512" };
-constexpr const char* k_gost12_256_extensions[] = { "gost12-256" };
-constexpr const char* k_gost12_512_extensions[] = { "gost12-512" };
-constexpr const char* k_ed2k_extensions[] = { "ed2k" };
-constexpr const char* k_ed2k_old_extensions[] = { "ed2k-old" };
-constexpr const char* k_quickxorhash_extensions[] = { "quickxorhash" };
+constexpr const char* k_sha3_224_extensions[] = {"sha3-224"};
+constexpr const char* k_sha3_256_extensions[] = {"sha3-256"};
+constexpr const char* k_sha3_384_extensions[] = {"sha3-384"};
+constexpr const char* k_k12_264_extensions[] = {"k12-264"};
+constexpr const char* k_blake3_extensions[] = {"blake3", "blake3sum"};
+constexpr const char* k_blake2sp_extensions[] = {"blake2sp"};
+constexpr const char* k_xxh32_extensions[] = {"xxh32"};
+constexpr const char* k_xxh64_extensions[] = {"xxh64"};
+constexpr const char* k_xxh3_64_extensions[] = {"xxh3-64", "xxh3", "xxh3sum", "xxhash3sum"};
+constexpr const char* k_xxh3_128_extensions[] = {"xxh3-128", "xxh128", "xxh128sum", "xxhash128sum"};
+constexpr const char* k_md4_extensions[] = {"md4", "md4sum", "md4sums"};
+constexpr const char* k_crc64_extensions[] = {"crc64"};
+constexpr const char* k_k12_256_extensions[] = {"k12-256"};
+constexpr const char* k_k12_512_extensions[] = {"k12-512"};
+constexpr const char* k_blake3_512_extensions[] = {"blake3-512"};
+constexpr const char* k_gost12_256_extensions[] = {"gost12-256"};
+constexpr const char* k_gost12_512_extensions[] = {"gost12-512"};
+constexpr const char* k_ed2k_extensions[] = {"ed2k"};
+constexpr const char* k_ed2k_old_extensions[] = {"ed2k-old"};
+constexpr const char* k_quickxorhash_extensions[] = {"quickxorhash"};
 
 constexpr HashAlgorithm k_algorithms[] = {
   Algorithm<Crc32Hash>(HashAlgorithm::Crc32, "CRC32", false, k_crc32_extensions),
@@ -479,7 +428,6 @@ static_assert(std::ranges::all_of(k_algorithms, [](const HashAlgorithm& algorith
   return &algorithm == &k_algorithms[algorithm.id] && algorithm.digest_size <= HashAlgorithm::k_max_digest_size;
 }));
 
-extern "C" const HashAlgorithm* ALGORITHMS_ENTRY()
-{
+extern "C" const HashAlgorithm* ALGORITHMS_ENTRY() {
   return k_algorithms;
 }

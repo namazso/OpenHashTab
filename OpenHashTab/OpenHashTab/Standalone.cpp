@@ -81,7 +81,8 @@ extern "C" int APIENTRY StandaloneEntryW(
 
   INITCOMMONCONTROLSEX iccex{
     sizeof(INITCOMMONCONTROLSEX),
-    ICC_WIN95_CLASSES | ICC_LINK_CLASS};
+    ICC_WIN95_CLASSES | ICC_LINK_CLASS
+  };
   InitCommonControlsEx(&iccex);
 
   return RunStandaloneDialog(files, hWnd, nShowCmd);

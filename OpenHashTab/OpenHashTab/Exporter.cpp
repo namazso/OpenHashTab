@@ -71,10 +71,6 @@ public:
   [[nodiscard]] const char* GetExtension() const override { return "hash"; }
 };
 
-static bool SortByName(const FileList::File* a, const FileList::File* b) {
-  return a->GetDisplayName() < b->GetDisplayName();
-}
-
 std::string SFVExporter::GetExportString(
   Settings* settings,
   bool for_clipboard,
@@ -92,14 +88,14 @@ std::string SFVExporter::GetExportString(
   }
 
   std::vector<const FileList::File*> files_copy{files.cbegin(), files.cend()};
-  std::sort(files_copy.begin(), files_copy.end(), SortByName);
+  std::ranges::sort(files_copy, {}, &FileList::File::GetDisplayName);
 
   for (const auto file : files_copy) {
     if (file->GetError())
       continue;
     auto filename = utl::WideToUTF8(file->GetDisplayName().c_str());
     if (settings->sumfile_slashes)
-      std::replace(begin(filename), end(filename), '\\', '/');
+      std::ranges::replace(filename, '\\', '/');
     const auto hash = utl::HashBytesToString<char>(file->GetHash(HashAlgorithm::Crc32), settings->sumfile_uppercase);
     ss << filename << " " << hash << line_end;
   }
@@ -134,13 +130,13 @@ static std::string GetExportStringSumfile(
   std::string hash_name_dothash[HashAlgorithm::k_count];
   for (auto i = 0u; i < HashAlgorithm::k_count; ++i) {
     std::string name = HashAlgorithm::All()[i].name;
-    std::transform(begin(name), end(name), begin(name), tolower);
-    name.erase(std::remove(begin(name), end(name), '-'), end(name));
+    std::ranges::transform(name, name.begin(), tolower);
+    std::erase(name, '-');
     hash_name_dothash[i] = std::move(name);
   }
 
   std::vector<const FileList::File*> files_copy{files.cbegin(), files.cend()};
-  std::sort(files_copy.begin(), files_copy.end(), SortByName);
+  std::ranges::sort(files_copy, {}, &FileList::File::GetDisplayName);
 
   for (const auto file : files_copy) {
     if (file->GetError())
@@ -149,7 +145,7 @@ static std::string GetExportStringSumfile(
     auto filename_original = utl::WideToUTF8(file->GetDisplayName().c_str());
     auto filename = filename_original;
     if (forward_slashes)
-      std::replace(begin(filename), end(filename), '\\', '/');
+      std::ranges::replace(filename, '\\', '/');
     const auto write_hash = [&](size_t idx) {
       const auto hash = utl::HashBytesToString<char>(file->GetHash(idx), uppercase);
       if (dot_hash_compatible)
@@ -183,24 +179,9 @@ std::string DotHashExporter::GetExportString(
   return GetExportStringSumfile(settings, for_clipboard, files, -1, true);
 }
 
-template <typename T, size_t N, size_t... Rest>
-struct Array_impl {
-  static constexpr auto& value = Array_impl<T, N - 1, N, Rest...>::value;
-};
-
-template <typename T, size_t... Rest>
-struct Array_impl<T, 0, Rest...> {
-  static constexpr SumfileExporter value[] = {0, Rest...};
-};
-
-template <typename T, size_t N>
-struct Array {
-  static constexpr auto& value = Array_impl<T, N>::value;
-
-  Array() = delete;
-  Array(const Array&) = delete;
-  Array(Array&&) = delete;
-};
+static constexpr auto s_sumfile_exporters = []<size_t... Idx>(std::index_sequence<Idx...>) {
+  return std::array{SumfileExporter{Idx}...};
+}(std::make_index_sequence<HashAlgorithm::k_count>{});
 
 static constexpr auto s_dot_hash_exporter = DotHashExporter();
 static constexpr auto s_sfv_exporter = SFVExporter();
@@ -210,7 +191,7 @@ constexpr std::array<const Exporter*, Exporter::k_count> Exporter::k_exporters =
   std::array<const Exporter*, k_count> elems{};
   auto i = 0u;
   for (; i < HashAlgorithm::k_count; ++i)
-    elems[i] = &Array<SumfileExporter, HashAlgorithm::k_count>::value[i];
+    elems[i] = &s_sumfile_exporters[i];
   elems[HashAlgorithm::k_count] = &s_dot_hash_exporter;
   elems[HashAlgorithm::k_count + 1] = &s_sfv_exporter;
   return elems;

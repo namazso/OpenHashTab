@@ -17,3 +17,5 @@
 add_executable(Benchmark Benchmark.cpp)
 
 target_link_libraries(Benchmark PRIVATE Algorithms)
+
+set_target_properties(Benchmark PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${PACKAGED_OUTPUT_DIRECTORY})

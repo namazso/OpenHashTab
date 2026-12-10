@@ -16,6 +16,7 @@
 #include "Harness.h"
 
 #include <cstdio>
+#include <memory>
 
 using namespace test;
 
@@ -69,9 +70,9 @@ namespace {
     RtlInitUnicodeString(&name, path.String().c_str());
     OBJECT_ATTRIBUTES attributes{sizeof(attributes), nullptr, &name, OBJ_CASE_INSENSITIVE, nullptr, nullptr};
     IO_STATUS_BLOCK io_status;
-    HANDLE opened = nullptr;
-    Equal("opening", NtOpenFile(&opened, FILE_READ_DATA | FILE_READ_ATTRIBUTES, &attributes, &io_status, k_share_all, options), STATUS_SUCCESS);
-    return nt::Handle{opened};
+    nt::Handle opened;
+    Equal("opening", NtOpenFile(std::out_ptr(opened), FILE_READ_DATA | FILE_READ_ATTRIBUTES, &attributes, &io_status, k_share_all, options), STATUS_SUCCESS);
+    return opened;
   }
 
   struct Outcome {

@@ -21,13 +21,13 @@
 
 extern "C" const HashAlgorithm* get_algorithms_x86();
 
-static const HashAlgorithm* GetAlgorithmsForCpu()
-{
+static const HashAlgorithm* GetAlgorithmsForCpu() {
   return get_algorithms_x86();
 }
 
 #elif defined(_M_X64)
 
+#include <bit>
 #include <immintrin.h>
 #include <intrin.h>
 
@@ -36,8 +36,7 @@ extern "C" const HashAlgorithm* get_algorithms_v2();
 extern "C" const HashAlgorithm* get_algorithms_v3();
 extern "C" const HashAlgorithm* get_algorithms_v4();
 
-enum : uint32_t
-{
+enum : uint32_t {
   SSE3_CPUID_MASK = 1u << 0,
   SSSE3_CPUID_MASK = 1u << 9,
   FMA_CPUID_MASK = 1u << 12,
@@ -71,25 +70,21 @@ enum : uint32_t
   AVX512_XGETBV_MASK = (7u << 5) | (1u << 2) | (1u << 1)
 };
 
-struct CpuidLeaf
-{
+struct CpuidLeaf {
   uint32_t eax, ebx, ecx, edx;
 };
 
-static CpuidLeaf Cpuid(uint32_t leaf)
-{
+static CpuidLeaf Cpuid(uint32_t leaf) {
   int regs[4];
   __cpuidex(regs, (int)leaf, 0);
-  return { (uint32_t)regs[0], (uint32_t)regs[1], (uint32_t)regs[2], (uint32_t)regs[3] };
+  return std::bit_cast<CpuidLeaf>(regs);
 }
 
-static bool HasAll(uint32_t value, uint32_t mask)
-{
+static bool HasAll(uint32_t value, uint32_t mask) {
   return (value & mask) == mask;
 }
 
-static unsigned GetMicroarchitectureLevel()
-{
+static unsigned GetMicroarchitectureLevel() {
   const auto max_leaf = Cpuid(0).eax;
   const auto max_extended_leaf = Cpuid(0x80000000).eax;
   if (max_leaf < 1 || max_extended_leaf < 0x80000001)
@@ -114,10 +109,8 @@ static unsigned GetMicroarchitectureLevel()
   return 4;
 }
 
-static const HashAlgorithm* GetAlgorithmsForCpu()
-{
-  switch (GetMicroarchitectureLevel())
-  {
+static const HashAlgorithm* GetAlgorithmsForCpu() {
+  switch (GetMicroarchitectureLevel()) {
   case 4:
     return get_algorithms_v4();
   case 3:
@@ -133,8 +126,7 @@ static const HashAlgorithm* GetAlgorithmsForCpu()
 
 extern "C" const HashAlgorithm* get_algorithms_arm64();
 
-static const HashAlgorithm* GetAlgorithmsForCpu()
-{
+static const HashAlgorithm* GetAlgorithmsForCpu() {
   return get_algorithms_arm64();
 }
 
@@ -142,8 +134,7 @@ static const HashAlgorithm* GetAlgorithmsForCpu()
 #error "Unsupported architecture"
 #endif
 
-std::span<const HashAlgorithm, HashAlgorithm::k_count> HashAlgorithm::All()
-{
+std::span<const HashAlgorithm, HashAlgorithm::k_count> HashAlgorithm::All() {
   static const auto algorithms = GetAlgorithmsForCpu();
-  return std::span<const HashAlgorithm, k_count>{ algorithms, k_count };
+  return std::span<const HashAlgorithm, k_count>{algorithms, k_count};
 }

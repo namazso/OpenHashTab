@@ -14,9 +14,6 @@
 # You should have received a copy of the GNU General Public License
 # along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 
-# The switches are over all values of an enum instead, so that the compiler tells when one is missing
-add_compile_options(-Wno-switch-default)
-
 add_library(SumFile STATIC
         Digest.cpp
         Find.cpp
@@ -27,7 +24,5 @@ add_library(SumFile STATIC
         )
 
 target_include_directories(SumFile PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-
-target_compile_options(SumFile PRIVATE /EHsc)
 
 add_subdirectory(Tests)

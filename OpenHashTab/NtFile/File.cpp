@@ -76,7 +76,7 @@ namespace {
       Entry entry;
       entry.name = {info->FileName, info->FileNameLength / sizeof(wchar_t)};
       // No file is called so, and opening by such a name would get to something else than what is in here
-      if (entry.name.empty() || entry.name.find(L'\\') != entry.name.npos)
+      if (entry.name.empty() || entry.name.contains(L'\\'))
         return STATUS_OBJECT_NAME_INVALID;
       entry.attributes = info->FileAttributes;
       // For a reparse point this field has the tag instead of the size
@@ -106,7 +106,7 @@ namespace {
   }
 } // namespace
 
-void HandleCloser::operator()(HANDLE handle) const {
+void HandleCloser::operator()(HANDLE handle) {
   NtClose(handle);
 }
 

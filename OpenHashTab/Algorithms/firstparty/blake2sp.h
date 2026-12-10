@@ -3,8 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 
-class Blake2sp
-{
+class Blake2sp {
 public:
   static constexpr size_t k_digest_size = 32;
   static constexpr size_t k_block_size = 64;

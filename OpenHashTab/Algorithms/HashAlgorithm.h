@@ -21,11 +21,9 @@
 #include <memory>
 #include <span>
 
-struct HashAlgorithm
-{
+struct HashAlgorithm {
   // The index in All()
-  enum Id : uint8_t
-  {
+  enum Id : uint8_t {
     Crc32,
     Crc64,
     Xxh32,
@@ -86,11 +84,9 @@ struct HashAlgorithm
 };
 
 // Hashes data that it is given piece by piece
-class Hasher
-{
-  struct Free
-  {
-    void operator()(void* state) const { _aligned_free(state); }
+class Hasher {
+  struct Free {
+    static void operator()(void* state) { _aligned_free(state); }
   };
 
   const HashAlgorithm* _algorithm{};
@@ -101,9 +97,8 @@ public:
   Hasher() = default;
 
   explicit Hasher(const HashAlgorithm& algorithm)
-    : _algorithm(&algorithm)
-    , _state(_aligned_malloc(algorithm.state_size, algorithm.state_align))
-  {
+      : _algorithm(&algorithm)
+      , _state(_aligned_malloc(algorithm.state_size, algorithm.state_align)) {
     if (_state)
       algorithm.init(_state.get());
   }

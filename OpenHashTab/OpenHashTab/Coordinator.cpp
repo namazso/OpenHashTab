@@ -21,7 +21,7 @@
 
 Coordinator::Coordinator(std::list<nt::Path> files)
     : _files_raw(std::move(files)) {
-  std::copy(std::begin(settings.algorithms), std::end(settings.algorithms), enabled_algorithms.begin());
+  std::ranges::copy(settings.algorithms, enabled_algorithms.begin());
 }
 
 void Coordinator::Reference() {

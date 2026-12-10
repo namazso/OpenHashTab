@@ -161,7 +161,7 @@ namespace utl {
   std::pair<const char*, size_t> GetResource(LPCWSTR name, LPCWSTR type);
 
   struct GdiObjectDeleter {
-    void operator()(HGDIOBJ hobj) const {
+    static void operator()(HGDIOBJ hobj) {
       if (hobj)
         DeleteObject(hobj);
     }
@@ -178,7 +178,7 @@ namespace utl {
   using UniqueBitmap = UniqueObject<HBITMAP>;
 
   struct IconDeleter {
-    void operator()(HICON icon) const { DestroyIcon(icon); }
+    static void operator()(HICON icon) { DestroyIcon(icon); }
   };
 
   using UniqueIcon = std::unique_ptr<std::remove_pointer_t<HICON>, IconDeleter>;
@@ -205,11 +205,7 @@ namespace utl {
 
     [[nodiscard]] constexpr uint64_t AsNumber() const { return ((uint64_t)major << 32) | ((uint64_t)minor << 16) | patch; }
 
-    constexpr bool operator==(const Version& rhs) const { return AsNumber() == rhs.AsNumber(); }
-
-    constexpr bool operator<(const Version& rhs) const { return AsNumber() < rhs.AsNumber(); }
-
-    constexpr bool operator>(const Version& rhs) const { return AsNumber() > rhs.AsNumber(); }
+    constexpr auto operator<=>(const Version&) const = default;
   };
 
   Version GetLatestVersion();

@@ -3,8 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 
-class Streebog
-{
+class Streebog {
 public:
   explicit Streebog(size_t digest_size);
 

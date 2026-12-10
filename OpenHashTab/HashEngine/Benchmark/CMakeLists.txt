@@ -17,8 +17,3 @@
 add_executable(HashEngineBenchmark Benchmark.cpp)
 
 target_link_libraries(HashEngineBenchmark PRIVATE HashEngine)
-
-target_compile_options(HashEngineBenchmark PRIVATE /EHsc)
-
-# Not next to what gets installed
-set_target_properties(HashEngineBenchmark PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})

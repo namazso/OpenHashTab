@@ -212,7 +212,7 @@ Device* Engine::ResolveHint(const nt::Path& root) {
   const auto [device, added] = devices.try_emplace(root.String());
   if (added) {
     device->second.kind = DeviceKind::Unknown;
-    device->second.limits = tuning.devices[static_cast<size_t>(DeviceKind::Unknown)];
+    device->second.limits = tuning.devices[std::to_underlying(DeviceKind::Unknown)];
   }
   return &device->second;
 }
@@ -259,7 +259,7 @@ Volume* Engine::FindVolume(HANDLE handle, const nt::Path& path) {
   const auto [device, added] = devices.try_emplace(device_key);
   if (added) {
     device->second.kind = kind;
-    device->second.limits = tuning.devices[static_cast<size_t>(kind)];
+    device->second.limits = tuning.devices[std::to_underlying(kind)];
   }
   auto& volume = volumes.try_emplace(volume_key).first->second;
   volume.device = &device->second;

@@ -14,8 +14,6 @@
 # You should have received a copy of the GNU General Public License
 # along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 
-file(GLOB FILES CONFIGURE_DEPENDS *.cpp *.rc *.manifest)
-
 find_package(Git QUIET)
 
 add_custom_target(Version
@@ -30,7 +28,23 @@ add_custom_target(Version
         VERBATIM
 )
 
-add_library(OpenHashTab SHARED ${FILES})
+add_library(OpenHashTab SHARED
+        Coordinator.cpp
+        Exporter.cpp
+        FileList.cpp
+        MainDialog.cpp
+        OpenHashTab.cpp
+        Settings.cpp
+        SettingsDialog.cpp
+        Standalone.cpp
+        SumFileParser.cpp
+        https.cpp
+        updatecheck.cpp
+        utl.cpp
+        virustotal.cpp
+        OpenHashTab.rc
+        additional.manifest
+        )
 
 add_dependencies(OpenHashTab Version)
 
@@ -41,6 +55,8 @@ if(CMAKE_SIZEOF_VOID_P EQUAL 8)
 else()
         set_target_properties(OpenHashTab PROPERTIES OUTPUT_NAME "OpenHashTab32")
 endif()
+
+set_target_properties(OpenHashTab PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${PACKAGED_OUTPUT_DIRECTORY})
 
 target_link_libraries(OpenHashTab PRIVATE
         Algorithms
@@ -58,10 +74,6 @@ target_compile_definitions(OpenHashTab PRIVATE
         UNICODE
         _UNICODE
         _WINDLL
-        )
-
-target_compile_options(OpenHashTab PRIVATE
-        /EHsc
         )
 
 target_link_options(OpenHashTab PRIVATE

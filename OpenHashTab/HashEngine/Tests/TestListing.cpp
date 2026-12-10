@@ -196,7 +196,7 @@ namespace {
     wchar_t short_path[MAX_PATH + 1];
     const auto size = GetShortPathNameW(scratch.Win32(L"Some Directory\\A file with a long name.bin").c_str(), short_path, MAX_PATH + 1);
     nt::Path by_short_names;
-    if (size != 0 && size <= MAX_PATH && NT_SUCCESS(nt::Path::FromWin32(short_path, by_short_names)) && !(by_short_names == real)) {
+    if (size != 0 && size <= MAX_PATH && NT_SUCCESS(nt::Path::FromWin32(short_path, by_short_names)) && by_short_names != real) {
       Run run;
       run.Submit(by_short_names, k_sha256);
       run.Wait();

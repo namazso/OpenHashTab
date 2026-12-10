@@ -25,10 +25,10 @@ enum class HashColorType {
 };
 
 struct HashColorSettingEntry {
-  RegistrySetting<bool> Settings::*fg_enabled;
-  RegistrySetting<COLORREF> Settings::*fg_color;
-  RegistrySetting<bool> Settings::*bg_enabled;
-  RegistrySetting<COLORREF> Settings::*bg_color;
+  RegistrySetting<bool> Settings::* fg_enabled;
+  RegistrySetting<COLORREF> Settings::* fg_color;
+  RegistrySetting<bool> Settings::* bg_enabled;
+  RegistrySetting<COLORREF> Settings::* bg_color;
   int settings_dlg_group;
   int settings_dlg_fg_check;
   int settings_dlg_fg_btn;

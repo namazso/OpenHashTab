@@ -22,9 +22,4 @@ add_executable(NtFileTests
 
 target_link_libraries(NtFileTests PRIVATE NtFile phnt)
 
-target_compile_options(NtFileTests PRIVATE /EHsc)
-
-# Not next to what gets installed
-set_target_properties(NtFileTests PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
-
 add_test(NAME NtFile COMMAND NtFileTests)

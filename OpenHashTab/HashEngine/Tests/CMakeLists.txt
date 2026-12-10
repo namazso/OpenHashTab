@@ -26,22 +26,10 @@ add_executable(HashEngineTests
 
 target_link_libraries(HashEngineTests PRIVATE HashEngine phnt)
 
-target_compile_options(HashEngineTests PRIVATE /EHsc)
-
-# Not next to what gets installed
-set_target_properties(HashEngineTests PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
-
 # An engine in a module, as the one of the shell extension is, for the tests to load and unload
 add_library(HashEngineTestModule MODULE Module.cpp)
 
 target_link_libraries(HashEngineTestModule PRIVATE HashEngine)
-
-target_compile_options(HashEngineTestModule PRIVATE /EHsc)
-
-set_target_properties(HashEngineTestModule PROPERTIES
-        LIBRARY_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
-        RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
-        )
 
 add_dependencies(HashEngineTests HashEngineTestModule)
 

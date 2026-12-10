@@ -60,7 +60,7 @@ namespace {
       const auto path = input.IsRoot() ? input : input.Parent();
       if (common.IsEmpty())
         common = path;
-      while (!(path == common) && !path.RelativeTo(common)) {
+      while (path != common && !path.RelativeTo(common)) {
         if (common.IsRoot())
           return {};
         common = common.Parent();

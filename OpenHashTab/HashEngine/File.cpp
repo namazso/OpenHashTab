@@ -308,8 +308,8 @@ void File::Append(Critical& critical, Block* block) {
   last = block;
 
   // Those that are behind get to it by themselves
-  for (unsigned i = 0; i < strand_count; ++i)
-    if (auto& strand = strands[i]; !strand.active && !strand.runnable) {
+  for (auto& strand : std::span{strands.get(), strand_count})
+    if (!strand.active && !strand.runnable) {
       strand.block = block;
       Runnable(critical, strand);
     }
@@ -319,8 +319,8 @@ void File::Append(Critical& critical, Block* block) {
 void File::EndReads(Critical& critical) {
   reads_done = true;
   device->Leave(critical, this);
-  for (unsigned i = 0; i < strand_count; ++i)
-    if (auto& strand = strands[i]; !strand.active && !strand.runnable && !strand.done)
+  for (auto& strand : std::span{strands.get(), strand_count})
+    if (!strand.active && !strand.runnable && !strand.done)
       Runnable(critical, strand);
 }
 
@@ -350,8 +350,7 @@ void File::Take(Critical& critical, Work& work) {
   // One strand of those that have a lot to hash, for the others to be taken by other workers. Or all of those
   // that have little, which this worker is through with before another one would have got to them.
   auto together = false;
-  for (unsigned i = 0; i < strand_count; ++i) {
-    auto& strand = strands[i];
+  for (auto& strand : std::span{strands.get(), strand_count}) {
     if (!strand.runnable)
       continue;
     const auto little = IsSmall(strand, engine);
@@ -479,8 +478,8 @@ void File::Kill(Critical& critical, NTSTATUS status) {
   // No worker is to take up what there was to hash
   if (static_cast<Node<HashTag>*>(this)->IsLinked()) {
     engine.ready -= Units();
-    for (unsigned i = 0; i < strand_count; ++i)
-      strands[i].runnable = false;
+    for (auto& strand : std::span{strands.get(), strand_count})
+      strand.runnable = false;
     runnable_small = 0;
     runnable_large = 0;
     session->hashable.Remove(this);

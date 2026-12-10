@@ -3,8 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 
-class Ripemd160
-{
+class Ripemd160 {
 public:
   static constexpr size_t k_digest_size = 20;
   static constexpr size_t k_block_size = 64;

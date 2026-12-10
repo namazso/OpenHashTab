@@ -20,7 +20,7 @@
 #include "Version.h"
 
 struct SettingCheckbox {
-  RegistrySetting<bool> Settings::*setting;
+  RegistrySetting<bool> Settings::* setting;
   int control_id;
   int string_id;
 };
@@ -149,7 +149,8 @@ INT_PTR SettingsDialog::DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam) {
         0,
         0,
         0,
-        const_cast<LPWSTR>(L"")};
+        const_cast<LPWSTR>(L"")
+      };
       lvitem.lParam = reinterpret_cast<LPARAM>(&algorithm);
       const auto item = ListView_InsertItem(list, &lvitem);
       ListView_SetItemText(list, item, 0, const_cast<LPWSTR>(name.c_str()));
@@ -229,7 +230,8 @@ INT_PTR SettingsDialog::DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam) {
       const auto check = static_cast<bool>(ListView_GetCheckState(list, idx));
       LVITEMW lvitem{
         LVIF_PARAM,
-        static_cast<int>(idx)};
+        static_cast<int>(idx)
+      };
       ListView_GetItem(list, &lvitem);
       const auto algorithm = reinterpret_cast<const HashAlgorithm*>(lvitem.lParam);
       _settings->algorithms[algorithm->id].Set(check);

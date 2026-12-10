@@ -60,11 +60,10 @@ namespace {
     RtlInitUnicodeString(&name, path.String().c_str());
     OBJECT_ATTRIBUTES attributes{sizeof(attributes), nullptr, &name, OBJ_CASE_INSENSITIVE, nullptr, nullptr};
     IO_STATUS_BLOCK io_status;
-    HANDLE opened = nullptr;
+    nt::Handle directory;
     constexpr ULONG share = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
     constexpr ULONG options = FILE_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT;
-    Equal("opening to list", NtOpenFile(&opened, FILE_LIST_DIRECTORY | SYNCHRONIZE, &attributes, &io_status, share, options), STATUS_SUCCESS);
-    const nt::Handle directory{opened};
+    Equal("opening to list", NtOpenFile(std::out_ptr(directory), FILE_LIST_DIRECTORY | SYNCHRONIZE, &attributes, &io_status, share, options), STATUS_SUCCESS);
     if (!directory)
       return entries;
 

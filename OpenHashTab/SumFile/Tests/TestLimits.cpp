@@ -41,7 +41,7 @@ namespace {
         : _data(static_cast<uint8_t*>(VirtualAlloc(nullptr, k_size, MEM_RESERVE, PAGE_NOACCESS))) {
       if (!_data || !VirtualAlloc(_data, k_committed, MEM_COMMIT, PAGE_READWRITE))
         return;
-      std::copy(head.begin(), head.end(), _data);
+      std::ranges::copy(head, _data);
       for (auto i = head.size(); i < k_committed; ++i)
         _data[i] = static_cast<uint8_t>(pattern[(i - head.size()) % pattern.size()]);
     }
@@ -126,6 +126,7 @@ namespace {
   }
 
   void TestLenient() {
+    using namespace std::string_literals;
     const auto slackware =
       "These are the MD5 message digests for the files in this directory.\nIf you want to test your files, use 'md5sum' and compare the values to\nthe ones listed here.\n\nTo test all these files, use this command:\n\ntail +13 CHECKSUMS.md5 | md5sum --check | less\n\n"
       "'md5sum' can be found in the GNU coreutils package on ftp.gnu.org in\n/pub/gnu, or at any GNU mirror site.\n\nMD5 message digest                Filename\n"
@@ -164,10 +165,10 @@ namespace {
       Sum{"b.txt", A::Unknown, k_sha1}
     );
     Reject("nothing of an entry", "hello\nworld\n", k_lenient);
-    Reject("binary", std::string("\x7F"
-                                 "ELF\x02\x01\x01\0\0\0",
-                                 10)
-                       + k_md5 + "  a\n",
+    Reject("binary",
+           "\x7F"
+           "ELF\x02\x01\x01\0\0\0"s
+             + k_md5 + "  a\n",
            k_lenient);
   }
 } // namespace

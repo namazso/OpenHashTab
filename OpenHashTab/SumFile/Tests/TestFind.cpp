@@ -16,14 +16,13 @@
 #include "Harness.h"
 #include "Samples.h"
 
+#include <ranges>
+
 using namespace test;
 
 namespace {
   std::string Groups(const std::string& digits, size_t size, const std::string& between = " ") {
-    std::string text;
-    for (size_t i = 0; i < digits.size(); i += size)
-      text += (i ? between : "") + digits.substr(i, size);
-    return text;
+    return digits | std::views::chunk(size) | std::views::join_with(between) | std::ranges::to<std::string>();
   }
 
   void TestWords() {

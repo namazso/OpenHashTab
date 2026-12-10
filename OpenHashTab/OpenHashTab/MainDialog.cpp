@@ -76,7 +76,8 @@ static std::wstring ListView_GetItemTextStr(HWND hwnd, int item, int subitem) {
 static std::pair<const FileList::File*, size_t> TaskAlgPairFromLVIndex(HWND list_view, int index) {
   LVITEMW lvitem{
     LVIF_PARAM,
-    index};
+    index
+  };
   ListView_GetItem(list_view, &lvitem);
   if (!lvitem.lParam) // TODO: handle virustotal shit better
     return {nullptr, 0};
@@ -161,7 +162,8 @@ void MainDialog::AddItemToFileList(LPCWSTR filename, LPCWSTR algorithm, LPCWSTR 
     0,
     0,
     0,
-    const_cast<LPWSTR>(L"")};
+    const_cast<LPWSTR>(L"")
+  };
   lvitem.lParam = lparam;
   const auto item = ListView_InsertItem(list, &lvitem);
   lvitem = {};
@@ -433,7 +435,7 @@ INT_PTR MainDialog::OnInitDialog(UINT, WPARAM, LPARAM) {
       const auto autoenable = [&](const HashAlgorithm& algo) {
         return size_found[algo.digest_size] && !(_prop_page->settings.autoenable_if_none && size_enabled[algo.digest_size]);
       };
-      if (std::any_of(std::begin(algorithms), std::end(algorithms), autoenable))
+      if (std::ranges::any_of(algorithms, autoenable))
         for (const auto& algo : algorithms) {
           if (autoenable(algo))
             enabled[algo.id] = true;
@@ -637,10 +639,11 @@ INT_PTR MainDialog::OnVTClicked(UINT, WPARAM, LPARAM) {
     const HashAlgorithm::Id algos[] = {
       HashAlgorithm::Sha256,
       HashAlgorithm::Sha1,
-      HashAlgorithm::Md5};
-    const auto algo = std::find_if(std::begin(algos), std::end(algos), [&](const HashAlgorithm::Id v) {
+      HashAlgorithm::Md5
+    };
+    const auto algo = std::ranges::find_if(algos, [&](const HashAlgorithm::Id v) {
       const auto has_hash = [v](const FileList::File* f) { return !f->GetHash(v).empty(); };
-      return std::all_of(l.begin(), l.end(), has_hash);
+      return std::ranges::all_of(l, has_hash);
     });
     if (algo == std::end(algos)) {
       MessageBoxW(

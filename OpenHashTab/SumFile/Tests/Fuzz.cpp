@@ -23,7 +23,7 @@
 // parser promises of it. It takes other options than the rest and so is not part of the build, but is built in
 // this folder with
 //
-//   clang-cl /std:c++20 /EHsc /O1 /MT -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=undefined
+//   clang-cl /std:c++23preview /EHsc /O1 /MT -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=undefined
 //     /D_DISABLE_STRING_ANNOTATION /D_DISABLE_VECTOR_ANNOTATION /I.. ..\*.cpp Fuzz.cpp
 //
 // The two definitions are for the standard library to match the fuzzer, which is built without them.

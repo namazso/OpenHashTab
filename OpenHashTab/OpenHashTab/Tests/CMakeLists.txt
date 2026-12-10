@@ -33,11 +33,6 @@ target_compile_definitions(FileListTests PRIVATE
         _UNICODE
         )
 
-target_compile_options(FileListTests PRIVATE /EHsc)
-
 target_precompile_headers(FileListTests PRIVATE ../stdafx.h)
-
-# Not next to what gets installed
-set_target_properties(FileListTests PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 
 add_test(NAME FileList COMMAND FileListTests)

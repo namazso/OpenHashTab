@@ -26,9 +26,4 @@ add_executable(SumFileTests
 
 target_link_libraries(SumFileTests PRIVATE SumFile)
 
-target_compile_options(SumFileTests PRIVATE /EHsc)
-
-# Not next to what gets installed
-set_target_properties(SumFileTests PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
-
 add_test(NAME SumFile COMMAND SumFileTests)

@@ -12,6 +12,6 @@ elseif (ALGORITHMS_LEVEL STREQUAL "arm64")
     target_sources(BLAKE3_${ALGORITHMS_LEVEL} PRIVATE ${blake3_SOURCE_DIR}/c/blake3_neon.c)
 endif ()
 
-target_include_directories(BLAKE3_${ALGORITHMS_LEVEL} PUBLIC ${blake3_SOURCE_DIR}/c)
+target_include_directories(BLAKE3_${ALGORITHMS_LEVEL} SYSTEM PUBLIC ${blake3_SOURCE_DIR}/c)
 
 target_compile_definitions(BLAKE3_${ALGORITHMS_LEVEL} PUBLIC BLAKE3_USE_NEON)

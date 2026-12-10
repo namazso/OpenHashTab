@@ -67,6 +67,8 @@ target_include_directories(Algorithms PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
 target_link_libraries(Algorithms PRIVATE crypto)
 
+target_compile_options(Algorithms PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${WARNING_OPTIONS}>")
+
 if ("v1" IN_LIST LEVELS)
     target_sources(Algorithms PRIVATE
             ${blake3_SOURCE_DIR}/c/blake3_sse2_x86-64_windows_gnu.S
@@ -75,17 +77,6 @@ if ("v1" IN_LIST LEVELS)
             ${blake3_SOURCE_DIR}/c/blake3_avx512_x86-64_windows_gnu.S
     )
 endif ()
-
-add_compile_options(
-        /GR-
-        /GS-
-        /EHs-c-
-        /guard:cf,nochecks
-)
-
-add_compile_definitions(
-        _NO_CRT_STDIO_INLINE=
-)
 
 get_filename_component(TOOLCHAIN_DIR "${CMAKE_C_COMPILER}" DIRECTORY)
 find_program(LLVM_READOBJ llvm-readobj HINTS "${TOOLCHAIN_DIR}" REQUIRED)
@@ -101,6 +92,7 @@ foreach (ALGORITHMS_LEVEL IN LISTS LEVELS)
 
     add_library(Hashers_${ALGORITHMS_LEVEL} OBJECT Hashers.cpp)
     target_compile_definitions(Hashers_${ALGORITHMS_LEVEL} PRIVATE "ALGORITHMS_ENTRY=${ENTRY}")
+    target_compile_options(Hashers_${ALGORITHMS_LEVEL} PRIVATE ${WARNING_OPTIONS})
     target_link_libraries(Hashers_${ALGORITHMS_LEVEL} PRIVATE crypto)
 
     foreach (COMPONENT IN LISTS COMPONENTS)
@@ -111,7 +103,14 @@ foreach (ALGORITHMS_LEVEL IN LISTS LEVELS)
 
     set(OBJECTS "")
     foreach (TARGET IN LISTS TARGETS)
-        target_compile_options(${TARGET} PRIVATE ${LEVEL_OPTIONS_${ALGORITHMS_LEVEL}})
+        target_compile_options(${TARGET} PRIVATE
+                /GR-
+                /GS-
+                /EHs-c-
+                /guard:cf,nochecks
+                ${LEVEL_OPTIONS_${ALGORITHMS_LEVEL}}
+        )
+        target_compile_definitions(${TARGET} PRIVATE _NO_CRT_STDIO_INLINE=)
         list(APPEND OBJECTS "$<TARGET_OBJECTS:${TARGET}>")
     endforeach ()
 

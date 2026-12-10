@@ -15,6 +15,7 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #include "Harness.h"
 
+using namespace std::string_view_literals;
 using namespace test;
 
 namespace {
@@ -67,8 +68,8 @@ namespace {
     NotWin32("nothing after the prefix", L"\\\\?\\");
     NotWin32("empty name", L"\\\\?\\C:\\a\\\\b");
     NotWin32("dots that Win32 was told to leave", L"\\\\?\\C:\\a\\..\\b");
-    NotWin32("null character", std::wstring_view{L"C:\\a\0b", 6});
-    NotWin32("null character after the prefix", std::wstring_view{L"\\\\?\\C:\\a\0b", 10});
+    NotWin32("null character", L"C:\\a\0b"sv);
+    NotWin32("null character after the prefix", L"\\\\?\\C:\\a\0b"sv);
     NotWin32("too long", L"C:\\" + std::wstring(40000, L'a'));
 
     // Without the current directory changing in between, as nothing here does
@@ -186,7 +187,7 @@ namespace {
 
     nt::Path path;
     Check("nothing", !NT_SUCCESS(directory.Resolve(L"", path)));
-    Check("null character", !NT_SUCCESS(directory.Resolve(std::wstring_view{L"a\0b", 3}, path)));
+    Check("null character", !NT_SUCCESS(directory.Resolve(L"a\0b"sv, path)));
     Check("full, with what is not a path", !NT_SUCCESS(directory.Resolve(L"\\\\?\\", path)));
     Check("in no directory", !NT_SUCCESS(nt::Path{}.Resolve(L"file", path)));
     Check("nothing was resolved", path.IsEmpty());

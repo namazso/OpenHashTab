@@ -56,7 +56,7 @@ namespace {
       return true;
     }
     size_t zeros[2]{};
-    for (size_t i = 0; i < std::min<size_t>(data.size(), 256); ++i)
+    for (size_t i = 0; i < std::min(data.size(), 256uz); ++i)
       if (data[i] == 0)
         ++zeros[i % 2];
     if (zeros[0] == zeros[1]) {

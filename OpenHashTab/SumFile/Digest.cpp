@@ -196,66 +196,67 @@ namespace {
 } // namespace
 
 size_t sumfile::DigestSize(Algorithm algorithm) {
+  using enum Algorithm;
   switch (algorithm) {
-  case Algorithm::Adler32:
-  case Algorithm::Crc32:
-  case Algorithm::Crc32c:
-  case Algorithm::Xxh32:
+  case Adler32:
+  case Crc32:
+  case Crc32c:
+  case Xxh32:
     return 4;
-  case Algorithm::Crc64:
-  case Algorithm::Xxh64:
-  case Algorithm::Xxh3_64:
+  case Crc64:
+  case Xxh64:
+  case Xxh3_64:
     return 8;
-  case Algorithm::Ed2k:
-  case Algorithm::Ed2kOld:
-  case Algorithm::Md2:
-  case Algorithm::Md4:
-  case Algorithm::Md5:
-  case Algorithm::Snefru128:
-  case Algorithm::Xxh3_128:
+  case Ed2k:
+  case Ed2kOld:
+  case Md2:
+  case Md4:
+  case Md5:
+  case Snefru128:
+  case Xxh3_128:
     return 16;
-  case Algorithm::Aich:
-  case Algorithm::Btih:
-  case Algorithm::Has160:
-  case Algorithm::QuickXor:
-  case Algorithm::Ripemd160:
-  case Algorithm::Sha1:
+  case Aich:
+  case Btih:
+  case Has160:
+  case QuickXor:
+  case Ripemd160:
+  case Sha1:
     return 20;
-  case Algorithm::Tiger:
-  case Algorithm::Tth:
+  case Tiger:
+  case Tth:
     return 24;
-  case Algorithm::Sha224:
-  case Algorithm::Sha512_224:
-  case Algorithm::Sha3_224:
+  case Sha224:
+  case Sha512_224:
+  case Sha3_224:
     return 28;
-  case Algorithm::Blake2sp:
-  case Algorithm::EdonR256:
-  case Algorithm::Gost94:
-  case Algorithm::Sha256:
-  case Algorithm::Sha512_256:
-  case Algorithm::Sha3_256:
-  case Algorithm::Sm3:
-  case Algorithm::Snefru256:
-  case Algorithm::Streebog256:
+  case Blake2sp:
+  case EdonR256:
+  case Gost94:
+  case Sha256:
+  case Sha512_256:
+  case Sha3_256:
+  case Sm3:
+  case Snefru256:
+  case Streebog256:
     return 32;
-  case Algorithm::Sha384:
-  case Algorithm::Sha3_384:
+  case Sha384:
+  case Sha3_384:
     return 48;
-  case Algorithm::EdonR512:
-  case Algorithm::Sha512:
-  case Algorithm::Sha3_512:
-  case Algorithm::Streebog512:
-  case Algorithm::Whirlpool:
+  case EdonR512:
+  case Sha512:
+  case Sha3_512:
+  case Streebog512:
+  case Whirlpool:
     return 64;
-  case Algorithm::Unknown:
-  case Algorithm::Blake2b:
-  case Algorithm::Blake2bp:
-  case Algorithm::Blake2s:
-  case Algorithm::Blake3:
-  case Algorithm::K12:
-  case Algorithm::Sha3:
-  case Algorithm::Shake128:
-  case Algorithm::Shake256:
+  case Unknown:
+  case Blake2b:
+  case Blake2bp:
+  case Blake2s:
+  case Blake3:
+  case K12:
+  case Sha3:
+  case Shake128:
+  case Shake256:
     break;
   }
   return 0;
@@ -385,7 +386,7 @@ bool detail::DecodeDigest(const Text& text, Range range, Digest& digest) {
 bool detail::DecodeToken(const Text& text, Range range, Algorithm& algorithm, Digest& digest) {
   // The name is looked for first, as the digest alone may have the separator in it. A name can have it as well,
   // as in "sha3-256:", so each one is tried.
-  const auto limit = range.begin + std::min<size_t>(range.Size(), 20);
+  const auto limit = range.begin + std::min(range.Size(), 20uz);
   for (auto i = range.begin + 2; i < limit; ++i) {
     const auto c = text[i];
     if (c != ':' && c != '-' && c != '_')
