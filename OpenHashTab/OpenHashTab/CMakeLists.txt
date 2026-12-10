@@ -29,7 +29,6 @@ add_library(OpenHashTab SHARED
         utl.cpp
         virustotal.cpp
         OpenHashTab.rc
-        additional.manifest
         )
 
 if(CMAKE_SIZEOF_VOID_P EQUAL 8)
@@ -64,6 +63,8 @@ target_link_options(OpenHashTab PRIVATE
         /EXPORT:DllGetClassObject
         /EXPORT:StandaloneEntryW
         /DELAYLOAD:winhttp.dll
+        # OpenHashTab.rc embeds the complete manifest
+        /MANIFEST:NO
         )
 
 target_precompile_headers(OpenHashTab PRIVATE stdafx.h)

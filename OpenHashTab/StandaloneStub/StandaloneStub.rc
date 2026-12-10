@@ -18,7 +18,7 @@
 
 #include "verrsrc.h"
 
-0 ICON "..\\OpenHashTab\\icon.ico"
+1 ICON "..\\OpenHashTab\\icon.ico"
 
 VS_VERSION_INFO VERSIONINFO
   FILEVERSION OHT_VERSION_MAJOR,OHT_VERSION_MINOR,OHT_VERSION_PATCH,0
