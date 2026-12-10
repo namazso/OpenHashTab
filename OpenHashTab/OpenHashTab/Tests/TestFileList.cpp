@@ -15,6 +15,8 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #include "../FileList.h"
 
+#include <gtest/gtest.h>
+
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
@@ -23,18 +25,6 @@
 #include <map>
 
 namespace {
-  int s_checks;
-  int s_failures;
-
-  void Check(const char* what, bool condition) {
-    ++s_checks;
-    if (condition)
-      return;
-    ++s_failures;
-    std::printf("FAILED %s\n", what);
-    std::fflush(stdout);
-  }
-
   // Digests of nothing in particular, which no file hashes to
   std::string Digest(char digit) {
     return std::string(64, digit);
@@ -67,8 +57,8 @@ namespace {
       wchar_t temp[MAX_PATH + 1];
       wchar_t temp_long[MAX_PATH + 1];
       if (!GetTempPathW(MAX_PATH + 1, temp) || !GetLongPathNameW(temp, temp_long, MAX_PATH + 1)) {
-        std::printf("No directory for temporary files\n");
-        std::exit(1);
+        ADD_FAILURE() << "No directory for temporary files";
+        return;
       }
       _root = std::filesystem::path{temp_long} / (L"FileListTests-" + std::to_wstring(GetCurrentProcessId()));
       std::filesystem::remove_all(_root);
@@ -89,7 +79,7 @@ namespace {
 
     [[nodiscard]] nt::Path Path(std::wstring_view name = {}) const {
       nt::Path path;
-      Check("the path of a file of the test", NT_SUCCESS(nt::Path::FromWin32(Win32(name), path)));
+      EXPECT_TRUE(NT_SUCCESS(nt::Path::FromWin32(Win32(name), path))) << "the path of a file of the test";
       return path;
     }
 
@@ -129,13 +119,13 @@ namespace {
     auto first = true;
     while (!list->Process()) {
       if (WaitForSingleObject(event, 60000) != WAIT_OBJECT_0) {
-        Check("the files are finished in time", false);
+        ADD_FAILURE() << "the files are finished in time";
         break;
       }
       if (std::exchange(first, false))
         at_first(*list);
     }
-    Check("finished stays finished", list->IsFinished() && list->Process());
+    EXPECT_TRUE(list->IsFinished() && list->Process()) << "finished stays finished";
     CloseHandle(event);
     return list;
   }
@@ -145,7 +135,7 @@ namespace {
   Listed ByName(const FileList& list) {
     Listed files;
     for (const auto& file : list.GetFiles())
-      Check("a file is listed once", files.emplace(file.GetDisplayName(), &file).second);
+      EXPECT_TRUE(files.emplace(file.GetDisplayName(), &file).second) << "a file is listed once";
     return files;
   }
 
@@ -179,7 +169,7 @@ namespace {
     return file == files.end() ? -3 : file->second->GetMatchState();
   }
 
-  void TestDirectory() {
+  TEST(FileList, Directory) {
     const Tree tree;
     tree.File(L"Dir\\a.txt");
     tree.File(L"Dir\\Sub\\b.txt");
@@ -188,21 +178,21 @@ namespace {
 
     const auto list = ListFiles({tree.Path(L"Dir")}, {}, Sha256());
     const auto files = ByName(*list);
-    Check("directory: what is in it is relative to where it is", list->GetBase() == tree.Path());
-    Check("directory: no sumfile", list->GetSumfileType() == -2);
-    Check("directory: all that is in it", files.size() == 3);
-    Check("directory: file", IsHashed(files, L"Dir\\a.txt"));
-    Check("directory: file below", IsHashed(files, L"Dir\\Sub\\b.txt"));
-    Check("directory: file further below", IsHashed(files, L"Dir\\Sub\\Deep\\c.txt", "deep"));
-    Check("directory: nothing to match", Match(files, L"Dir\\a.txt") == FileList::File::MatchState_None);
-    Check("directory: all of it is hashed", list->GetProgress(256) == 256);
-    Check("directory: hashed with what was asked for", list->GetAlgorithms() == Sha256());
+    EXPECT_EQ(list->GetBase().String(), tree.Path().String()) << "directory: what is in it is relative to where it is";
+    EXPECT_EQ(list->GetSumfileType(), -2) << "directory: no sumfile";
+    EXPECT_EQ(files.size(), 3) << "directory: all that is in it";
+    EXPECT_TRUE(IsHashed(files, L"Dir\\a.txt")) << "directory: file";
+    EXPECT_TRUE(IsHashed(files, L"Dir\\Sub\\b.txt")) << "directory: file below";
+    EXPECT_TRUE(IsHashed(files, L"Dir\\Sub\\Deep\\c.txt", "deep")) << "directory: file further below";
+    EXPECT_EQ(Match(files, L"Dir\\a.txt"), FileList::File::MatchState_None) << "directory: nothing to match";
+    EXPECT_EQ(list->GetProgress(256), 256) << "directory: all of it is hashed";
+    EXPECT_EQ(list->GetAlgorithms(), Sha256()) << "directory: hashed with what was asked for";
 
     const auto nothing = ListFiles({}, {}, Sha256());
-    Check("nothing", nothing->GetFiles().empty() && nothing->GetBase().IsEmpty() && nothing->GetProgress(256) == 0);
+    EXPECT_TRUE(nothing->GetFiles().empty() && nothing->GetBase().IsEmpty() && nothing->GetProgress(256) == 0) << "nothing";
   }
 
-  void TestSeveral() {
+  TEST(FileList, Several) {
     const Tree tree;
     tree.File(L"Dir\\a.txt");
     tree.File(L"Dir\\Sub\\b.txt");
@@ -212,30 +202,30 @@ namespace {
     // A file, a directory, and files of that directory once more, one of them written in another way
     auto list = ListFiles({tree.Path(L"Dir\\a.txt"), tree.Path(L"Dir\\Sub"), tree.Path(L"Dir\\Sub\\b.txt"), tree.Path(L"DIR\\.\\SUB\\DEEP\\C.TXT")}, {}, Sha256());
     auto files = ByName(*list);
-    Check("several: relative to the directory they are all in", list->GetBase() == tree.Path(L"Dir"));
-    Check("several: each file once", files.size() == 3);
-    Check("several: file", IsHashed(files, L"a.txt"));
-    Check("several: file of a directory", IsHashed(files, L"Sub\\b.txt"));
-    Check("several: file by the name it has on disk", IsHashed(files, L"Sub\\Deep\\c.txt"));
+    EXPECT_EQ(list->GetBase().String(), tree.Path(L"Dir").String()) << "several: relative to the directory they are all in";
+    EXPECT_EQ(files.size(), 3) << "several: each file once";
+    EXPECT_TRUE(IsHashed(files, L"a.txt")) << "several: file";
+    EXPECT_TRUE(IsHashed(files, L"Sub\\b.txt")) << "several: file of a directory";
+    EXPECT_TRUE(IsHashed(files, L"Sub\\Deep\\c.txt")) << "several: file by the name it has on disk";
 
     list = ListFiles({tree.Path(L"Dir\\Sub\\b.txt"), tree.Path(L"Other\\d.txt")}, {}, Sha256());
     files = ByName(*list);
-    Check("apart: relative to the directory above both", list->GetBase() == tree.Path());
-    Check("apart: one", IsHashed(files, L"Dir\\Sub\\b.txt"));
-    Check("apart: other", IsHashed(files, L"Other\\d.txt"));
+    EXPECT_EQ(list->GetBase().String(), tree.Path().String()) << "apart: relative to the directory above both";
+    EXPECT_TRUE(IsHashed(files, L"Dir\\Sub\\b.txt")) << "apart: one";
+    EXPECT_TRUE(IsHashed(files, L"Other\\d.txt")) << "apart: other";
 
     list = ListFiles({tree.Path(L"Dir\\missing.txt")}, {}, Sha256());
     files = ByName(*list);
-    Check("missing: listed by its name", files.size() == 1 && files.contains(L"missing.txt"));
-    Check("missing: with the reason", Error(files, L"missing.txt") == ERROR_FILE_NOT_FOUND);
-    Check("missing: where it was asked for", list->GetBase() == tree.Path(L"Dir"));
+    EXPECT_TRUE(files.size() == 1 && files.contains(L"missing.txt")) << "missing: listed by its name";
+    EXPECT_EQ(Error(files, L"missing.txt"), ERROR_FILE_NOT_FOUND) << "missing: with the reason";
+    EXPECT_EQ(list->GetBase().String(), tree.Path(L"Dir").String()) << "missing: where it was asked for";
 
     list = ListFiles({tree.Path(L"Dir\\missing.txt"), tree.Path(L"Dir\\a.txt")}, {}, Sha256());
     files = ByName(*list);
-    Check("missing among others: both listed", files.size() == 2 && Error(files, L"missing.txt") == ERROR_FILE_NOT_FOUND && IsHashed(files, L"a.txt"));
+    EXPECT_TRUE(files.size() == 2 && Error(files, L"missing.txt") == ERROR_FILE_NOT_FOUND && IsHashed(files, L"a.txt")) << "missing among others: both listed";
   }
 
-  void TestSumfile() {
+  TEST(FileList, Sumfile) {
     const Tree tree;
     tree.File(L"Dir\\a.txt");
     tree.File(L"Dir\\Sub\\b.txt", "below");
@@ -257,49 +247,49 @@ namespace {
 
     auto list = ListFiles({tree.Path(L"Dir\\sums.sha256")}, {}, Sha256());
     auto files = ByName(*list);
-    Check("sumfile: of the algorithm of its extension", list->GetSumfileType() == HashAlgorithm::Sha256);
-    Check("sumfile: names are relative to where it is", list->GetBase() == tree.Path(L"Dir"));
-    Check("sumfile: each file once, without the sumfile", files.size() == 6);
-    Check("sumfile: file", IsHashed(files, L"a.txt"));
-    Check("sumfile: file named twice has both hashes", Expected(files, L"a.txt") == 2);
-    Check("sumfile: one of which it matches", Match(files, L"a.txt") == HashAlgorithm::Sha256);
-    Check("sumfile: file below", IsHashed(files, L"Sub\\b.txt", "below") && Expected(files, L"Sub\\b.txt") == 1);
-    Check("sumfile: which matches", Match(files, L"Sub\\b.txt") == HashAlgorithm::Sha256);
-    Check("sumfile: file by the name it has on disk", IsHashed(files, L"Sub\\Deep\\c.txt"));
-    Check("sumfile: which does not match", Match(files, L"Sub\\Deep\\c.txt") == FileList::File::MatchState_Mismatch);
-    Check("sumfile: file that is not below it by its full path", IsHashed(files, outside));
-    Check("sumfile: file named by two paths has both hashes", Expected(files, outside) == 2);
-    Check("sumfile: missing file", Error(files, L"missing.txt") == ERROR_FILE_NOT_FOUND && Expected(files, L"missing.txt") == 1);
-    Check("sumfile: directory is no file", Error(files, L"Sub") == ERROR_ACCESS_DENIED && Expected(files, L"Sub") == 1);
+    EXPECT_EQ(list->GetSumfileType(), HashAlgorithm::Sha256) << "sumfile: of the algorithm of its extension";
+    EXPECT_EQ(list->GetBase().String(), tree.Path(L"Dir").String()) << "sumfile: names are relative to where it is";
+    EXPECT_EQ(files.size(), 6) << "sumfile: each file once, without the sumfile";
+    EXPECT_TRUE(IsHashed(files, L"a.txt")) << "sumfile: file";
+    EXPECT_EQ(Expected(files, L"a.txt"), 2) << "sumfile: file named twice has both hashes";
+    EXPECT_EQ(Match(files, L"a.txt"), HashAlgorithm::Sha256) << "sumfile: one of which it matches";
+    EXPECT_TRUE(IsHashed(files, L"Sub\\b.txt", "below") && Expected(files, L"Sub\\b.txt") == 1) << "sumfile: file below";
+    EXPECT_EQ(Match(files, L"Sub\\b.txt"), HashAlgorithm::Sha256) << "sumfile: which matches";
+    EXPECT_TRUE(IsHashed(files, L"Sub\\Deep\\c.txt")) << "sumfile: file by the name it has on disk";
+    EXPECT_EQ(Match(files, L"Sub\\Deep\\c.txt"), FileList::File::MatchState_Mismatch) << "sumfile: which does not match";
+    EXPECT_TRUE(IsHashed(files, outside)) << "sumfile: file that is not below it by its full path";
+    EXPECT_EQ(Expected(files, outside), 2) << "sumfile: file named by two paths has both hashes";
+    EXPECT_TRUE(Error(files, L"missing.txt") == ERROR_FILE_NOT_FOUND && Expected(files, L"missing.txt") == 1) << "sumfile: missing file";
+    EXPECT_TRUE(Error(files, L"Sub") == ERROR_ACCESS_DENIED && Expected(files, L"Sub") == 1) << "sumfile: directory is no file";
     for (const auto& file : list->GetFiles())
       for (const auto& expected : file.GetExpectedHashes())
-        Check("sumfile: hashes are of no algorithm in particular", expected.algorithm == -1 && expected.hash.size() == 32);
+        EXPECT_TRUE(expected.algorithm == -1 && expected.hash.size() == 32) << "sumfile: hashes are of no algorithm in particular";
 
     list = ListFiles({tree.Path(L"Dir\\sums.sha256")}, {.look_for_sumfiles = false, .hash_sumfile_too = true, .sumfile_algorithm_only = false}, Sha256());
     files = ByName(*list);
-    Check("sumfile too: listed with its files", files.size() == 7 && files.contains(L"sums.sha256") && Error(files, L"sums.sha256") == ERROR_SUCCESS);
-    Check("sumfile too: with nothing to match", Expected(files, L"sums.sha256") == 0);
+    EXPECT_TRUE(files.size() == 7 && files.contains(L"sums.sha256") && Error(files, L"sums.sha256") == ERROR_SUCCESS) << "sumfile too: listed with its files";
+    EXPECT_EQ(Expected(files, L"sums.sha256"), 0) << "sumfile too: with nothing to match";
 
     // One of several paths is a file like any other
     list = ListFiles({tree.Path(L"Dir\\sums.sha256"), tree.Path(L"Dir\\a.txt")}, {}, Sha256());
     files = ByName(*list);
-    Check("sumfile among others: no sumfile", list->GetSumfileType() == -2);
-    Check("sumfile among others: listed", files.size() == 2 && files.contains(L"sums.sha256") && IsHashed(files, L"a.txt") && Expected(files, L"a.txt") == 0);
+    EXPECT_EQ(list->GetSumfileType(), -2) << "sumfile among others: no sumfile";
+    EXPECT_TRUE(files.size() == 2 && files.contains(L"sums.sha256") && IsHashed(files, L"a.txt") && Expected(files, L"a.txt") == 0) << "sumfile among others: listed";
 
     tree.File(L"Dir\\text.txt", "This is not a list of hashes.\n");
     tree.File(L"Dir\\text.sha256", "Neither is this.\n");
     list = ListFiles({tree.Path(L"Dir\\text.txt")}, {}, Sha256());
     files = ByName(*list);
-    Check("other file: no sumfile", list->GetSumfileType() == -2);
-    Check("other file: listed", files.size() == 1 && IsHashed(files, L"text.txt", "This is not a list of hashes.\n"));
+    EXPECT_EQ(list->GetSumfileType(), -2) << "other file: no sumfile";
+    EXPECT_TRUE(files.size() == 1 && IsHashed(files, L"text.txt", "This is not a list of hashes.\n")) << "other file: listed";
     list = ListFiles({tree.Path(L"Dir\\text.sha256")}, {}, Sha256());
     files = ByName(*list);
-    Check("other file with the name of a sumfile: no sumfile", list->GetSumfileType() == -2);
-    Check("other file with the name of a sumfile: listed", files.size() == 1 && IsHashed(files, L"text.sha256", "Neither is this.\n"));
+    EXPECT_EQ(list->GetSumfileType(), -2) << "other file with the name of a sumfile: no sumfile";
+    EXPECT_TRUE(files.size() == 1 && IsHashed(files, L"text.sha256", "Neither is this.\n")) << "other file with the name of a sumfile: listed";
   }
 
   // A sumfile says what its files are to be hashed with
-  void TestSumfileAlgorithms() {
+  TEST(FileList, SumfileAlgorithms) {
     const Tree tree;
     tree.File(L"a.txt");
     tree.File(L"sums.sha256", Sha256Of("content") + "  a.txt\n");
@@ -311,34 +301,34 @@ namespace {
 
     auto list = ListFiles({tree.Path(L"sums.sha256")}, {}, md5);
     auto files = ByName(*list);
-    Check("algorithm of the sumfile: with what was asked for", list->GetAlgorithms()[HashAlgorithm::Md5] && list->GetAlgorithms()[HashAlgorithm::Sha256]);
-    Check("algorithm of the sumfile: hashed with both", files.size() == 1 && !files.begin()->second->GetHash(HashAlgorithm::Md5).empty());
-    Check("algorithm of the sumfile: matches", Match(files, L"a.txt") == HashAlgorithm::Sha256);
+    EXPECT_TRUE(list->GetAlgorithms()[HashAlgorithm::Md5] && list->GetAlgorithms()[HashAlgorithm::Sha256]) << "algorithm of the sumfile: with what was asked for";
+    EXPECT_TRUE(files.size() == 1 && !files.begin()->second->GetHash(HashAlgorithm::Md5).empty()) << "algorithm of the sumfile: hashed with both";
+    EXPECT_EQ(Match(files, L"a.txt"), HashAlgorithm::Sha256) << "algorithm of the sumfile: matches";
 
     list = ListFiles({tree.Path(L"sums.sha256")}, only, md5);
     files = ByName(*list);
     HashAlgorithm::Selection expected{};
     expected[HashAlgorithm::Sha256] = true;
-    Check("algorithm of the sumfile only", list->GetAlgorithms() == expected);
-    Check("algorithm of the sumfile only: hashed with it alone", files.size() == 1 && files.begin()->second->GetHash(HashAlgorithm::Md5).empty());
-    Check("algorithm of the sumfile only: matches", Match(files, L"a.txt") == HashAlgorithm::Sha256);
+    EXPECT_EQ(list->GetAlgorithms(), expected) << "algorithm of the sumfile only";
+    EXPECT_TRUE(files.size() == 1 && files.begin()->second->GetHash(HashAlgorithm::Md5).empty()) << "algorithm of the sumfile only: hashed with it alone";
+    EXPECT_EQ(Match(files, L"a.txt"), HashAlgorithm::Sha256) << "algorithm of the sumfile only: matches";
 
     // A sumfile of no algorithm in particular: all that have hashes of the size
     list = ListFiles({tree.Path(L"sums.sums")}, only, md5);
-    Check("sumfile of no algorithm", list->GetSumfileType() == -1);
+    EXPECT_EQ(list->GetSumfileType(), -1) << "sumfile of no algorithm";
     auto all_of_size = true;
     for (const auto& algorithm : HashAlgorithm::All())
       all_of_size = all_of_size && list->GetAlgorithms()[algorithm.id] == (algorithm.digest_size == 32 || algorithm.id == HashAlgorithm::Md5);
-    Check("sumfile of no algorithm: hashed with all of the size", all_of_size);
-    Check("sumfile of no algorithm: matches the best of them", HashAlgorithm::All()[static_cast<size_t>(Match(ByName(*list), L"a.txt"))].is_secure);
+    EXPECT_TRUE(all_of_size) << "sumfile of no algorithm: hashed with all of the size";
+    EXPECT_TRUE(HashAlgorithm::All()[static_cast<size_t>(Match(ByName(*list), L"a.txt"))].is_secure) << "sumfile of no algorithm: matches the best of them";
 
     // Unless it says what each hash is of
     list = ListFiles({tree.Path(L"tagged.sums")}, {}, md5);
     expected[HashAlgorithm::Md5] = true;
-    Check("sumfile that names the algorithm", list->GetAlgorithms() == expected && Match(ByName(*list), L"a.txt") == HashAlgorithm::Sha256);
+    EXPECT_TRUE(list->GetAlgorithms() == expected && Match(ByName(*list), L"a.txt") == HashAlgorithm::Sha256) << "sumfile that names the algorithm";
   }
 
-  void TestSumfileNextToFile() {
+  TEST(FileList, SumfileNextToFile) {
     const Tree tree;
     tree.File(L"Dir\\a.txt");
     tree.File(L"Dir\\a.txt.sha256", Sha256Of("content") + "  a.txt\n");
@@ -350,34 +340,34 @@ namespace {
 
     auto list = ListFiles({tree.Path(L"Dir\\a.txt")}, look, Sha256());
     auto files = ByName(*list);
-    Check("next to a file: its hash", files.size() == 1 && Expected(files, L"a.txt") == 1);
-    Check("next to a file: which it matches", Match(files, L"a.txt") == HashAlgorithm::Sha256);
-    Check("next to a file: no sumfile", list->GetSumfileType() == -2);
+    EXPECT_TRUE(files.size() == 1 && Expected(files, L"a.txt") == 1) << "next to a file: its hash";
+    EXPECT_EQ(Match(files, L"a.txt"), HashAlgorithm::Sha256) << "next to a file: which it matches";
+    EXPECT_EQ(list->GetSumfileType(), -2) << "next to a file: no sumfile";
 
     list = ListFiles({tree.Path(L"Dir\\a.txt")}, {}, Sha256());
     files = ByName(*list);
-    Check("next to a file: not looked for unless asked to", files.size() == 1 && Expected(files, L"a.txt") == 0);
+    EXPECT_TRUE(files.size() == 1 && Expected(files, L"a.txt") == 0) << "next to a file: not looked for unless asked to";
 
     list = ListFiles({tree.Path(L"Dir\\a.txt")}, look, {});
     files = ByName(*list);
-    Check("next to a file: not looked for without its algorithm", files.size() == 1 && Expected(files, L"a.txt") == 0);
+    EXPECT_TRUE(files.size() == 1 && Expected(files, L"a.txt") == 0) << "next to a file: not looked for without its algorithm";
 
     list = ListFiles({tree.Path(L"Dir\\a.txt"), tree.Path(L"Dir\\c.txt")}, look, Sha256());
     files = ByName(*list);
-    Check("next to several files: each has its own", Expected(files, L"a.txt") == 1 && Expected(files, L"c.txt") == 1);
-    Check("next to several files: which one matches and one does not", Match(files, L"a.txt") == HashAlgorithm::Sha256 && Match(files, L"c.txt") == FileList::File::MatchState_Mismatch);
+    EXPECT_TRUE(Expected(files, L"a.txt") == 1 && Expected(files, L"c.txt") == 1) << "next to several files: each has its own";
+    EXPECT_TRUE(Match(files, L"a.txt") == HashAlgorithm::Sha256 && Match(files, L"c.txt") == FileList::File::MatchState_Mismatch) << "next to several files: which one matches and one does not";
 
     list = ListFiles({tree.Path(L"Dir")}, look, Sha256());
     files = ByName(*list);
-    Check("next to files of a directory: all are listed", files.size() == 6);
-    Check("next to files of a directory: hash of the one that has a sumfile", Expected(files, L"Dir\\a.txt") == 1 && Match(files, L"Dir\\a.txt") == HashAlgorithm::Sha256);
-    Check("next to files of a directory: none of the one that has no sumfile", Expected(files, L"Dir\\b.txt") == 0);
-    Check("next to files of a directory: whatever the case of its name", Expected(files, L"Dir\\c.txt") == 1);
-    Check("next to files of a directory: not of one in another directory", Expected(files, L"Dir\\Sub\\a.txt") == 0);
-    Check("next to files of a directory: sumfiles are files too", IsHashed(files, L"Dir\\a.txt.sha256", Sha256Of("content") + "  a.txt\n"));
+    EXPECT_EQ(files.size(), 6) << "next to files of a directory: all are listed";
+    EXPECT_TRUE(Expected(files, L"Dir\\a.txt") == 1 && Match(files, L"Dir\\a.txt") == HashAlgorithm::Sha256) << "next to files of a directory: hash of the one that has a sumfile";
+    EXPECT_EQ(Expected(files, L"Dir\\b.txt"), 0) << "next to files of a directory: none of the one that has no sumfile";
+    EXPECT_EQ(Expected(files, L"Dir\\c.txt"), 1) << "next to files of a directory: whatever the case of its name";
+    EXPECT_EQ(Expected(files, L"Dir\\Sub\\a.txt"), 0) << "next to files of a directory: not of one in another directory";
+    EXPECT_TRUE(IsHashed(files, L"Dir\\a.txt.sha256", Sha256Of("content") + "  a.txt\n")) << "next to files of a directory: sumfiles are files too";
   }
 
-  void TestLinks() {
+  TEST(FileList, Links) {
     const Tree tree;
     tree.File(L"Dir\\a.txt");
     tree.File(L"Other\\d.txt");
@@ -388,24 +378,24 @@ namespace {
 
     auto list = ListFiles({tree.Path(L"Dir")}, {}, Sha256());
     auto files = ByName(*list);
-    Check("links in a directory: not followed", files.size() == 1 && IsHashed(files, L"Dir\\a.txt"));
+    EXPECT_TRUE(files.size() == 1 && IsHashed(files, L"Dir\\a.txt")) << "links in a directory: not followed";
 
     if (junction) {
       list = ListFiles({tree.Path(L"Dir\\Junction")}, {}, Sha256());
       files = ByName(*list);
-      Check("junction that was asked for: gone into", files.size() == 1 && IsHashed(files, L"Junction\\d.txt"));
+      EXPECT_TRUE(files.size() == 1 && IsHashed(files, L"Junction\\d.txt")) << "junction that was asked for: gone into";
       tree.RemoveJunction(L"Dir\\Junction");
     }
 
     if (file_link) {
       list = ListFiles({tree.Path(L"Dir\\Link.txt")}, {}, Sha256());
       files = ByName(*list);
-      Check("link to a file that was asked for: followed", files.size() == 1 && IsHashed(files, L"Link.txt"));
+      EXPECT_TRUE(files.size() == 1 && IsHashed(files, L"Link.txt")) << "link to a file that was asked for: followed";
     }
   }
 
   // One directory asked for in many ways, which is to be one directory to the file system too
-  void TestSpellings() {
+  TEST(FileList, Spellings) {
     const Tree tree;
     tree.File(L"Dir\\Some Directory\\a.txt");
     tree.File(L"Dir\\Some Directory\\b.txt");
@@ -427,14 +417,14 @@ namespace {
     GetProcessHandleCount(GetCurrentProcess(), &after);
 
     const auto files = ByName(*list);
-    Check("spellings: two files", files.size() == 2 && IsHashed(files, L"Some Directory\\a.txt") && IsHashed(files, L"Some Directory\\b.txt"));
-    Check("spellings: every line counts", Expected(files, L"Some Directory\\a.txt") == 2048 && Expected(files, L"Some Directory\\b.txt") == 2048);
+    EXPECT_TRUE(files.size() == 2 && IsHashed(files, L"Some Directory\\a.txt") && IsHashed(files, L"Some Directory\\b.txt")) << "spellings: two files";
+    EXPECT_TRUE(Expected(files, L"Some Directory\\a.txt") == 2048 && Expected(files, L"Some Directory\\b.txt") == 2048) << "spellings: every line counts";
     // Nothing is, neither for each way of writing where the files are nor for the files, which are through
-    Check("spellings: no file or directory is left open", after < before + 16);
+    EXPECT_LT(after, before + 16) << "spellings: no file or directory is left open";
   }
 
   // Giving up, and going away, while files are found and hashed
-  void TestCancel() {
+  TEST(FileList, Cancel) {
     const Tree tree;
     const std::string content(4 << 20, 'x');
     for (auto i = 0; i < 40; ++i)
@@ -449,8 +439,8 @@ namespace {
         cancelled += file.GetError() == ERROR_CANCELLED && file.GetHash(HashAlgorithm::Sha256).empty();
       }
       // Besides the files there is the directory, of which not all was found
-      Check("cancelled: finished", list->IsFinished() && hashed + cancelled >= list->GetFiles().size() - 1);
-      Check("cancelled: before all were hashed", cancelled != 0 && hashed < 40);
+      EXPECT_TRUE(list->IsFinished() && hashed + cancelled >= list->GetFiles().size() - 1) << "cancelled: finished";
+      EXPECT_TRUE(cancelled != 0 && hashed < 40) << "cancelled: before all were hashed";
     }
     {
       const auto event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
@@ -458,23 +448,10 @@ namespace {
       WaitForSingleObject(event, 60000);
       list.Process();
       list.Close();
-      Check("closed: finished with what there is", list.IsFinished() && list.Process());
+      EXPECT_TRUE(list.IsFinished() && list.Process()) << "closed: finished with what there is";
       for (const auto& file : list.GetFiles())
-        Check("closed: each file is hashed or was given up on", file.GetError() == ERROR_SUCCESS || file.GetError() == ERROR_CANCELLED);
+        EXPECT_TRUE(file.GetError() == ERROR_SUCCESS || file.GetError() == ERROR_CANCELLED) << "closed: each file is hashed or was given up on";
       CloseHandle(event);
     }
   }
 } // namespace
-
-int main() {
-  TestDirectory();
-  TestSeveral();
-  TestSumfile();
-  TestSumfileAlgorithms();
-  TestSumfileNextToFile();
-  TestLinks();
-  TestSpellings();
-  TestCancel();
-  std::printf("%d checks, %d failed\n", s_checks, s_failures);
-  return s_failures ? 1 : 0;
-}

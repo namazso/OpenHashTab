@@ -16,36 +16,21 @@
 #include "Harness.h"
 
 #include <algorithm>
-#include <atomic>
-#include <cstdio>
 #include <cstdlib>
+#include <format>
 #include <memory>
 #include <ranges>
 
 using namespace test;
 
 namespace {
-  // Some tests check on several threads
-  std::atomic<int> s_checks;
-  std::atomic<int> s_failures;
-
   // What the engine of the tests goes by right now
   engine::Tuning s_tuning = engine::DefaultTuning();
 
+  // Scratch directories made so far, so that each has a name of its own
+  unsigned s_scratches;
+
   constexpr std::wstring_view k_verbatim = L"\\\\?\\";
-
-  std::string ToUtf8(std::wstring_view wide) {
-    const auto size = WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()), nullptr, 0, nullptr, nullptr);
-    std::string utf8(static_cast<size_t>(size), '\0');
-    WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()), utf8.data(), size, nullptr, nullptr);
-    return utf8;
-  }
-
-  void Fail(const char* what, const std::string& why) {
-    ++s_failures;
-    std::printf("FAILED %s\n%s\n", what, why.c_str());
-    std::fflush(stdout);
-  }
 
   // Links are removed instead of what they lead to
   void Remove(const std::wstring& win32) {
@@ -69,6 +54,10 @@ namespace {
     RemoveDirectoryW(win32.c_str());
   }
 
+  // What the tests leave of the engine
+  class EngineEnds : public testing::Environment {
+    void TearDown() override { EXPECT_TRUE(WaitForEngineToEnd()) << "the engine ends at the end"; }
+  };
 } // namespace
 
 bool test::Eventually(const std::function<bool()>& done, DWORD timeout) {
@@ -80,34 +69,16 @@ bool test::Eventually(const std::function<bool()>& done, DWORD timeout) {
   return true;
 }
 
-void test::Check(const char* what, bool condition) {
-  ++s_checks;
-  if (!condition)
-    Fail(what, "    is not so");
-}
-
-void test::Equal(const char* what, std::wstring_view got, std::wstring_view wanted) {
-  ++s_checks;
-  if (got != wanted)
-    Fail(what, "    wanted [" + ToUtf8(wanted) + "]\n    got    [" + ToUtf8(got) + "]");
-}
-
-void test::Equal(const char* what, NTSTATUS got, NTSTATUS wanted) {
-  ++s_checks;
+testing::AssertionResult test::StatusEq(const char* got_text, const char* wanted_text, NTSTATUS got, NTSTATUS wanted) {
   if (got == wanted)
-    return;
-  char why[64];
-  std::snprintf(why, sizeof(why), "    wanted %08lX\n    got    %08lX", static_cast<ULONG>(wanted), static_cast<ULONG>(got));
-  Fail(what, why);
-}
-
-void test::Equal(const char* what, uint64_t got, uint64_t wanted) {
-  ++s_checks;
-  if (got == wanted)
-    return;
-  char why[96];
-  std::snprintf(why, sizeof(why), "    wanted %llu\n    got    %llu", wanted, got);
-  Fail(what, why);
+    return testing::AssertionSuccess();
+  return testing::AssertionFailure() << std::format(
+           "Expected equality of these values:\n  {}\n    Which is: {:08X}\n  {}\n    Which is: {:08X}",
+           got_text,
+           static_cast<ULONG>(got),
+           wanted_text,
+           static_cast<ULONG>(wanted)
+         );
 }
 
 Scratch::Scratch() {
@@ -116,15 +87,12 @@ Scratch::Scratch() {
   wchar_t temp[MAX_PATH + 1];
   wchar_t temp_long[MAX_PATH + 1];
   if (!GetTempPathW(MAX_PATH + 1, temp) || !GetLongPathNameW(temp, temp_long, MAX_PATH + 1)) {
-    std::printf("No directory for temporary files\n");
-    std::exit(1);
+    ADD_FAILURE() << "No directory for temporary files";
+    return;
   }
-  _win32 = temp_long + (L"HashEngineTests-" + std::to_wstring(GetCurrentProcessId()));
+  _win32 = temp_long + std::format(L"HashEngineTests-{}-{}", GetCurrentProcessId(), s_scratches++);
   Remove(Win32());
-  if (!CreateDirectoryW(Win32().c_str(), nullptr)) {
-    std::printf("Can not make %s\n", ToUtf8(_win32).c_str());
-    std::exit(1);
-  }
+  EXPECT_NE(CreateDirectoryW(Win32().c_str(), nullptr), 0) << "Can not make " << _win32;
 }
 
 Scratch::~Scratch() {
@@ -142,23 +110,23 @@ std::wstring Scratch::Win32(std::wstring_view name) const {
 
 nt::Path Scratch::Path(std::wstring_view name) const {
   nt::Path path;
-  Check("the path of a scratch file", NT_SUCCESS(nt::Path::FromWin32(Win32(name), path)));
+  EXPECT_TRUE(NT_SUCCESS(nt::Path::FromWin32(Win32(name), path))) << "the path of a scratch file";
   return path;
 }
 
 nt::Path Scratch::Resolved(std::wstring_view name) const {
   nt::Path path;
-  Check("the path of a scratch file", NT_SUCCESS(nt::Path::FromWin32(_win32 + L'\\' + std::wstring{name}, path)));
+  EXPECT_TRUE(NT_SUCCESS(nt::Path::FromWin32(_win32 + L'\\' + std::wstring{name}, path))) << "the path of a scratch file";
   return path;
 }
 
 void Scratch::MakeDirectory(std::wstring_view name) const {
-  Check("making a directory", CreateDirectoryW(Win32(name).c_str(), nullptr) != 0);
+  EXPECT_NE(CreateDirectoryW(Win32(name).c_str(), nullptr), 0) << "making a directory";
 }
 
 void Scratch::MakeFile(std::wstring_view name, std::string_view content) const {
   const auto file = CreateFileW(Win32(name).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-  Check("making a file", file != INVALID_HANDLE_VALUE);
+  EXPECT_NE(file, INVALID_HANDLE_VALUE) << "making a file";
   if (file == INVALID_HANDLE_VALUE)
     return;
   // A write takes its size in 32 bits
@@ -166,7 +134,7 @@ void Scratch::MakeFile(std::wstring_view name, std::string_view content) const {
     const auto size = static_cast<DWORD>(part.size());
     DWORD written = 0;
     if (!::WriteFile(file, part.data(), size, &written, nullptr) || written != size) {
-      Check("writing a file", false);
+      ADD_FAILURE() << "writing a file";
       break;
     }
   }
@@ -228,7 +196,7 @@ void test::Tune(const std::function<void(engine::Tuning&)>& change) {
   if (change)
     change(tuning);
   const auto set = Eventually([&] { return engine::SetTuning(tuning); });
-  Check("the engine ends once nothing uses it", set);
+  EXPECT_TRUE(set) << "the engine ends once nothing uses it";
   if (set)
     s_tuning = tuning;
 }
@@ -269,7 +237,7 @@ unsigned test::HandleCount() {
 Run::Run()
     : _event(CreateEventW(nullptr, FALSE, FALSE, nullptr))
     , session(_event) {
-  Check("a session", static_cast<bool>(session));
+  EXPECT_TRUE(static_cast<bool>(session)) << "a session";
 }
 
 Run::~Run() {
@@ -289,7 +257,7 @@ bool Run::Wait(DWORD timeout) {
       return true;
     const auto elapsed = GetTickCount64() - start;
     if (elapsed >= timeout || WaitForSingleObject(_event, static_cast<DWORD>(timeout - elapsed)) != WAIT_OBJECT_0) {
-      Check("the session gets idle in time", false);
+      ADD_FAILURE() << "the session gets idle in time";
       return false;
     }
   }
@@ -365,13 +333,7 @@ int wmain(int argc, wchar_t** argv) {
   if (argc == 4 && argv[1] == std::wstring_view{L"--end-while-hashing"})
     return EndWhileHashing(argv[2], argv[3]);
 
-  TestPort();
-  TestHashing();
-  TestListing();
-  TestSessions();
-  TestWorkers();
-  TestModule();
-  Check("the engine ends at the end", WaitForEngineToEnd());
-  std::printf("%d checks, %d failed\n", s_checks.load(), s_failures.load());
-  return s_failures ? 1 : 0;
+  testing::InitGoogleTest(&argc, argv);
+  testing::AddGlobalTestEnvironment(new EngineEnds);
+  return RUN_ALL_TESTS();
 }

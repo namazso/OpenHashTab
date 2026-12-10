@@ -55,21 +55,27 @@ namespace {
     [[nodiscard]] nt::Path Top() const { return scratch.Path(L"Tree"); }
   };
 
-  void TuneForStages() {
-    Tune([](engine::Tuning& tuning) {
-      tuning.block_size = 4096;
-      tuning.blocks = 8;
-      tuning.read_ahead = 2;
-      for (auto& limits : tuning.devices)
-        limits.streams = 2;
-    });
-  }
+  // The tree, and an engine that reads in small blocks, so that a run through the tree has many stages
+  class Sessions : public EngineTest {
+  protected:
+    void SetUp() override {
+      Tune([](engine::Tuning& tuning) {
+        tuning.block_size = 4096;
+        tuning.blocks = 8;
+        tuning.read_ahead = 2;
+        for (auto& limits : tuning.devices)
+          limits.streams = 2;
+      });
+    }
+
+    const Tree tree;
+  };
 
   // What holds for a run however it went: each file that was discovered is either hashed, and right, or was given
   // up on
   void CheckRun(const char* what, const Run& run, const Tree& tree) {
-    Check(what, run.violations == 0);
-    Check(what, run.AllFinished());
+    EXPECT_EQ(run.violations, 0) << what;
+    EXPECT_TRUE(run.AllFinished()) << what;
     auto right = true;
     for (const auto& [item, file] : run.files) {
       const auto content = tree.contents.find(file.discovered.path.String());
@@ -83,15 +89,15 @@ namespace {
         right = right && file.result.status == STATUS_CANCELLED && file.result.digests[HashAlgorithm::Md5].empty();
       }
     }
-    Check(what, right);
+    EXPECT_TRUE(right) << what;
   }
 
   void CheckComplete(const char* what, const Run& run, const Tree& tree) {
     CheckRun(what, run, tree);
-    Check(what, run.files.size() == tree.contents.size() && run.Count(STATUS_SUCCESS) == tree.contents.size() && run.failed.empty());
+    EXPECT_TRUE(run.files.size() == tree.contents.size() && run.Count(STATUS_SUCCESS) == tree.contents.size() && run.failed.empty()) << what;
   }
 
-  void TestSubmitWhileRunning(const Tree& tree) {
+  TEST_F(Sessions, SubmitWhileRunning) {
     Run run;
     auto discovered = false;
     auto finished = false;
@@ -105,22 +111,22 @@ namespace {
     run.Submit(tree.scratch.Path(Tree::Directory(0)), k_algorithms);
     run.Wait();
     CheckRun("submitted while running", run, tree);
-    Check("submitted while running: all three", run.entered.size() == 2 && run.files.size() == 2 * k_files + 1 && run.failed.empty());
-    Check("submitted while running: the last one", run.files.contains(last) && run.files[last].result.status == STATUS_SUCCESS);
-    Check("submitted while running: idle after all of them", run.idles >= 1);
+    EXPECT_TRUE(run.entered.size() == 2 && run.files.size() == 2 * k_files + 1 && run.failed.empty()) << "submitted while running: all three";
+    EXPECT_TRUE(run.files.contains(last) && run.files[last].result.status == STATUS_SUCCESS) << "submitted while running: the last one";
+    EXPECT_GE(run.idles, 1) << "submitted while running: idle after all of them";
 
     // And once more when it has been idle
     const auto idles = run.idles;
     run.Submit(tree.Top(), k_algorithms);
     run.Wait();
     CheckRun("submitted after being idle", run, tree);
-    Check("submitted after being idle: idle again", run.idles == idles + 1);
-    Check("submitted after being idle: all files", run.files.size() == 2 * k_files + 1 + tree.contents.size());
+    EXPECT_EQ(run.idles, idles + 1) << "submitted after being idle: idle again";
+    EXPECT_EQ(run.files.size(), 2 * k_files + 1 + tree.contents.size()) << "submitted after being idle: all files";
   }
 
   // While there is nothing to do, there are no threads and nothing is open
-  void TestIdle(const Tree& tree) {
-    Check("idle: the engine before this ends", WaitForEngineToEnd());
+  TEST_F(Sessions, Idle) {
+    EXPECT_TRUE(WaitForEngineToEnd()) << "idle: the engine before this ends";
     const auto threads = ThreadCount();
 
     Run run;
@@ -128,8 +134,8 @@ namespace {
     run.Submit(tree.Top(), k_algorithms);
     run.Wait();
     CheckComplete("idle", run, tree);
-    Check("idle: no threads", Eventually([&] { return ThreadCount() <= threads; }));
-    Check("idle: nothing open", Eventually([&] { return HandleCount() <= handles; }));
+    EXPECT_TRUE(Eventually([&] { return ThreadCount() <= threads; })) << "idle: no threads";
+    EXPECT_TRUE(Eventually([&] { return HandleCount() <= handles; })) << "idle: nothing open";
 
     // What is done, or was never there, is not there to give up on
     const auto before = run.files.size();
@@ -137,12 +143,12 @@ namespace {
     run.session.Cancel(run.files.begin()->first);
     run.session.Cancel(123456789);
     Sleep(50);
-    Check("idle: nothing comes of giving up on what is done", run.Pump() && run.files.size() == before && run.violations == 0 && run.idles == 1);
+    EXPECT_TRUE(run.Pump() && run.files.size() == before && run.violations == 0 && run.idles == 1) << "idle: nothing comes of giving up on what is done";
 
     run.Submit(tree.Top(), k_algorithms);
     run.Wait();
-    Check("idle: goes on as before", run.idles == 2 && run.files.size() == 2 * tree.contents.size() && run.Count(STATUS_SUCCESS) == run.files.size());
-    Check("idle: no threads again", Eventually([&] { return ThreadCount() <= threads; }));
+    EXPECT_TRUE(run.idles == 2 && run.files.size() == 2 * tree.contents.size() && run.Count(STATUS_SUCCESS) == run.files.size()) << "idle: goes on as before";
+    EXPECT_TRUE(Eventually([&] { return ThreadCount() <= threads; })) << "idle: no threads again";
   }
 
   // How many events a run through the tree has, to give up at each of them
@@ -156,7 +162,7 @@ namespace {
     return events;
   }
 
-  void TestCancel(const Tree& tree) {
+  TEST_F(Sessions, Cancel) {
     {
       // Before anything came of it
       Run run;
@@ -165,19 +171,19 @@ namespace {
       run.session.Cancel(item);
       run.Wait();
       CheckRun("cancelled at once", run, tree);
-      Check("cancelled at once: told so", run.failed.size() == 1 && run.failed.front().status == STATUS_CANCELLED && run.failed.front().origin == item);
-      Check("cancelled at once: idle", run.idles == 1);
-      Check("cancelled at once: nothing open", Eventually([&] { return HandleCount() <= handles; }));
+      EXPECT_TRUE(run.failed.size() == 1 && run.failed.front().status == STATUS_CANCELLED && run.failed.front().origin == item) << "cancelled at once: told so";
+      EXPECT_EQ(run.idles, 1) << "cancelled at once: idle";
+      EXPECT_TRUE(Eventually([&] { return HandleCount() <= handles; })) << "cancelled at once: nothing open";
 
       // A second time is nothing
       run.session.Cancel(item);
       run.session.Cancel();
-      Check("cancelled twice", run.Pump() && run.failed.size() == 1);
+      EXPECT_TRUE(run.Pump() && run.failed.size() == 1) << "cancelled twice";
     }
 
     // At every stage that shows in the events
     const auto events = CountEvents(tree);
-    Check("there are stages to give up at", events > 3 * tree.contents.size());
+    EXPECT_GT(events, 3 * tree.contents.size()) << "there are stages to give up at";
     for (const auto all : {false, true}) {
       for (size_t stage = 1; stage <= events; ++stage) {
         Run run;
@@ -196,11 +202,11 @@ namespace {
         if (!run.Wait())
           return;
         CheckRun("cancelled at a stage", run, tree);
-        Check("cancelled at a stage: idle once", run.idles == 1);
+        EXPECT_EQ(run.idles, 1) << "cancelled at a stage: idle once";
         // Either all of it was discovered by then, or it is told that not
         const auto told = run.failed.size() == 1 && run.failed.front().status == STATUS_CANCELLED;
-        Check("cancelled at a stage: told unless all was discovered", told ? run.files.size() <= tree.contents.size() : run.files.size() == tree.contents.size() && run.failed.empty());
-        Check("cancelled at a stage: nothing open", Eventually([&] { return HandleCount() <= handles; }));
+        EXPECT_TRUE(told ? run.files.size() <= tree.contents.size() : run.files.size() == tree.contents.size() && run.failed.empty()) << "cancelled at a stage: told unless all was discovered";
+        EXPECT_TRUE(Eventually([&] { return HandleCount() <= handles; })) << "cancelled at a stage: nothing open";
       }
     }
 
@@ -224,21 +230,21 @@ namespace {
         run.Submit(tree.Top(), k_algorithms);
         run.Wait();
         CheckRun("one file cancelled", run, tree);
-        Check("one file cancelled: the others are not", run.files.size() == tree.contents.size() && run.failed.empty());
-        Check("one file cancelled: the others are hashed", run.Count(STATUS_SUCCESS) >= tree.contents.size() - 1);
+        EXPECT_TRUE(run.files.size() == tree.contents.size() && run.failed.empty()) << "one file cancelled: the others are not";
+        EXPECT_GE(run.Count(STATUS_SUCCESS), tree.contents.size() - 1) << "one file cancelled: the others are hashed";
         // It may have been through by the time it was given up on
         if (run.Count(STATUS_CANCELLED) == 1)
-          Check("one file cancelled: the one", run.files[given_up].result.status == STATUS_CANCELLED);
+          EXPECT_STATUS_EQ(run.files[given_up].result.status, STATUS_CANCELLED) << "one file cancelled: the one";
       }
     }
   }
 
-  void TestClose(const Tree& tree) {
-    Check("close: the engine before this ends", WaitForEngineToEnd());
+  TEST_F(Sessions, Close) {
+    EXPECT_TRUE(WaitForEngineToEnd()) << "close: the engine before this ends";
     const auto handles = HandleCount();
     const auto ended = [&](const char* what) {
-      Check(what, WaitForEngineToEnd());
-      Check(what, Eventually([&] { return HandleCount() <= handles; }));
+      EXPECT_TRUE(WaitForEngineToEnd()) << what;
+      EXPECT_TRUE(Eventually([&] { return HandleCount() <= handles; })) << what;
     };
 
     {
@@ -281,22 +287,20 @@ namespace {
         };
         run.Submit(tree.Top(), k_algorithms);
         while (!run.Pump() && !closed)
-          if (WaitForSingleObject(run.Event(), 60000) != WAIT_OBJECT_0) {
-            Check("closed at a stage: gets there", false);
-            return;
-          }
+          if (WaitForSingleObject(run.Event(), 60000) != WAIT_OBJECT_0)
+            FAIL() << "closed at a stage: gets there";
         // Nothing more is to be had, unless it was through before it got to the stage
         std::vector<engine::Event> left;
         if (closed) {
-          Check("closed at a stage: no events", !run.session.Drain(left) && left.empty());
-          Check("closed at a stage: no session", !run.session && run.session.Submit(tree.Top(), {}) == 0);
+          EXPECT_TRUE(!run.session.Drain(left) && left.empty()) << "closed at a stage: no events";
+          EXPECT_TRUE(!run.session && run.session.Submit(tree.Top(), {}) == 0) << "closed at a stage: no session";
         }
       }
       ended("closed at a stage");
     }
   }
 
-  void TestManySessions(const Tree& tree) {
+  TEST_F(Sessions, ManySessions) {
     {
       // Side by side, fetched from one after another
       std::vector<std::unique_ptr<Run>> runs;
@@ -307,7 +311,7 @@ namespace {
       for (const auto [i, run] : std::views::enumerate(runs)) {
         run->Wait();
         CheckRun("many sessions", *run, tree);
-        Check("many sessions: all files", run->files.size() == (i % 3 ? tree.contents.size() : k_files) && run->Count(STATUS_SUCCESS) == run->files.size());
+        EXPECT_TRUE(run->files.size() == (i % 3 ? tree.contents.size() : k_files) && run->Count(STATUS_SUCCESS) == run->files.size()) << "many sessions: all files";
       }
     }
     {
@@ -326,7 +330,7 @@ namespace {
   }
 
   // A session that comes later does not wait for all of what another one has on the device
-  void TestFairness() {
+  TEST_F(Sessions, Fairness) {
     Tune([](engine::Tuning& tuning) {
       tuning.block_size = 64 * 1024;
       tuning.quantum = 1 << 20;
@@ -355,23 +359,21 @@ namespace {
       first_done = first.Pump() || first_done;
       if (started && second.Pump())
         break;
-      if (WaitForMultipleObjects(2, events, FALSE, 60000) == WAIT_TIMEOUT) {
-        Check("fairness: gets there", false);
-        return;
-      }
+      if (WaitForMultipleObjects(2, events, FALSE, 60000) == WAIT_TIMEOUT)
+        FAIL() << "fairness: gets there";
     }
-    Check("fairness: the one that came later is through", second.files.size() == 1 && second.Count(STATUS_SUCCESS) == 1);
-    Check("fairness: before the one that was there is", !first_done && first.files.size() == 1 && !first.files.begin()->second.finished);
-    Check("fairness: which is on its way", first.files.begin()->second.hashed < long_one.size());
+    EXPECT_TRUE(second.files.size() == 1 && second.Count(STATUS_SUCCESS) == 1) << "fairness: the one that came later is through";
+    EXPECT_TRUE(!first_done && first.files.size() == 1 && !first.files.begin()->second.finished) << "fairness: before the one that was there is";
+    EXPECT_LT(first.files.begin()->second.hashed, long_one.size()) << "fairness: which is on its way";
 
     first.Wait();
     const auto file = first.files.begin()->second;
-    Check("fairness: the one that was there gets through as well", file.result.status == STATUS_SUCCESS && HasDigest(file.result.digests, HashAlgorithm::Sha256, long_one));
-    Check("fairness: as events are to be", first.violations == 0 && second.violations == 0);
+    EXPECT_TRUE(file.result.status == STATUS_SUCCESS && HasDigest(file.result.digests, HashAlgorithm::Sha256, long_one)) << "fairness: the one that was there gets through as well";
+    EXPECT_TRUE(first.violations == 0 && second.violations == 0) << "fairness: as events are to be";
   }
 
   // With as few blocks as there can be, and with more read ahead than there are blocks
-  void TestFewBlocks(const Tree& tree) {
+  TEST_F(Sessions, FewBlocks) {
     Tune([](engine::Tuning& tuning) {
       tuning.block_size = 4096;
       tuning.blocks = 1;
@@ -402,7 +404,7 @@ namespace {
   }
 
   // What a device with one place sees to first: all there is to list, or the files that were found so far
-  void TestListingsOrReads(const Tree& tree) {
+  TEST_F(Sessions, ListingsOrReads) {
     for (const auto listings_first : {true, false}) {
       Tune([&](engine::Tuning& tuning) {
         tuning.block_size = 4096;
@@ -428,9 +430,9 @@ namespace {
       run.Wait();
       CheckComplete("listings or reads first", run, tree);
       if (listings_first)
-        Check("listings first: all is found before any of it is read", last_discovered < first_hashed);
+        EXPECT_LT(last_discovered, first_hashed) << "listings first: all is found before any of it is read";
       else
-        Check("reads first: what was found is read before all is found", first_hashed < last_discovered);
+        EXPECT_LT(first_hashed, last_discovered) << "reads first: what was found is read before all is found";
     }
   }
 
@@ -439,7 +441,7 @@ namespace {
   }
 
   // Told by a message, as a window is
-  void TestWindow(const Tree& tree) {
+  TEST_F(Sessions, Window) {
     constexpr UINT k_message = WM_APP + 7;
     WNDCLASSW window_class{};
     window_class.lpfnWndProc = &WindowProc;
@@ -447,13 +449,11 @@ namespace {
     window_class.lpszClassName = L"HashEngineTests";
     RegisterClassW(&window_class);
     const auto window = CreateWindowExW(0, window_class.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, window_class.hInstance, nullptr);
-    Check("a window", window != nullptr);
-    if (!window)
-      return;
+    ASSERT_NE(window, nullptr) << "a window";
 
     {
       engine::Session session{window, k_message, 0x1234, 0x5678};
-      Check("window: a session", static_cast<bool>(session));
+      EXPECT_TRUE(static_cast<bool>(session)) << "window: a session";
       session.Submit(tree.Top(), {k_algorithms, 0});
 
       SetTimer(window, 1, 60000, nullptr);
@@ -481,32 +481,32 @@ namespace {
         }
       }
       KillTimer(window, 1);
-      Check("window: idle", idle);
-      Check("window: all files", finished == tree.contents.size());
-      Check("window: told as asked for", as_asked);
-      Check("window: told for as long as there are events", told >= 3 * tree.contents.size() / 8);
+      EXPECT_TRUE(idle) << "window: idle";
+      EXPECT_EQ(finished, tree.contents.size()) << "window: all files";
+      EXPECT_TRUE(as_asked) << "window: told as asked for";
+      EXPECT_GE(told, 3 * tree.contents.size() / 8) << "window: told for as long as there are events";
     }
     DestroyWindow(window);
     UnregisterClassW(window_class.lpszClassName, window_class.hInstance);
   }
 
-  void TestNoSession(const Tree& tree) {
+  TEST_F(Sessions, NoSession) {
     engine::Session none;
     std::vector<engine::Event> events{engine::SessionIdle{}};
-    Check("no session", !none);
-    Check("no session: nothing is submitted", none.Submit(tree.Top(), {k_algorithms, 0}) == 0);
+    EXPECT_FALSE(none) << "no session";
+    EXPECT_EQ(none.Submit(tree.Top(), {k_algorithms, 0}), 0) << "no session: nothing is submitted";
     none.Cancel();
     none.Cancel(1);
-    Check("no session: no events", !none.Drain(events) && events.empty());
+    EXPECT_TRUE(!none.Drain(events) && events.empty()) << "no session: no events";
     none.Close();
 
     const auto event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     {
       engine::Session first{event};
-      Check("moved session: there is one", static_cast<bool>(first));
+      EXPECT_TRUE(static_cast<bool>(first)) << "moved session: there is one";
       first.Submit(tree.scratch.Path(L"Tree\\At the top.bin"), {k_algorithms, 0});
       auto second = std::move(first);
-      Check("moved session: in the one it was moved to", !first && second); // NOLINT(bugprone-use-after-move)
+      EXPECT_TRUE(!first && second) << "moved session: in the one it was moved to"; // NOLINT(bugprone-use-after-move)
 
       size_t finished = 0;
       auto idle = false;
@@ -517,17 +517,17 @@ namespace {
           idle = idle || std::holds_alternative<engine::SessionIdle>(one);
         }
       }
-      Check("moved session: goes on", idle && finished == 1);
+      EXPECT_TRUE(idle && finished == 1) << "moved session: goes on";
 
       // The handle that was given is not needed anymore
-      Check("no event: no session", !engine::Session{static_cast<HANDLE>(nullptr)});
+      EXPECT_FALSE(engine::Session{static_cast<HANDLE>(nullptr)}) << "no event: no session";
     }
     CloseHandle(event);
   }
 
   // All of the above at random, for a while
-  void TestAtRandom(const Tree& tree) {
-    Check("at random: the engine before this ends", WaitForEngineToEnd());
+  TEST_F(Sessions, AtRandom) {
+    EXPECT_TRUE(WaitForEngineToEnd()) << "at random: the engine before this ends";
     const auto handles = HandleCount();
     {
       std::vector<std::unique_ptr<Run>> runs;
@@ -577,24 +577,7 @@ namespace {
         CheckRun("at random", *run, tree);
       }
     }
-    Check("at random: the engine ends", WaitForEngineToEnd());
-    Check("at random: nothing open", Eventually([&] { return HandleCount() <= handles; }));
+    EXPECT_TRUE(WaitForEngineToEnd()) << "at random: the engine ends";
+    EXPECT_TRUE(Eventually([&] { return HandleCount() <= handles; })) << "at random: nothing open";
   }
 } // namespace
-
-void test::TestSessions() {
-  const Tree tree;
-  TuneForStages();
-  TestNoSession(tree);
-  TestSubmitWhileRunning(tree);
-  TestIdle(tree);
-  TestCancel(tree);
-  TestClose(tree);
-  TestManySessions(tree);
-  TestWindow(tree);
-  TestAtRandom(tree);
-  TestFewBlocks(tree);
-  TestListingsOrReads(tree);
-  TestFairness();
-  Tune();
-}

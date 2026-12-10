@@ -24,7 +24,7 @@ add_executable(HashEngineTests
         TestWorkers.cpp
         )
 
-target_link_libraries(HashEngineTests PRIVATE HashEngine phnt)
+target_link_libraries(HashEngineTests PRIVATE HashEngine phnt GTest::gtest)
 
 # An engine in a module, as the one of the shell extension is, for the tests to load and unload
 add_library(HashEngineTestModule MODULE Module.cpp)
@@ -33,4 +33,4 @@ target_link_libraries(HashEngineTestModule PRIVATE HashEngine)
 
 add_dependencies(HashEngineTests HashEngineTestModule)
 
-add_test(NAME HashEngine COMMAND HashEngineTests)
+gtest_discover_tests(HashEngineTests TEST_PREFIX HashEngine.)

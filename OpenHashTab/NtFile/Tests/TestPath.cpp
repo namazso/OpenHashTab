@@ -21,29 +21,29 @@ using namespace test;
 namespace {
   nt::Path Make(std::wstring_view win32) {
     nt::Path path;
-    Check("a path to test with", NT_SUCCESS(nt::Path::FromWin32(win32, path)));
+    EXPECT_TRUE(NT_SUCCESS(nt::Path::FromWin32(win32, path))) << "a path to test with";
     return path;
   }
 
   void Win32(const char* what, std::wstring_view win32, std::wstring_view wanted) {
     nt::Path path;
-    Equal(what, nt::Path::FromWin32(win32, path), STATUS_SUCCESS);
-    Equal(what, path.String(), wanted);
+    EXPECT_STATUS_EQ(nt::Path::FromWin32(win32, path), STATUS_SUCCESS) << what;
+    EXPECT_EQ(path.String(), wanted) << what;
   }
 
   void NotWin32(const char* what, std::wstring_view win32) {
     nt::Path path;
-    Check(what, !NT_SUCCESS(nt::Path::FromWin32(win32, path)));
-    Check(what, path.IsEmpty());
+    EXPECT_FALSE(NT_SUCCESS(nt::Path::FromWin32(win32, path))) << what;
+    EXPECT_TRUE(path.IsEmpty()) << what;
   }
 
   void Resolved(const char* what, const nt::Path& directory, std::wstring_view name, std::wstring_view wanted) {
     nt::Path path;
-    Equal(what, directory.Resolve(name, path), STATUS_SUCCESS);
-    Equal(what, path.String(), wanted);
+    EXPECT_STATUS_EQ(directory.Resolve(name, path), STATUS_SUCCESS) << what;
+    EXPECT_EQ(path.String(), wanted) << what;
   }
 
-  void TestFromWin32() {
+  TEST(Path, FromWin32) {
     Win32("drive", L"C:\\dir\\file.txt", L"\\??\\C:\\dir\\file.txt");
     Win32("drive in lower case", L"c:\\dir", L"\\??\\C:\\dir");
     Win32("root", L"C:\\", L"\\??\\C:\\");
@@ -90,58 +90,58 @@ namespace {
     Win32("long, as it is", L"\\\\?\\" + long_nt.substr(4), long_nt);
   }
 
-  void TestToWin32() {
-    Equal("drive", Make(L"c:/dir/file").ToWin32(), L"C:\\dir\\file");
-    Equal("root", Make(L"C:\\").ToWin32(), L"C:\\");
-    Equal("share", Make(L"\\\\server\\share\\dir").ToWin32(), L"\\\\server\\share\\dir");
-    Equal("root of a share", Make(L"\\\\server\\share").ToWin32(), L"\\\\server\\share\\");
-    Equal("volume", Make(L"\\\\?\\Volume{0}\\x").ToWin32(), L"\\\\?\\Volume{0}\\x");
-    Equal("nothing", nt::Path{}.ToWin32(), L"");
+  TEST(Path, ToWin32) {
+    EXPECT_EQ(Make(L"c:/dir/file").ToWin32(), L"C:\\dir\\file") << "drive";
+    EXPECT_EQ(Make(L"C:\\").ToWin32(), L"C:\\") << "root";
+    EXPECT_EQ(Make(L"\\\\server\\share\\dir").ToWin32(), L"\\\\server\\share\\dir") << "share";
+    EXPECT_EQ(Make(L"\\\\server\\share").ToWin32(), L"\\\\server\\share\\") << "root of a share";
+    EXPECT_EQ(Make(L"\\\\?\\Volume{0}\\x").ToWin32(), L"\\\\?\\Volume{0}\\x") << "volume";
+    EXPECT_EQ(nt::Path{}.ToWin32(), L"") << "nothing";
   }
 
-  void TestParts() {
+  TEST(Path, Parts) {
     const auto file = Make(L"C:\\dir\\sub\\file.txt");
-    Check("not a root", !file.IsRoot());
-    Equal("name", file.Name(), L"file.txt");
-    Equal("parent", file.Parent().String(), L"\\??\\C:\\dir\\sub");
-    Equal("parent of a directory of the root", Make(L"C:\\dir").Parent().String(), L"\\??\\C:\\");
-    Equal("child", (file.Parent() / L"other").String(), L"\\??\\C:\\dir\\sub\\other");
-    Equal("root of a file", file.Root().String(), L"\\??\\C:\\");
-    Check("root of a file is a root", file.Root().IsRoot());
+    EXPECT_FALSE(file.IsRoot()) << "not a root";
+    EXPECT_EQ(file.Name(), L"file.txt") << "name";
+    EXPECT_EQ(file.Parent().String(), L"\\??\\C:\\dir\\sub") << "parent";
+    EXPECT_EQ(Make(L"C:\\dir").Parent().String(), L"\\??\\C:\\") << "parent of a directory of the root";
+    EXPECT_EQ((file.Parent() / L"other").String(), L"\\??\\C:\\dir\\sub\\other") << "child";
+    EXPECT_EQ(file.Root().String(), L"\\??\\C:\\") << "root of a file";
+    EXPECT_TRUE(file.Root().IsRoot()) << "root of a file is a root";
 
     const auto root = Make(L"C:\\");
-    Check("root", root.IsRoot());
-    Equal("name of a root", root.Name(), L"");
-    Equal("parent of a root", root.Parent().String(), root.String());
-    Equal("root of a root", root.Root().String(), root.String());
-    Equal("child of a root", (root / L"dir").String(), L"\\??\\C:\\dir");
+    EXPECT_TRUE(root.IsRoot()) << "root";
+    EXPECT_EQ(root.Name(), L"") << "name of a root";
+    EXPECT_EQ(root.Parent().String(), root.String()) << "parent of a root";
+    EXPECT_EQ(root.Root().String(), root.String()) << "root of a root";
+    EXPECT_EQ((root / L"dir").String(), L"\\??\\C:\\dir") << "child of a root";
 
     const auto share = Make(L"\\\\server\\share\\dir");
-    Equal("name on a share", share.Name(), L"dir");
-    Check("root of a share", share.Parent().IsRoot());
-    Equal("parent of the root of a share", share.Parent().Parent().String(), L"\\??\\UNC\\server\\share\\");
-    Equal("root on a share", (share / L"sub").Root().String(), L"\\??\\UNC\\server\\share\\");
+    EXPECT_EQ(share.Name(), L"dir") << "name on a share";
+    EXPECT_TRUE(share.Parent().IsRoot()) << "root of a share";
+    EXPECT_EQ(share.Parent().Parent().String(), L"\\??\\UNC\\server\\share\\") << "parent of the root of a share";
+    EXPECT_EQ((share / L"sub").Root().String(), L"\\??\\UNC\\server\\share\\") << "root on a share";
 
-    Check("nothing", nt::Path{}.IsEmpty());
-    Check("something", !root.IsEmpty());
-    Check("same", Make(L"c:/dir/") == Make(L"C:\\dir"));
-    Check("other", !(Make(L"C:\\dir") == Make(L"C:\\Dir")));
+    EXPECT_TRUE(nt::Path{}.IsEmpty()) << "nothing";
+    EXPECT_FALSE(root.IsEmpty()) << "something";
+    EXPECT_EQ(Make(L"c:/dir/"), Make(L"C:\\dir")) << "same";
+    EXPECT_FALSE(Make(L"C:\\dir") == Make(L"C:\\Dir")) << "other";
   }
 
-  void TestRelativeTo() {
+  TEST(Path, RelativeTo) {
     const auto file = Make(L"C:\\dir\\sub\\file.txt");
-    Equal("to the directory", file.RelativeTo(Make(L"C:\\dir\\sub")).value_or(L"?"), L"file.txt");
-    Equal("to one above", file.RelativeTo(Make(L"C:\\dir")).value_or(L"?"), L"sub\\file.txt");
-    Equal("to the root", file.RelativeTo(Make(L"C:\\")).value_or(L"?"), L"dir\\sub\\file.txt");
-    Check("to itself", !file.RelativeTo(file));
-    Check("to what is below", !Make(L"C:\\dir").RelativeTo(file));
-    Check("to what is next to it", !Make(L"C:\\dir\\subway").RelativeTo(Make(L"C:\\dir\\sub")));
-    Check("to another drive", !file.RelativeTo(Make(L"D:\\")));
-    Check("to nothing", !file.RelativeTo(nt::Path{}));
-    Equal("on a share", Make(L"\\\\server\\share\\a\\b").RelativeTo(Make(L"\\\\server\\share")).value_or(L"?"), L"a\\b");
+    EXPECT_EQ(file.RelativeTo(Make(L"C:\\dir\\sub")).value_or(L"?"), L"file.txt") << "to the directory";
+    EXPECT_EQ(file.RelativeTo(Make(L"C:\\dir")).value_or(L"?"), L"sub\\file.txt") << "to one above";
+    EXPECT_EQ(file.RelativeTo(Make(L"C:\\")).value_or(L"?"), L"dir\\sub\\file.txt") << "to the root";
+    EXPECT_FALSE(file.RelativeTo(file)) << "to itself";
+    EXPECT_FALSE(Make(L"C:\\dir").RelativeTo(file)) << "to what is below";
+    EXPECT_FALSE(Make(L"C:\\dir\\subway").RelativeTo(Make(L"C:\\dir\\sub"))) << "to what is next to it";
+    EXPECT_FALSE(file.RelativeTo(Make(L"D:\\"))) << "to another drive";
+    EXPECT_FALSE(file.RelativeTo(nt::Path{})) << "to nothing";
+    EXPECT_EQ(Make(L"\\\\server\\share\\a\\b").RelativeTo(Make(L"\\\\server\\share")).value_or(L"?"), L"a\\b") << "on a share";
   }
 
-  void TestResolve() {
+  TEST(Path, Resolve) {
     const auto directory = Make(L"C:\\base\\dir");
     Resolved("name", directory, L"file.txt", L"\\??\\C:\\base\\dir\\file.txt");
     Resolved("backslash", directory, L"sub\\file.txt", L"\\??\\C:\\base\\dir\\sub\\file.txt");
@@ -186,18 +186,10 @@ namespace {
     Resolved("on a drive, from a share", share, L"C:file", L"\\??\\C:\\file");
 
     nt::Path path;
-    Check("nothing", !NT_SUCCESS(directory.Resolve(L"", path)));
-    Check("null character", !NT_SUCCESS(directory.Resolve(L"a\0b"sv, path)));
-    Check("full, with what is not a path", !NT_SUCCESS(directory.Resolve(L"\\\\?\\", path)));
-    Check("in no directory", !NT_SUCCESS(nt::Path{}.Resolve(L"file", path)));
-    Check("nothing was resolved", path.IsEmpty());
+    EXPECT_FALSE(NT_SUCCESS(directory.Resolve(L"", path))) << "nothing";
+    EXPECT_FALSE(NT_SUCCESS(directory.Resolve(L"a\0b"sv, path))) << "null character";
+    EXPECT_FALSE(NT_SUCCESS(directory.Resolve(L"\\\\?\\", path))) << "full, with what is not a path";
+    EXPECT_FALSE(NT_SUCCESS(nt::Path{}.Resolve(L"file", path))) << "in no directory";
+    EXPECT_TRUE(path.IsEmpty()) << "nothing was resolved";
   }
 } // namespace
-
-void test::TestPath() {
-  TestFromWin32();
-  TestToWin32();
-  TestParts();
-  TestRelativeTo();
-  TestResolve();
-}

@@ -20,6 +20,8 @@
 using namespace test;
 
 namespace {
+  using Hashing = EngineTest;
+
   HashAlgorithm::Selection All() {
     HashAlgorithm::Selection algorithms;
     algorithms.fill(true);
@@ -28,53 +30,53 @@ namespace {
 
   // The only file of a run, if it is one that was hashed
   const Run::File* Only(const Run& run) {
-    Check("one file", run.files.size() == 1);
-    Check("as events are to be", run.violations == 0);
-    Check("nothing failed", run.failed.empty());
+    EXPECT_EQ(run.files.size(), 1) << "one file";
+    EXPECT_EQ(run.violations, 0) << "as events are to be";
+    EXPECT_TRUE(run.failed.empty()) << "nothing failed";
     if (run.files.size() != 1)
       return nullptr;
     const auto& file = run.files.begin()->second;
-    Check("finished", file.finished);
+    EXPECT_TRUE(file.finished) << "finished";
     return &file;
   }
 
-  void TestOneFile() {
+  TEST_F(Hashing, OneFile) {
     const Scratch scratch;
     const auto content = Content(3000, 1);
     scratch.MakeFile(L"File.bin", content);
 
     Run run;
     const auto item = run.Submit(scratch.Path(L"File.bin"), Algorithms({HashAlgorithm::Crc32, HashAlgorithm::Md5, HashAlgorithm::Sha256}));
-    Check("something was submitted", item != 0);
+    EXPECT_NE(item, 0) << "something was submitted";
     run.Wait();
-    Check("idle once", run.idles == 1);
-    Check("no directory", run.entered.empty());
+    EXPECT_EQ(run.idles, 1) << "idle once";
+    EXPECT_TRUE(run.entered.empty()) << "no directory";
 
     const auto file = Only(run);
     if (!file)
       return;
-    Check("it is what was submitted", file->discovered.item == item && file->discovered.origin == item);
-    Equal("path", file->discovered.path.String(), scratch.Path(L"File.bin").String());
-    Equal("size", file->discovered.size, content.size());
-    Check("attributes", (file->discovered.attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_ARCHIVE)) == FILE_ATTRIBUTE_ARCHIVE);
+    EXPECT_TRUE(file->discovered.item == item && file->discovered.origin == item) << "it is what was submitted";
+    EXPECT_EQ(file->discovered.path.String(), scratch.Path(L"File.bin").String()) << "path";
+    EXPECT_EQ(file->discovered.size, content.size()) << "size";
+    EXPECT_EQ(file->discovered.attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_ARCHIVE), FILE_ATTRIBUTE_ARCHIVE) << "attributes";
 
     WIN32_FILE_ATTRIBUTE_DATA data{};
     GetFileAttributesExW(scratch.Win32(L"File.bin").c_str(), GetFileExInfoStandard, &data);
     const auto created = static_cast<int64_t>(data.ftCreationTime.dwHighDateTime) << 32 | data.ftCreationTime.dwLowDateTime;
-    Check("time it was created", file->discovered.creation_time == created && created != 0);
+    EXPECT_TRUE(file->discovered.creation_time == created && created != 0) << "time it was created";
 
-    Equal("status", file->result.status, STATUS_SUCCESS);
-    Equal("all of it is hashed", file->result.bytes, content.size());
-    Check("CRC32", HasDigest(file->result.digests, HashAlgorithm::Crc32, content));
-    Check("MD5", HasDigest(file->result.digests, HashAlgorithm::Md5, content));
-    Check("SHA-256", HasDigest(file->result.digests, HashAlgorithm::Sha256, content));
-    Check("nothing of what was not asked for", file->result.digests[HashAlgorithm::Sha1].empty());
-    Check("nothing of what there is not", file->result.digests[HashAlgorithm::k_count].empty());
-    Check("no content", !file->result.content);
+    EXPECT_STATUS_EQ(file->result.status, STATUS_SUCCESS) << "status";
+    EXPECT_EQ(file->result.bytes, content.size()) << "all of it is hashed";
+    EXPECT_TRUE(HasDigest(file->result.digests, HashAlgorithm::Crc32, content)) << "CRC32";
+    EXPECT_TRUE(HasDigest(file->result.digests, HashAlgorithm::Md5, content)) << "MD5";
+    EXPECT_TRUE(HasDigest(file->result.digests, HashAlgorithm::Sha256, content)) << "SHA-256";
+    EXPECT_TRUE(file->result.digests[HashAlgorithm::Sha1].empty()) << "nothing of what was not asked for";
+    EXPECT_TRUE(file->result.digests[HashAlgorithm::k_count].empty()) << "nothing of what there is not";
+    EXPECT_FALSE(file->result.content) << "no content";
   }
 
   // Files of sizes around those of the blocks they are read in, with all algorithms
-  void TestSizes() {
+  TEST_F(Hashing, Sizes) {
     constexpr size_t k_block = 4096;
     Tune([](engine::Tuning& tuning) {
       tuning.block_size = k_block;
@@ -94,22 +96,22 @@ namespace {
     for (const auto& [name, content] : contents)
       run.Submit(scratch.Path(name), All());
     run.Wait();
-    Check("sizes: as events are to be", run.violations == 0 && run.failed.empty());
-    Check("sizes: all files", run.files.size() == std::size(sizes));
+    EXPECT_TRUE(run.violations == 0 && run.failed.empty()) << "sizes: as events are to be";
+    EXPECT_EQ(run.files.size(), std::size(sizes)) << "sizes: all files";
 
     for (const auto& [name, content] : contents) {
       const auto file = run.Find(name);
-      Check("sizes: discovered", file != nullptr);
+      EXPECT_NE(file, nullptr) << "sizes: discovered";
       if (!file)
         continue;
-      Equal("sizes: status", file->result.status, STATUS_SUCCESS);
-      Equal("sizes: all of it is hashed", file->result.bytes, content.size());
+      EXPECT_STATUS_EQ(file->result.status, STATUS_SUCCESS) << "sizes: status";
+      EXPECT_EQ(file->result.bytes, content.size()) << "sizes: all of it is hashed";
       for (const auto& algorithm : HashAlgorithm::All())
-        Check(algorithm.name, HasDigest(file->result.digests, algorithm.id, content));
+        EXPECT_TRUE(HasDigest(file->result.digests, algorithm.id, content)) << algorithm.name;
     }
   }
 
-  void TestContent() {
+  TEST_F(Hashing, Content) {
     const Scratch scratch;
     const auto little = Content(5000, 2);
     const auto big = Content(10000, 3);
@@ -127,8 +129,8 @@ namespace {
       run.Submit(scratch.Path(L"Small.bin"), Algorithms({HashAlgorithm::Sha1}), 8192);
       run.Wait();
       if (const auto file = Only(run)) {
-        Check("content: of a file that is small enough", same(file->result, little));
-        Check("content: and its digest", HasDigest(file->result.digests, HashAlgorithm::Sha1, little));
+        EXPECT_TRUE(same(file->result, little)) << "content: of a file that is small enough";
+        EXPECT_TRUE(HasDigest(file->result.digests, HashAlgorithm::Sha1, little)) << "content: and its digest";
       }
     }
     {
@@ -136,9 +138,9 @@ namespace {
       run.Submit(scratch.Path(L"Small.bin"), {}, little.size());
       run.Wait();
       if (const auto file = Only(run)) {
-        Check("content: of a file that is as big as may be", same(file->result, little));
-        Equal("content: read without anything to hash", file->result.bytes, little.size());
-        Check("content: no digests", file->result.digests[HashAlgorithm::Sha1].empty());
+        EXPECT_TRUE(same(file->result, little)) << "content: of a file that is as big as may be";
+        EXPECT_EQ(file->result.bytes, little.size()) << "content: read without anything to hash";
+        EXPECT_TRUE(file->result.digests[HashAlgorithm::Sha1].empty()) << "content: no digests";
       }
     }
     {
@@ -146,8 +148,8 @@ namespace {
       run.Submit(scratch.Path(L"Large.bin"), Algorithms({HashAlgorithm::Sha1}), 8192);
       run.Wait();
       if (const auto file = Only(run)) {
-        Check("content: not of a file that is larger", !file->result.content);
-        Check("content: which is still hashed", HasDigest(file->result.digests, HashAlgorithm::Sha1, big));
+        EXPECT_FALSE(file->result.content) << "content: not of a file that is larger";
+        EXPECT_TRUE(HasDigest(file->result.digests, HashAlgorithm::Sha1, big)) << "content: which is still hashed";
       }
     }
     {
@@ -155,8 +157,8 @@ namespace {
       run.Submit(scratch.Path(L"Large.bin"), {}, 8192);
       run.Wait();
       if (const auto file = Only(run)) {
-        Check("content: a file that is larger is not read for it", !file->result.content && file->result.bytes == 0);
-        Equal("content: which is no failure", file->result.status, STATUS_SUCCESS);
+        EXPECT_TRUE(!file->result.content && file->result.bytes == 0) << "content: a file that is larger is not read for it";
+        EXPECT_STATUS_EQ(file->result.status, STATUS_SUCCESS) << "content: which is no failure";
       }
     }
     {
@@ -164,20 +166,20 @@ namespace {
       run.Submit(scratch.Path(L"Empty.bin"), {}, 8192);
       run.Wait();
       if (const auto file = Only(run))
-        Check("content: of an empty file", file->result.content && file->result.content->empty());
+        EXPECT_TRUE(file->result.content && file->result.content->empty()) << "content: of an empty file";
     }
     {
       Run run;
       run.Submit(scratch.Path(L"Dir"), Algorithms({HashAlgorithm::Sha1}), 8192);
       run.Wait();
       if (const auto file = Only(run)) {
-        Check("content: not of the files of a directory", !file->result.content);
-        Check("content: which are hashed", HasDigest(file->result.digests, HashAlgorithm::Sha1, little));
+        EXPECT_FALSE(file->result.content) << "content: not of the files of a directory";
+        EXPECT_TRUE(HasDigest(file->result.digests, HashAlgorithm::Sha1, little)) << "content: which are hashed";
       }
     }
   }
 
-  void TestNothingAskedFor() {
+  TEST_F(Hashing, NothingAskedFor) {
     const Scratch scratch;
     scratch.MakeFile(L"File.bin", "content");
     scratch.MakeDirectory(L"Dir");
@@ -188,17 +190,17 @@ namespace {
     run.Submit(scratch.Path(L"File.bin"), {});
     run.Submit(scratch.Path(L"Dir"), {});
     run.Wait();
-    Check("nothing asked for: as events are to be", run.violations == 0 && run.failed.empty() && run.idles == 1);
-    Check("nothing asked for: both are discovered", run.files.size() == 2 && run.Find(L"File.bin") && run.Find(L"Dir\\Below.bin"));
+    EXPECT_TRUE(run.violations == 0 && run.failed.empty() && run.idles == 1) << "nothing asked for: as events are to be";
+    EXPECT_TRUE(run.files.size() == 2 && run.Find(L"File.bin") && run.Find(L"Dir\\Below.bin")) << "nothing asked for: both are discovered";
     for (const auto& [item, file] : run.files) {
-      Equal("nothing asked for: finished", file.result.status, STATUS_SUCCESS);
-      Check("nothing asked for: nothing hashed", file.result.bytes == 0 && file.result.digests[HashAlgorithm::Md5].empty());
+      EXPECT_STATUS_EQ(file.result.status, STATUS_SUCCESS) << "nothing asked for: finished";
+      EXPECT_TRUE(file.result.bytes == 0 && file.result.digests[HashAlgorithm::Md5].empty()) << "nothing asked for: nothing hashed";
     }
-    Check("nothing asked for: nothing read", engine::GetStatistics().reads == before.reads);
+    EXPECT_EQ(engine::GetStatistics().reads, before.reads) << "nothing asked for: nothing read";
   }
 
   // A file that changes after it was found in its directory is hashed as it is when it is opened
-  void TestChangedSize() {
+  TEST_F(Hashing, ChangedSize) {
     Tune([](engine::Tuning& tuning) {
       tuning.block_size = 4096;
       tuning.read_ahead = 1;
@@ -224,16 +226,16 @@ namespace {
     run.Wait();
 
     const auto file = run.Find(L"B grows.bin");
-    Check("changed size: discovered", file != nullptr && run.violations == 0);
+    EXPECT_TRUE(file != nullptr && run.violations == 0) << "changed size: discovered";
     if (!file)
       return;
-    Equal("changed size: discovered with the size it had", file->discovered.size, 1000);
-    Equal("changed size: hashed with the size it has", file->result.bytes, grown.size());
-    Check("changed size: hashed as it is", HasDigest(file->result.digests, HashAlgorithm::Sha256, grown));
+    EXPECT_EQ(file->discovered.size, 1000) << "changed size: discovered with the size it had";
+    EXPECT_EQ(file->result.bytes, grown.size()) << "changed size: hashed with the size it has";
+    EXPECT_TRUE(HasDigest(file->result.digests, HashAlgorithm::Sha256, grown)) << "changed size: hashed as it is";
   }
 
   // A part of a file that someone else has locked can not be read
-  void TestLockedRange() {
+  TEST_F(Hashing, LockedRange) {
     constexpr size_t k_block = 4096;
     Tune([](engine::Tuning& tuning) {
       tuning.block_size = k_block;
@@ -253,16 +255,16 @@ namespace {
     );
     OVERLAPPED range{};
     range.Offset = 5 * k_block + 100;
-    Check("locking a range", LockFileEx(locker, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 10, 0, &range) != 0);
+    EXPECT_NE(LockFileEx(locker, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 10, 0, &range), 0) << "locking a range";
 
     {
       Run run;
       run.Submit(scratch.Path(L"Locked.bin"), Algorithms({HashAlgorithm::Md5, HashAlgorithm::Sha256}));
       run.Wait();
       if (const auto file = Only(run)) {
-        Equal("locked range: the file fails with what the read failed with", file->result.status, STATUS_FILE_LOCK_CONFLICT);
-        Check("locked range: no digests", file->result.digests[HashAlgorithm::Md5].empty());
-        Check("locked range: hashed up to before it at most", file->result.bytes <= 5 * k_block && file->result.bytes % k_block == 0);
+        EXPECT_STATUS_EQ(file->result.status, STATUS_FILE_LOCK_CONFLICT) << "locked range: the file fails with what the read failed with";
+        EXPECT_TRUE(file->result.digests[HashAlgorithm::Md5].empty()) << "locked range: no digests";
+        EXPECT_TRUE(file->result.bytes <= 5 * k_block && file->result.bytes % k_block == 0) << "locked range: hashed up to before it at most";
       }
     }
     CloseHandle(locker);
@@ -271,9 +273,9 @@ namespace {
   // The file system of the pipes answers at once, so asking it is over by the time the call returns. That is the
   // other way for an operation to end than the one that the files on a disk take here. Nothing is asked of the
   // pipes themselves, which are not opened then.
-  void TestImmediate() {
+  TEST_F(Hashing, Immediate) {
     nt::Path pipes;
-    Equal("the path of the pipes", nt::Path::FromWin32(L"\\\\.\\pipe\\", pipes), STATUS_SUCCESS);
+    EXPECT_STATUS_EQ(nt::Path::FromWin32(L"\\\\.\\pipe\\", pipes), STATUS_SUCCESS) << "the path of the pipes";
 
     const auto before = engine::GetStatistics();
     Run run;
@@ -281,24 +283,12 @@ namespace {
     run.Wait();
     const auto after = engine::GetStatistics();
 
-    Check("immediate: as events are to be", run.violations == 0 && run.idles == 1);
-    Check("immediate: gone into", run.entered.size() == 1 && run.entered.front().path == pipes);
-    Check("immediate: there are pipes", !run.files.empty());
-    Check("immediate: of which nothing is asked", run.Count(STATUS_SUCCESS) == run.files.size());
-    Check("immediate: by queries", after.queries > before.queries);
-    Equal("immediate: none of which the port told of", after.immediate - before.immediate, after.queries - before.queries);
-    Equal("immediate: and nothing was opened but the directory and what it is on", after.opens - before.opens, 1);
+    EXPECT_TRUE(run.violations == 0 && run.idles == 1) << "immediate: as events are to be";
+    EXPECT_TRUE(run.entered.size() == 1 && run.entered.front().path == pipes) << "immediate: gone into";
+    EXPECT_FALSE(run.files.empty()) << "immediate: there are pipes";
+    EXPECT_EQ(run.Count(STATUS_SUCCESS), run.files.size()) << "immediate: of which nothing is asked";
+    EXPECT_GT(after.queries, before.queries) << "immediate: by queries";
+    EXPECT_EQ(after.immediate - before.immediate, after.queries - before.queries) << "immediate: none of which the port told of";
+    EXPECT_EQ(after.opens - before.opens, 1) << "immediate: and nothing was opened but the directory and what it is on";
   }
 } // namespace
-
-void test::TestHashing() {
-  Tune();
-  TestOneFile();
-  TestContent();
-  TestNothingAskedFor();
-  TestSizes();
-  TestChangedSize();
-  TestLockedRange();
-  TestImmediate();
-  Tune();
-}

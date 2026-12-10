@@ -21,20 +21,19 @@
 #include <HashEngine.h>
 #include <Tuning.h>
 
+#include <gtest/gtest.h>
+
 #include <functional>
 #include <map>
 #include <string>
 #include <string_view>
 #include <vector>
 
+// EXPECT_EQ for statuses, which are printed in hex as they are known by
+#define EXPECT_STATUS_EQ(got, wanted) EXPECT_PRED_FORMAT2(::test::StatusEq, got, wanted)
+
 namespace test {
-  void Check(const char* what, bool condition);
-
-  void Equal(const char* what, std::wstring_view got, std::wstring_view wanted);
-
-  void Equal(const char* what, NTSTATUS got, NTSTATUS wanted);
-
-  void Equal(const char* what, uint64_t got, uint64_t wanted);
+  testing::AssertionResult StatusEq(const char* got_text, const char* wanted_text, NTSTATUS got, NTSTATUS wanted);
 
   // A directory for the files of a test, which is removed with all that is in it at the end
   class Scratch {
@@ -152,12 +151,14 @@ namespace test {
     void Note(const engine::Event& event);
   };
 
-  void TestPort();
-  void TestHashing();
-  void TestListing();
-  void TestSessions();
-  void TestWorkers();
-  void TestModule();
+  // For tests of the engine, which start with the numbers that it has by itself
+  class EngineTest : public testing::Test {
+  protected:
+    // Over the private Run of testing::Test, which the tests would find first
+    using Run = test::Run;
+
+    void SetUp() override { Tune(); }
+  };
 
   // What a process does that the tests start to see it end in the middle of hashing what is at the path, with
   // the engine that is here or with that of the module. It does not return unless it fails to get there.

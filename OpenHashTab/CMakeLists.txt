@@ -36,7 +36,27 @@ FetchContent_Declare(
         URL_HASH SHA256=af663dcb8a49f472be11864e22b55e6501b4b6bbe7f7b0d8a51a20cfa9b2a522
 )
 
-FetchContent_MakeAvailable(phnt tiny-json)
+FetchContent_Declare(
+        googletest
+        URL https://github.com/google/googletest/releases/download/v1.18.0/googletest-1.18.0.tar.gz
+        URL_HASH SHA256=6e3191c1455468b3fc35a417fb565c1c5071aee1b7e7f85e30cf48a98d37d8b5
+        EXCLUDE_FROM_ALL
+        SYSTEM
+)
+
+set(BUILD_GMOCK OFF)
+set(INSTALL_GTEST OFF)
+
+FetchContent_MakeAvailable(phnt tiny-json googletest)
+
+# Tests register themselves with the constructors of globals
+target_compile_options(gtest INTERFACE -Wno-global-constructors)
+
+include(GoogleTest)
+
+# Finding the tests means running them, which the build can not do for every processor it builds for, so ctest
+# does it before it runs them
+set(CMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE PRE_TEST)
 
 target_compile_definitions(phnt INTERFACE PHNT_VERSION=PHNT_WINDOWS_7)
 

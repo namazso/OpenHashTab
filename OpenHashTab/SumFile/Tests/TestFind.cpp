@@ -25,7 +25,7 @@ namespace {
     return digits | std::views::chunk(size) | std::views::join_with(between) | std::ranges::to<std::string>();
   }
 
-  void TestWords() {
+  TEST(Find, Words) {
     // 128 bytes, which is the most that a digest can have
     const auto longest = k_sha512 + k_blake2b;
     Find("digest", k_sha256, k_sha256);
@@ -49,7 +49,7 @@ namespace {
     Find("in a longer word", "x" + k_md5 + " " + k_md5 + "y " + k_md5 + "_ _" + k_md5 + " 0x" + k_md5);
   }
 
-  void TestGroups() {
+  TEST(Find, Groups) {
     // 128 bytes, which is the most that a digest can have
     const auto longest = k_sha512 + k_blake2b;
     Find("bytes", Groups(k_md5, 2), k_md5);
@@ -100,8 +100,3 @@ namespace {
     Find("digits that could go with either case", "ab 12 EF 01 23", "12ef0123");
   }
 } // namespace
-
-void test::TestFind() {
-  TestWords();
-  TestGroups();
-}

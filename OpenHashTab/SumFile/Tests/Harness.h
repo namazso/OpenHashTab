@@ -16,7 +16,10 @@
 #pragma once
 #include <SumFile.h>
 
+#include <gtest/gtest.h>
+
 #include <concepts>
+#include <source_location>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -25,6 +28,17 @@ namespace test {
   using sumfile::Algorithm;
   using sumfile::Format;
   using sumfile::Options;
+
+  // The name of a case, and where it is. Made from the name where it is given, so that failures point there
+  // instead of into the harness.
+  struct What {
+    const char* name;
+    std::source_location where;
+
+    What(const char* name, std::source_location where = std::source_location::current()) // NOLINT(google-explicit-constructor)
+        : name(name)
+        , where(where) {}
+  };
 
   struct Sum {
     // In UTF-8, whatever the encoding of the input was
@@ -43,55 +57,46 @@ namespace test {
 
   Parsed Parse(std::string_view bytes, const Options& options = {});
 
-  void AcceptAll(const Options& options, const char* what, std::string_view text, Format format, const std::vector<Sum>& sums);
+  void AcceptAll(const Options& options, What what, std::string_view text, Format format, const std::vector<Sum>& sums);
 
-  void AcceptAllBytes(const Options& options, const char* what, std::string_view bytes, Format format, const std::vector<Sum>& sums);
+  void AcceptAllBytes(const Options& options, What what, std::string_view bytes, Format format, const std::vector<Sum>& sums);
 
   // The text is UTF-8 with "\n" at the end of its lines. It is also tried with the other line ends and in the
   // other encodings, with and without a byte order mark, and has to come out the same in all of them.
   template <std::same_as<Sum>... Sums>
-  void Accept(const char* what, std::string_view text, Format format, const Sums&... sums) {
+  void Accept(What what, std::string_view text, Format format, const Sums&... sums) {
     AcceptAll({}, what, text, format, {sums...});
   }
 
   template <std::same_as<Sum>... Sums>
-  void AcceptWith(const Options& options, const char* what, std::string_view text, Format format, const Sums&... sums) {
+  void AcceptWith(const Options& options, What what, std::string_view text, Format format, const Sums&... sums) {
     AcceptAll(options, what, text, format, {sums...});
   }
 
-  void Reject(const char* what, std::string_view text, const Options& options = {});
+  void Reject(What what, std::string_view text, const Options& options = {});
 
   // The same for input that is to be taken as it is
   template <std::same_as<Sum>... Sums>
-  void AcceptBytes(const char* what, std::string_view bytes, Format format, const Sums&... sums) {
+  void AcceptBytes(What what, std::string_view bytes, Format format, const Sums&... sums) {
     AcceptAllBytes({}, what, bytes, format, {sums...});
   }
 
   template <std::same_as<Sum>... Sums>
-  void AcceptBytesWith(const Options& options, const char* what, std::string_view bytes, Format format, const Sums&... sums) {
+  void AcceptBytesWith(const Options& options, What what, std::string_view bytes, Format format, const Sums&... sums) {
     AcceptAllBytes(options, what, bytes, format, {sums...});
   }
 
-  void RejectBytes(const char* what, std::string_view bytes, const Options& options = {});
+  void RejectBytes(What what, std::string_view bytes, const Options& options = {});
 
-  void FindAll(const char* what, std::string_view text, const std::vector<std::string>& digests);
+  void FindAll(What what, std::string_view text, const std::vector<std::string>& digests);
 
   // What FindDigests is to find in the text, in lower case hex. The text is UTF-8 and is also tried as UTF-16.
   template <std::convertible_to<std::string>... Digests>
-  void Find(const char* what, std::string_view text, const Digests&... digests) {
+  void Find(What what, std::string_view text, const Digests&... digests) {
     FindAll(what, text, {std::string(digests)...});
   }
-
-  void Check(const char* what, bool condition);
 
   std::string ToUtf16(std::string_view utf8, bool big_endian, bool mark);
 
   constexpr Options k_lenient{.lenient = true, .limits = {}};
-
-  void TestFind();
-  void TestSums();
-  void TestOthers();
-  void TestTables();
-  void TestLimits();
-  void TestTools();
 } // namespace test

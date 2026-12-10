@@ -21,7 +21,7 @@ using namespace test;
 namespace {
   using A = Algorithm;
 
-  void TestUntagged() {
+  TEST(Sums, Untagged) {
     Accept("md5sum, text and binary", k_md5 + "  a.txt\n" + k_sha1 + " *b.bin\n", Format::Sums, Sum{"a.txt", A::Unknown, k_md5}, Sum{"b.bin", A::Unknown, k_sha1});
     Accept("md5 -r", k_md5 + " a.txt\n", Format::Sums, Sum{"a.txt", A::Unknown, k_md5});
     Accept("upper case", Upper(k_sha256) + " *A.TXT\n", Format::Sums, Sum{"A.TXT", A::Unknown, k_sha256});
@@ -59,7 +59,7 @@ namespace {
     Reject("prose", "The quick brown fox jumps over the lazy dog.\n");
   }
 
-  void TestEscaped() {
+  TEST(Sums, Escaped) {
     Accept("escaped name", "\\" + k_md5 + "  a\\\\b\\nc\\rd.txt\n", Format::Sums, Sum{"a\\b\nc\rd.txt", A::Unknown, k_md5});
     Accept("md5sum on Windows", "\\" + k_md5 + " *C:\\\\Users\\\\me\\\\a.txt\n", Format::Sums, Sum{"C:\\Users\\me\\a.txt", A::Unknown, k_md5});
     Accept("escaped and tagged", "\\MD5 (a\\\\b) = " + k_md5 + "\n", Format::Sums, Sum{"a\\b", A::Md5, k_md5});
@@ -68,7 +68,7 @@ namespace {
     Reject("only the mark", "\\\n");
   }
 
-  void TestTagged() {
+  TEST(Sums, Tagged) {
     Accept("BSD", "MD5 (a.txt) = " + k_md5 + "\nSHA256 (b (1).txt) = " + k_sha256 + "\n", Format::Sums, Sum{"a.txt", A::Md5, k_md5}, Sum{"b (1).txt", A::Sha256, k_sha256});
     Accept(
       "openssl dgst",
@@ -100,7 +100,7 @@ namespace {
     Reject("not closed", "MD5 (a.txt = " + k_md5 + "\n");
   }
 
-  void TestEncodings() {
+  TEST(Sums, Encodings) {
     Accept(
       "base64",
       k_sha256_base64 + "  a.txt\n" + k_md5_hello_base64 + " *b.txt\n" + k_crc32_hello_base64 + "  c\n",
@@ -145,7 +145,7 @@ namespace {
     Reject("algorithm in front of the digest of another", "md5:" + k_sha1 + "  a.txt\n");
   }
 
-  void TestHints() {
+  TEST(Sums, Hints) {
     Accept(
       "corz checksum",
       "# made with checksum.. point-and-click hashing for windows (64-bit edition).\n# from corz.org.. http://corz.org/windows/software/checksum/\n#\n#md5#a.txt#2010.07.28@13.45:52\n" + k_md5 + " *a.txt\n#sha1#a.txt#2010.07.28@13.45:52\n" + k_sha1 + " *a.txt\n",
@@ -208,7 +208,7 @@ namespace {
     Reject("ExactFile with the digest of another algorithm", k_md5 + " ?SHA256*a.txt\n");
   }
 
-  void TestSeveralDigests() {
+  TEST(Sums, SeveralDigests) {
     Accept("fciv", "//\n// File Checksum Integrity Verifier version 2.05.\n//\n" + k_md5 + " c:\\dir\\a.txt\n", Format::Sums, Sum{"c:\\dir\\a.txt", A::Unknown, k_md5});
     Accept(
       "fciv -both",
@@ -227,7 +227,7 @@ namespace {
     );
   }
 
-  void TestSigned() {
+  TEST(Sums, Signed) {
     const std::string signature =
       "-----BEGIN PGP SIGNATURE-----\nVersion: GnuPG v2\n\niQEzBAEBCAAdFiEE\n=abcd\n-----END PGP SIGNATURE-----\n";
     Accept("signed in clear text", "-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA256\n\n" + k_sha256 + " *a.iso\n" + signature, Format::Sums, Sum{"a.iso", A::Unknown, k_sha256});
@@ -260,13 +260,3 @@ namespace {
     Reject("only a certificate, skipping lines", certificate, k_lenient);
   }
 } // namespace
-
-void test::TestSums() {
-  TestUntagged();
-  TestEscaped();
-  TestTagged();
-  TestEncodings();
-  TestHints();
-  TestSeveralDigests();
-  TestSigned();
-}

@@ -26,6 +26,7 @@ target_link_libraries(FileListTests PRIVATE
         HashEngine
         NtFile
         SumFile
+        GTest::gtest_main
         )
 
 target_compile_definitions(FileListTests PRIVATE
@@ -35,4 +36,4 @@ target_compile_definitions(FileListTests PRIVATE
 
 target_precompile_headers(FileListTests PRIVATE ../stdafx.h)
 
-add_test(NAME FileList COMMAND FileListTests)
+gtest_discover_tests(FileListTests)

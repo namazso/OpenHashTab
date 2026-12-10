@@ -20,15 +20,16 @@
 
 #include <NtFile.h>
 
+#include <gtest/gtest.h>
+
 #include <string>
 #include <string_view>
 
+// EXPECT_EQ for statuses, which are printed in hex as they are known by
+#define EXPECT_STATUS_EQ(got, wanted) EXPECT_PRED_FORMAT2(::test::StatusEq, got, wanted)
+
 namespace test {
-  void Check(const char* what, bool condition);
-
-  void Equal(const char* what, std::wstring_view got, std::wstring_view wanted);
-
-  void Equal(const char* what, NTSTATUS got, NTSTATUS wanted);
+  testing::AssertionResult StatusEq(const char* got_text, const char* wanted_text, NTSTATUS got, NTSTATUS wanted);
 
   // A directory for the files of a test, which is removed with all that is in it at the end
   class Scratch {
@@ -54,7 +55,4 @@ namespace test {
     // Whether it could be made, which takes a privilege for a symbolic link
     [[nodiscard]] bool MakeLink(std::wstring_view name, std::wstring_view target, const wchar_t* kind) const;
   };
-
-  void TestPath();
-  void TestFile();
 } // namespace test

@@ -24,6 +24,6 @@ add_executable(SumFileTests
         TestTools.cpp
         )
 
-target_link_libraries(SumFileTests PRIVATE SumFile)
+target_link_libraries(SumFileTests PRIVATE SumFile GTest::gtest_main)
 
-add_test(NAME SumFile COMMAND SumFileTests)
+gtest_discover_tests(SumFileTests TEST_PREFIX SumFile.)

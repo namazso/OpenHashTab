@@ -22,6 +22,8 @@
 using namespace test;
 
 namespace {
+  using Listing = EngineTest;
+
   const auto k_sha256 = Algorithms({HashAlgorithm::Sha256});
 
   // The file that was discovered by exactly this path
@@ -39,7 +41,7 @@ namespace {
            && HasDigest(file->result.digests, HashAlgorithm::Sha256, content);
   }
 
-  void TestTree() {
+  TEST_F(Listing, Tree) {
     const Scratch scratch;
     scratch.MakeDirectory(L"Tree");
     scratch.MakeDirectory(L"Tree\\Sub");
@@ -62,28 +64,28 @@ namespace {
     // Not by the name that it has
     const auto item = run.Submit(scratch.Path(L"TREE"), k_sha256);
     run.Wait();
-    Check("tree: as events are to be", run.violations == 0 && run.failed.empty() && run.idles == 1);
-    Check("tree: gone into", run.entered.size() == 1 && run.entered.front().item == item);
+    EXPECT_TRUE(run.violations == 0 && run.failed.empty() && run.idles == 1) << "tree: as events are to be";
+    EXPECT_TRUE(run.entered.size() == 1 && run.entered.front().item == item) << "tree: gone into";
     if (!run.entered.empty())
-      Equal("tree: by the name that it has", run.entered.front().path.String(), scratch.Path(L"Tree").String());
-    Check("tree: all that is in it", run.files.size() == contents.size());
+      EXPECT_EQ(run.entered.front().path.String(), scratch.Path(L"Tree").String()) << "tree: by the name that it has";
+    EXPECT_EQ(run.files.size(), contents.size()) << "tree: all that is in it";
     for (const auto& [name, content] : contents)
-      Check("tree: file", Hashed(run, scratch.Path(name), content));
+      EXPECT_TRUE(Hashed(run, scratch.Path(name), content)) << "tree: file";
     for (const auto& [id, file] : run.files) {
-      Check("tree: found below what was submitted", file.discovered.origin == item && id != item);
-      Check("tree: size as the directory has it", file.discovered.size == file.result.bytes);
-      Check("tree: no directory", !(file.discovered.attributes & FILE_ATTRIBUTE_DIRECTORY));
+      EXPECT_TRUE(file.discovered.origin == item && id != item) << "tree: found below what was submitted";
+      EXPECT_EQ(file.discovered.size, file.result.bytes) << "tree: size as the directory has it";
+      EXPECT_FALSE(file.discovered.attributes & FILE_ATTRIBUTE_DIRECTORY) << "tree: no directory";
     }
 
     // A directory with nothing in it
     Run empty;
     empty.Submit(scratch.Path(L"Tree\\Empty"), k_sha256);
     empty.Wait();
-    Check("empty directory: gone into", empty.entered.size() == 1 && empty.files.empty() && empty.failed.empty());
-    Check("empty directory: idle", empty.idles == 1 && empty.violations == 0);
+    EXPECT_TRUE(empty.entered.size() == 1 && empty.files.empty() && empty.failed.empty()) << "empty directory: gone into";
+    EXPECT_TRUE(empty.idles == 1 && empty.violations == 0) << "empty directory: idle";
   }
 
-  void TestLinks() {
+  TEST_F(Listing, Links) {
     const Scratch scratch;
     scratch.MakeDirectory(L"Tree");
     scratch.MakeDirectory(L"Tree\\Sub");
@@ -115,16 +117,16 @@ namespace {
       Run run;
       run.Submit(scratch.Path(L"Tree"), k_sha256);
       run.Wait();
-      Check("links in a directory: as events are to be", run.violations == 0 && run.failed.empty());
-      Check("links in a directory: not followed", run.files.size() == 2u + hard_link);
-      Check("links in a directory: file", Hashed(run, scratch.Path(L"Tree\\File.bin"), file));
-      Check("links in a directory: file below", Hashed(run, scratch.Path(L"Tree\\Sub\\Below.bin"), below));
+      EXPECT_TRUE(run.violations == 0 && run.failed.empty()) << "links in a directory: as events are to be";
+      EXPECT_EQ(run.files.size(), 2u + hard_link) << "links in a directory: not followed";
+      EXPECT_TRUE(Hashed(run, scratch.Path(L"Tree\\File.bin"), file)) << "links in a directory: file";
+      EXPECT_TRUE(Hashed(run, scratch.Path(L"Tree\\Sub\\Below.bin"), below)) << "links in a directory: file below";
       if (hard_link) {
-        Check("another name of a file: hashed as well", Hashed(run, scratch.Path(L"Tree\\Sub\\Hard link.bin"), file));
+        EXPECT_TRUE(Hashed(run, scratch.Path(L"Tree\\Sub\\Hard link.bin"), file)) << "another name of a file: hashed as well";
         const auto one = At(run, scratch.Path(L"Tree\\File.bin"));
         const auto other = At(run, scratch.Path(L"Tree\\Sub\\Hard link.bin"));
-        Check("another name of a file: the same file", one && other && one->discovered.file_id == other->discovered.file_id && one->discovered.file_id != 0);
-        Equal("another name of a file: read once", engine::GetStatistics().bytes - before.bytes, file.size() + below.size());
+        EXPECT_TRUE(one && other && one->discovered.file_id == other->discovered.file_id && one->discovered.file_id != 0) << "another name of a file: the same file";
+        EXPECT_EQ(engine::GetStatistics().bytes - before.bytes, file.size() + below.size()) << "another name of a file: read once";
       }
     }
 
@@ -132,10 +134,10 @@ namespace {
       Run run;
       const auto item = run.Submit(scratch.Path(L"Tree\\Junction"), k_sha256);
       run.Wait();
-      Check("junction that was submitted: gone into", run.entered.size() == 1 && run.entered.front().item == item && run.failed.empty());
+      EXPECT_TRUE(run.entered.size() == 1 && run.entered.front().item == item && run.failed.empty()) << "junction that was submitted: gone into";
       if (!run.entered.empty())
-        Equal("junction that was submitted: by its own path", run.entered.front().path.String(), scratch.Path(L"Tree\\Junction").String());
-      Check("junction that was submitted: what it leads to", run.files.size() == 1 && Hashed(run, scratch.Path(L"Tree\\Junction\\Elsewhere.bin"), elsewhere));
+        EXPECT_EQ(run.entered.front().path.String(), scratch.Path(L"Tree\\Junction").String()) << "junction that was submitted: by its own path";
+      EXPECT_TRUE(run.files.size() == 1 && Hashed(run, scratch.Path(L"Tree\\Junction\\Elsewhere.bin"), elsewhere)) << "junction that was submitted: what it leads to";
     }
 
     if (junction) {
@@ -145,25 +147,25 @@ namespace {
       run.Submit(scratch.Path(L"Tree\\Junction"), k_sha256);
       run.Submit(scratch.Path(L"Other"), k_sha256);
       run.Wait();
-      Check("two ways to a file: both paths", run.files.size() == 2 && run.violations == 0);
-      Check("two ways to a file: through the junction", Hashed(run, scratch.Path(L"Tree\\Junction\\Elsewhere.bin"), elsewhere));
-      Check("two ways to a file: directly", Hashed(run, scratch.Path(L"Other\\Elsewhere.bin"), elsewhere));
-      Equal("two ways to a file: read once", engine::GetStatistics().bytes - before.bytes, elsewhere.size());
+      EXPECT_TRUE(run.files.size() == 2 && run.violations == 0) << "two ways to a file: both paths";
+      EXPECT_TRUE(Hashed(run, scratch.Path(L"Tree\\Junction\\Elsewhere.bin"), elsewhere)) << "two ways to a file: through the junction";
+      EXPECT_TRUE(Hashed(run, scratch.Path(L"Other\\Elsewhere.bin"), elsewhere)) << "two ways to a file: directly";
+      EXPECT_EQ(engine::GetStatistics().bytes - before.bytes, elsewhere.size()) << "two ways to a file: read once";
     }
 
     if (file_link) {
       Run run;
       const auto item = run.Submit(scratch.Path(L"Tree\\File link.bin"), k_sha256);
       run.Wait();
-      Check("link to a file that was submitted: followed", run.files.size() == 1 && Hashed(run, scratch.Path(L"Tree\\File link.bin"), elsewhere));
-      Check("link to a file that was submitted: is what was submitted", run.files.begin()->first == item);
+      EXPECT_TRUE(run.files.size() == 1 && Hashed(run, scratch.Path(L"Tree\\File link.bin"), elsewhere)) << "link to a file that was submitted: followed";
+      EXPECT_EQ(run.files.begin()->first, item) << "link to a file that was submitted: is what was submitted";
     }
 
     if (directory_link) {
       Run run;
       run.Submit(scratch.Path(L"Tree\\Directory link"), k_sha256);
       run.Wait();
-      Check("link to a directory that was submitted: followed", run.files.size() == 1 && Hashed(run, scratch.Path(L"Tree\\Directory link\\Elsewhere.bin"), elsewhere));
+      EXPECT_TRUE(run.files.size() == 1 && Hashed(run, scratch.Path(L"Tree\\Directory link\\Elsewhere.bin"), elsewhere)) << "link to a directory that was submitted: followed";
     }
 
     if (loop) {
@@ -171,14 +173,14 @@ namespace {
       Run run;
       run.Submit(scratch.Path(L"Tree\\Sub\\Loop"), k_sha256);
       run.Wait();
-      Check("loop that was submitted: gone into once", run.files.size() == 2u + hard_link && run.violations == 0);
-      Check("loop that was submitted: file", Hashed(run, scratch.Path(L"Tree\\Sub\\Loop\\File.bin"), file));
-      Check("loop that was submitted: file below", Hashed(run, scratch.Path(L"Tree\\Sub\\Loop\\Sub\\Below.bin"), below));
+      EXPECT_TRUE(run.files.size() == 2u + hard_link && run.violations == 0) << "loop that was submitted: gone into once";
+      EXPECT_TRUE(Hashed(run, scratch.Path(L"Tree\\Sub\\Loop\\File.bin"), file)) << "loop that was submitted: file";
+      EXPECT_TRUE(Hashed(run, scratch.Path(L"Tree\\Sub\\Loop\\Sub\\Below.bin"), below)) << "loop that was submitted: file below";
     }
   }
 
   // Paths are told by the names that the file system has, however they were asked for
-  void TestSpellings() {
+  TEST_F(Listing, Spellings) {
     const Scratch scratch;
     scratch.MakeDirectory(L"Some Directory");
     const auto content = Content(50000, 8);
@@ -189,7 +191,7 @@ namespace {
       Run run;
       run.Submit(scratch.Path(L"SOME DIRECTORY\\a FILE with A long NAME.bin"), k_sha256);
       run.Wait();
-      Check("other case: hashed", run.files.size() == 1 && Hashed(run, real, content));
+      EXPECT_TRUE(run.files.size() == 1 && Hashed(run, real, content)) << "other case: hashed";
     }
 
     // Only where the volume makes short names
@@ -200,7 +202,7 @@ namespace {
       Run run;
       run.Submit(by_short_names, k_sha256);
       run.Wait();
-      Check("short names: hashed", run.files.size() == 1 && Hashed(run, real, content));
+      EXPECT_TRUE(run.files.size() == 1 && Hashed(run, real, content)) << "short names: hashed";
     } else {
       std::printf("Not tested: short names\n");
     }
@@ -214,14 +216,14 @@ namespace {
       run.Submit(scratch.Resolved(L"Some Directory\\.\\..\\Some Directory\\A file with a long name.bin"), k_sha256);
       run.Submit(scratch.Path(L"SOME DIRECTORY"), k_sha256);
       run.Wait();
-      Check("several ways to write a path: each has its file", run.files.size() == 4 && run.violations == 0);
+      EXPECT_TRUE(run.files.size() == 4 && run.violations == 0) << "several ways to write a path: each has its file";
       for (const auto& [item, file] : run.files) {
-        Equal("several ways to write a path: by the names it has", file.discovered.path.String(), real.String());
-        Equal("several ways to write a path: status", file.result.status, STATUS_SUCCESS);
-        Check("several ways to write a path: digest", HasDigest(file.result.digests, HashAlgorithm::Sha256, content));
-        Equal("several ways to write a path: all of it", file.hashed, content.size());
+        EXPECT_EQ(file.discovered.path.String(), real.String()) << "several ways to write a path: by the names it has";
+        EXPECT_STATUS_EQ(file.result.status, STATUS_SUCCESS) << "several ways to write a path: status";
+        EXPECT_TRUE(HasDigest(file.result.digests, HashAlgorithm::Sha256, content)) << "several ways to write a path: digest";
+        EXPECT_EQ(file.hashed, content.size()) << "several ways to write a path: all of it";
       }
-      Equal("several ways to write a path: read once", engine::GetStatistics().bytes - before.bytes, content.size());
+      EXPECT_EQ(engine::GetStatistics().bytes - before.bytes, content.size()) << "several ways to write a path: read once";
     }
 
     {
@@ -232,15 +234,15 @@ namespace {
       run.Wait();
       run.Submit(scratch.Path(L"some directory"), k_sha256);
       run.Wait();
-      Check("a file that is done already: each has its file", run.files.size() == 2 && run.violations == 0 && run.idles == 2);
+      EXPECT_TRUE(run.files.size() == 2 && run.violations == 0 && run.idles == 2) << "a file that is done already: each has its file";
       for (const auto& [item, file] : run.files)
-        Check("a file that is done already: digest", file.result.status == STATUS_SUCCESS && HasDigest(file.result.digests, HashAlgorithm::Sha256, content));
-      Equal("a file that is done already: read once", engine::GetStatistics().bytes - before.bytes, content.size());
+        EXPECT_TRUE(file.result.status == STATUS_SUCCESS && HasDigest(file.result.digests, HashAlgorithm::Sha256, content)) << "a file that is done already: digest";
+      EXPECT_EQ(engine::GetStatistics().bytes - before.bytes, content.size()) << "a file that is done already: read once";
     }
   }
 
   // What is asked for of a file that is read already may be less, but not more
-  void TestOtherAlgorithms() {
+  TEST_F(Listing, OtherAlgorithms) {
     // One after another, so that they come in the order they are submitted in
     Tune([](engine::Tuning& tuning) {
       for (auto& limits : tuning.devices)
@@ -259,21 +261,20 @@ namespace {
       const auto one = run.Submit(real, Algorithms({HashAlgorithm::Md5}));
       const auto other = run.Submit(real, Algorithms({HashAlgorithm::Sha1}));
       run.Wait();
-      Check("other algorithms: each has its file", run.files.size() == 3 && run.violations == 0);
+      EXPECT_TRUE(run.files.size() == 3 && run.violations == 0) << "other algorithms: each has its file";
       if (run.files.size() == 3) {
         const auto& with_both = run.files[both].result.digests;
         const auto& with_one = run.files[one].result.digests;
         const auto& with_other = run.files[other].result.digests;
-        Check("other algorithms: both", HasDigest(with_both, HashAlgorithm::Md5, content) && HasDigest(with_both, HashAlgorithm::Sha256, content));
-        Check("other algorithms: one of them", HasDigest(with_one, HashAlgorithm::Md5, content) && with_one[HashAlgorithm::Sha256].empty());
-        Check("other algorithms: another", HasDigest(with_other, HashAlgorithm::Sha1, content) && with_other[HashAlgorithm::Md5].empty());
+        EXPECT_TRUE(HasDigest(with_both, HashAlgorithm::Md5, content) && HasDigest(with_both, HashAlgorithm::Sha256, content)) << "other algorithms: both";
+        EXPECT_TRUE(HasDigest(with_one, HashAlgorithm::Md5, content) && with_one[HashAlgorithm::Sha256].empty()) << "other algorithms: one of them";
+        EXPECT_TRUE(HasDigest(with_other, HashAlgorithm::Sha1, content) && with_other[HashAlgorithm::Md5].empty()) << "other algorithms: another";
       }
-      Equal("other algorithms: read once for those that are had, and once more for the other", engine::GetStatistics().bytes - before.bytes, 2 * content.size());
+      EXPECT_EQ(engine::GetStatistics().bytes - before.bytes, 2 * content.size()) << "other algorithms: read once for those that are had, and once more for the other";
     }
-    Tune();
   }
 
-  void TestFailures() {
+  TEST_F(Listing, Failures) {
     const Scratch scratch;
     scratch.MakeDirectory(L"Tree");
     scratch.MakeDirectory(L"Tree\\Locked");
@@ -293,23 +294,23 @@ namespace {
       Run run;
       const auto item = run.Submit(scratch.Path(L"TREE\\Missing.bin"), k_sha256);
       run.Wait();
-      Check("missing file: nothing but that", run.files.empty() && run.entered.empty() && run.failed.size() == 1 && run.idles == 1);
+      EXPECT_TRUE(run.files.empty() && run.entered.empty() && run.failed.size() == 1 && run.idles == 1) << "missing file: nothing but that";
       // The names on the way to it are those that there are
-      Equal("missing file: status", failed_with(run, scratch.Path(L"Tree\\Missing.bin")), STATUS_OBJECT_NAME_NOT_FOUND);
-      Check("missing file: of what was submitted", !run.failed.empty() && run.failed.front().origin == item);
+      EXPECT_STATUS_EQ(failed_with(run, scratch.Path(L"Tree\\Missing.bin")), STATUS_OBJECT_NAME_NOT_FOUND) << "missing file: status";
+      EXPECT_TRUE(!run.failed.empty() && run.failed.front().origin == item) << "missing file: of what was submitted";
     }
     {
       Run run;
       run.Submit(scratch.Path(L"Tree\\Missing\\Deep\\File.bin"), k_sha256);
       run.Wait();
-      Check("missing directory: nothing but that", run.files.empty() && run.failed.size() == 1);
-      Equal("missing directory: status", failed_with(run, scratch.Path(L"Tree\\Missing\\Deep\\File.bin")), STATUS_OBJECT_PATH_NOT_FOUND);
+      EXPECT_TRUE(run.files.empty() && run.failed.size() == 1) << "missing directory: nothing but that";
+      EXPECT_STATUS_EQ(failed_with(run, scratch.Path(L"Tree\\Missing\\Deep\\File.bin")), STATUS_OBJECT_PATH_NOT_FOUND) << "missing directory: status";
     }
     {
       Run run;
       run.Submit(scratch.Path(L"Tree\\File.bin\\Below a file"), k_sha256);
       run.Wait();
-      Check("below a file: fails", run.files.empty() && run.failed.size() == 1 && !NT_SUCCESS(run.failed.front().status));
+      EXPECT_TRUE(run.files.empty() && run.failed.size() == 1 && !NT_SUCCESS(run.failed.front().status)) << "below a file: fails";
     }
     {
       // One of several does not keep the others from being hashed
@@ -317,13 +318,13 @@ namespace {
       run.Submit(scratch.Path(L"Tree\\Missing.bin"), k_sha256);
       run.Submit(scratch.Path(L"Tree\\File.bin"), k_sha256);
       run.Wait();
-      Check("missing file among others: fails", run.failed.size() == 1 && run.idles == 1);
-      Check("missing file among others: the other is hashed", run.files.size() == 1 && Hashed(run, scratch.Path(L"Tree\\File.bin"), content));
+      EXPECT_TRUE(run.failed.size() == 1 && run.idles == 1) << "missing file among others: fails";
+      EXPECT_TRUE(run.files.size() == 1 && Hashed(run, scratch.Path(L"Tree\\File.bin"), content)) << "missing file among others: the other is hashed";
     }
 
     // Someone else has the file, and does not share it
     const auto in_use = CreateFileW(scratch.Win32(L"Tree\\In use.bin").c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
-    Check("opening a file for nobody else", in_use != INVALID_HANDLE_VALUE);
+    EXPECT_NE(in_use, INVALID_HANDLE_VALUE) << "opening a file for nobody else";
     const auto unreadable = scratch.Deny(L"Tree\\Unreadable.bin", L"R");
     const auto locked = scratch.Deny(L"Tree\\Locked", L"RD");
     if (!unreadable || !locked)
@@ -333,28 +334,28 @@ namespace {
       Run run;
       const auto item = run.Submit(scratch.Path(L"Tree"), k_sha256);
       run.Wait();
-      Check("failures in a tree: as events are to be", run.violations == 0 && run.idles == 1);
-      Check("failures in a tree: gone into", run.entered.size() == 1);
-      Check("failures in a tree: the others are hashed", Hashed(run, scratch.Path(L"Tree\\File.bin"), content) && Hashed(run, scratch.Path(L"Tree\\Sub\\Below.bin"), content));
+      EXPECT_TRUE(run.violations == 0 && run.idles == 1) << "failures in a tree: as events are to be";
+      EXPECT_EQ(run.entered.size(), 1) << "failures in a tree: gone into";
+      EXPECT_TRUE(Hashed(run, scratch.Path(L"Tree\\File.bin"), content) && Hashed(run, scratch.Path(L"Tree\\Sub\\Below.bin"), content)) << "failures in a tree: the others are hashed";
 
       const auto used = At(run, scratch.Path(L"Tree\\In use.bin"));
-      Check("file in use: discovered", used != nullptr);
+      EXPECT_NE(used, nullptr) << "file in use: discovered";
       if (used) {
-        Equal("file in use: status", used->result.status, STATUS_SHARING_VIOLATION);
-        Check("file in use: nothing of it", used->result.bytes == 0 && used->result.digests[HashAlgorithm::Sha256].empty());
+        EXPECT_STATUS_EQ(used->result.status, STATUS_SHARING_VIOLATION) << "file in use: status";
+        EXPECT_TRUE(used->result.bytes == 0 && used->result.digests[HashAlgorithm::Sha256].empty()) << "file in use: nothing of it";
       }
       if (unreadable) {
         const auto denied = At(run, scratch.Path(L"Tree\\Unreadable.bin"));
-        Check("unreadable file: discovered", denied != nullptr);
+        EXPECT_NE(denied, nullptr) << "unreadable file: discovered";
         if (denied)
-          Equal("unreadable file: status", denied->result.status, STATUS_ACCESS_DENIED);
+          EXPECT_STATUS_EQ(denied->result.status, STATUS_ACCESS_DENIED) << "unreadable file: status";
       }
       if (locked) {
-        Equal("directory that may not be listed: status", failed_with(run, scratch.Path(L"Tree\\Locked")), STATUS_ACCESS_DENIED);
-        Check("directory that may not be listed: of what was submitted", run.failed.size() == 1 && run.failed.front().origin == item);
-        Check("directory that may not be listed: nothing of it", !At(run, scratch.Path(L"Tree\\Locked\\Hidden.bin")));
+        EXPECT_STATUS_EQ(failed_with(run, scratch.Path(L"Tree\\Locked")), STATUS_ACCESS_DENIED) << "directory that may not be listed: status";
+        EXPECT_TRUE(run.failed.size() == 1 && run.failed.front().origin == item) << "directory that may not be listed: of what was submitted";
+        EXPECT_FALSE(At(run, scratch.Path(L"Tree\\Locked\\Hidden.bin"))) << "directory that may not be listed: nothing of it";
       }
-      Check("failures in a tree: all files but those of what may not be listed", run.files.size() == 5u - locked);
+      EXPECT_EQ(run.files.size(), 5u - locked) << "failures in a tree: all files but those of what may not be listed";
     }
     {
       // Submitted themselves, they fail as what could not be opened
@@ -363,17 +364,17 @@ namespace {
       if (locked)
         run.Submit(scratch.Path(L"Tree\\Locked"), k_sha256);
       run.Wait();
-      Check("failures of what was submitted: nothing discovered", run.files.empty() && run.entered.empty() && run.violations == 0);
-      Equal("file in use that was submitted: status", failed_with(run, scratch.Path(L"Tree\\In use.bin")), STATUS_SHARING_VIOLATION);
+      EXPECT_TRUE(run.files.empty() && run.entered.empty() && run.violations == 0) << "failures of what was submitted: nothing discovered";
+      EXPECT_STATUS_EQ(failed_with(run, scratch.Path(L"Tree\\In use.bin")), STATUS_SHARING_VIOLATION) << "file in use that was submitted: status";
       if (locked)
-        Equal("directory that may not be listed and was submitted: status", failed_with(run, scratch.Path(L"Tree\\Locked")), STATUS_ACCESS_DENIED);
+        EXPECT_STATUS_EQ(failed_with(run, scratch.Path(L"Tree\\Locked")), STATUS_ACCESS_DENIED) << "directory that may not be listed and was submitted: status";
     }
     if (locked) {
       // What is in a directory that may not be listed can still be opened
       Run run;
       run.Submit(scratch.Path(L"Tree\\Locked\\Hidden.bin"), k_sha256);
       run.Wait();
-      Check("file of a directory that may not be listed: hashed", run.failed.empty() && Hashed(run, scratch.Path(L"Tree\\Locked\\Hidden.bin"), content));
+      EXPECT_TRUE(run.failed.empty() && Hashed(run, scratch.Path(L"Tree\\Locked\\Hidden.bin"), content)) << "file of a directory that may not be listed: hashed";
     }
 
     CloseHandle(in_use);
@@ -382,7 +383,7 @@ namespace {
   }
 
   // More files than a listing runs ahead by, in more directories than are good to have open at once
-  void TestMany() {
+  TEST_F(Listing, Many) {
     constexpr unsigned k_window = 16;
     Tune([](engine::Tuning& tuning) {
       tuning.discovery_window = k_window;
@@ -415,8 +416,8 @@ namespace {
     run.on_event = [&](const engine::Event&) { most = std::max(most, HandleCount()); };
     run.Submit(scratch.Path(L"Many"), k_sha256);
     run.Wait();
-    Check("many: as events are to be", run.violations == 0 && run.failed.empty() && run.idles == 1);
-    Check("many: all of them", run.files.size() == names.size());
+    EXPECT_TRUE(run.violations == 0 && run.failed.empty() && run.idles == 1) << "many: as events are to be";
+    EXPECT_EQ(run.files.size(), names.size()) << "many: all of them";
     auto hashed = true;
     for (const auto& [item, file] : run.files) {
       const auto& path = file.discovered.path.String();
@@ -425,12 +426,12 @@ namespace {
       hashed = hashed && names.contains(path) && file.result.status == STATUS_SUCCESS
                && HasDigest(file.result.digests, HashAlgorithm::Sha256, std::string(name.begin(), name.end()));
     }
-    Check("many: each hashed", hashed);
+    EXPECT_TRUE(hashed) << "many: each hashed";
     // The directories that files wait in, those on the way down to where the listing is, and the files that are read
-    Check("many: few are open at once", most <= handles + k_window + 16);
+    EXPECT_LE(most, handles + k_window + 16) << "many: few are open at once";
   }
 
-  void TestLongPaths() {
+  TEST_F(Listing, LongPaths) {
     const Scratch scratch;
     // Far more than MAX_PATH, which is where Win32 stops for a process that did not ask for more
     std::wstring deep = L"Top";
@@ -442,31 +443,19 @@ namespace {
     const auto content = Content(10000, 10);
     scratch.MakeFile(deep + L"\\File.bin", content);
     const auto path = scratch.Path(deep + L"\\File.bin");
-    Check("the path is long", path.String().size() > 800);
+    EXPECT_GT(path.String().size(), 800) << "the path is long";
 
     {
       Run run;
       run.Submit(scratch.Path(L"Top"), k_sha256);
       run.Wait();
-      Check("long path below a directory: hashed", run.files.size() == 1 && run.failed.empty() && Hashed(run, path, content));
+      EXPECT_TRUE(run.files.size() == 1 && run.failed.empty() && Hashed(run, path, content)) << "long path below a directory: hashed";
     }
     {
       Run run;
       run.Submit(path, k_sha256);
       run.Wait();
-      Check("long path that was submitted: hashed", run.files.size() == 1 && run.failed.empty() && Hashed(run, path, content));
+      EXPECT_TRUE(run.files.size() == 1 && run.failed.empty() && Hashed(run, path, content)) << "long path that was submitted: hashed";
     }
   }
 } // namespace
-
-void test::TestListing() {
-  Tune();
-  TestTree();
-  TestLinks();
-  TestSpellings();
-  TestOtherAlgorithms();
-  TestFailures();
-  TestMany();
-  Tune();
-  TestLongPaths();
-}

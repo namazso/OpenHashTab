@@ -64,11 +64,11 @@ namespace {
 
   void CheckEndless(const char* what, std::string_view head, std::string_view pattern) {
     const Endless input{head, pattern};
-    Check(what, input.Parse().status == sumfile::Status::NotRecognized);
-    Check(what, input.Parse(k_lenient).status == sumfile::Status::NotRecognized);
+    EXPECT_EQ(input.Parse().status, sumfile::Status::NotRecognized) << what;
+    EXPECT_EQ(input.Parse(k_lenient).status, sumfile::Status::NotRecognized) << what;
   }
 
-  void TestEndless() {
+  TEST(Limits, Endless) {
     using namespace std::string_literals;
     const auto entry = k_md5 + "  a.txt\n";
     CheckEndless("spaces", "", " ");
@@ -94,7 +94,7 @@ namespace {
     CheckEndless("UTF-16 line ends after an entry", ToUtf16(entry, false, true), "\n\0"s);
   }
 
-  void TestLimitValues() {
+  TEST(Limits, LimitValues) {
     Options options;
     options.limits.max_line_length = 64;
     AcceptBytesWith(options, "line of the longest length", k_md5 + "  " + std::string(30, 'a') + "\n", Format::Sums, Sum{std::string(30, 'a'), A::Unknown, k_md5});
@@ -122,10 +122,10 @@ namespace {
     size_t calls = 0;
     const auto many = entry + entry + entry + entry;
     const auto result = sumfile::Parse({reinterpret_cast<const uint8_t*>(many.data()), many.size()}, options, [&](const sumfile::Entry&) { ++calls; });
-    Check("too many entries", result.status == sumfile::Status::TooManyEntries && result.format == Format::None && calls == 0);
+    EXPECT_TRUE(result.status == sumfile::Status::TooManyEntries && result.format == Format::None && calls == 0) << "too many entries";
   }
 
-  void TestLenient() {
+  TEST(Limits, Lenient) {
     using namespace std::string_literals;
     const auto slackware =
       "These are the MD5 message digests for the files in this directory.\nIf you want to test your files, use 'md5sum' and compare the values to\nthe ones listed here.\n\nTo test all these files, use this command:\n\ntail +13 CHECKSUMS.md5 | md5sum --check | less\n\n"
@@ -172,9 +172,3 @@ namespace {
            k_lenient);
   }
 } // namespace
-
-void test::TestLimits() {
-  TestEndless();
-  TestLimitValues();
-  TestLenient();
-}

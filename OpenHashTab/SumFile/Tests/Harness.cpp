@@ -15,16 +15,12 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #include "Harness.h"
 
-#include <cstdio>
 #include <ranges>
 #include <utility>
 
 using namespace test;
 
 namespace {
-  int s_checks;
-  int s_failures;
-
   std::span<const uint8_t> AsBytes(std::string_view bytes) {
     return {reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size()};
   }
@@ -66,14 +62,13 @@ namespace {
     return text;
   }
 
-  void Fail(const char* what, const char* variant, const std::string& why) {
-    ++s_failures;
-    std::printf("FAILED %s (%s)\n%s\n", what, variant, why.c_str());
-    std::fflush(stdout);
+  void Fail(const What& what, const char* variant, const std::string& why) {
+    const auto line = static_cast<int>(what.where.line());
+    ADD_FAILURE_AT(what.where.file_name(), line) << what.name << " (" << variant << ")\n"
+                                                 << why;
   }
 
-  void AcceptVariant(const char* what, const char* variant, std::string_view bytes, Format format, const std::vector<Sum>& sums, const Options& options) {
-    ++s_checks;
+  void AcceptVariant(const What& what, const char* variant, std::string_view bytes, Format format, const std::vector<Sum>& sums, const Options& options) {
     const auto parsed = Parse(bytes, options);
     const auto good = parsed.result.status == sumfile::Status::Ok && parsed.result.format == format
                       && parsed.result.entries == sums.size() && parsed.sums == sums;
@@ -87,15 +82,13 @@ namespace {
 
     // Skipping lines is only for input that is nothing without, so it makes no difference for input that is
     if (!options.lenient) {
-      ++s_checks;
       const auto lenient = Parse(bytes, {.lenient = true, .limits = options.limits});
       if (lenient.result.format != parsed.result.format || lenient.sums != parsed.sums)
         Fail(what, variant, "    wanted " + Describe(parsed) + "    got, skipping lines, " + Describe(lenient));
     }
   }
 
-  void RejectVariant(const char* what, const char* variant, std::string_view bytes, const Options& options) {
-    ++s_checks;
+  void RejectVariant(const What& what, const char* variant, std::string_view bytes, const Options& options) {
     const auto parsed = Parse(bytes, options);
     if (parsed.result.status != sumfile::Status::NotRecognized || !parsed.sums.empty())
       Fail(what, variant, "    wanted nothing\n    got " + Describe(parsed));
@@ -164,27 +157,27 @@ Parsed test::Parse(std::string_view bytes, const Options& options) {
   return parsed;
 }
 
-void test::AcceptAll(const Options& options, const char* what, std::string_view text, Format format, const std::vector<Sum>& sums) {
+void test::AcceptAll(const Options& options, What what, std::string_view text, Format format, const std::vector<Sum>& sums) {
   ForEachVariant(text, [&](const char* variant, const std::string& bytes) {
     AcceptVariant(what, variant, bytes, format, sums, options);
   });
 }
 
-void test::Reject(const char* what, std::string_view text, const Options& options) {
+void test::Reject(What what, std::string_view text, const Options& options) {
   ForEachVariant(text, [&](const char* variant, const std::string& bytes) {
     RejectVariant(what, variant, bytes, options);
   });
 }
 
-void test::AcceptAllBytes(const Options& options, const char* what, std::string_view bytes, Format format, const std::vector<Sum>& sums) {
+void test::AcceptAllBytes(const Options& options, What what, std::string_view bytes, Format format, const std::vector<Sum>& sums) {
   AcceptVariant(what, "bytes", bytes, format, sums, options);
 }
 
-void test::RejectBytes(const char* what, std::string_view bytes, const Options& options) {
+void test::RejectBytes(What what, std::string_view bytes, const Options& options) {
   RejectVariant(what, "bytes", bytes, options);
 }
 
-void test::FindAll(const char* what, std::string_view text, const std::vector<std::string>& digests) {
+void test::FindAll(What what, std::string_view text, const std::vector<std::string>& digests) {
   const auto find = [&](const char* variant, std::string_view bytes, sumfile::Encoding encoding) {
     static constexpr char k_hex[] = "0123456789abcdef";
     std::vector<std::string> found;
@@ -196,7 +189,6 @@ void test::FindAll(const char* what, std::string_view text, const std::vector<st
       }
     });
 
-    ++s_checks;
     if (found == digests)
       return;
     std::string why = "    wanted\n";
@@ -210,21 +202,4 @@ void test::FindAll(const char* what, std::string_view text, const std::vector<st
   find("as it is", text, sumfile::Encoding::Bytes);
   find("UTF-16LE", ToUtf16(text, false, false), sumfile::Encoding::Utf16LE);
   find("UTF-16BE", ToUtf16(text, true, false), sumfile::Encoding::Utf16BE);
-}
-
-void test::Check(const char* what, bool condition) {
-  ++s_checks;
-  if (!condition)
-    Fail(what, "check", "    is not so");
-}
-
-int main() {
-  TestSums();
-  TestOthers();
-  TestTables();
-  TestLimits();
-  TestTools();
-  TestFind();
-  std::printf("%d checks, %d failed\n", s_checks, s_failures);
-  return s_failures ? 1 : 0;
 }

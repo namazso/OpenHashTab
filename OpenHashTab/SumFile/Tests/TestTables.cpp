@@ -31,7 +31,7 @@ namespace {
     return Pad(algorithm, 16) + Pad(hash, 71) + path + "\n";
   }
 
-  void TestTable() {
+  TEST(Tables, Table) {
     const auto header = "\n" + Row("Algorithm", "Hash", "Path") + Row("---------", "----", "----");
     Accept(
       "Get-FileHash",
@@ -101,7 +101,7 @@ namespace {
     Reject("no rows", header);
   }
 
-  void TestDelimited() {
+  TEST(Tables, Delimited) {
     Accept(
       "Export-Csv",
       "#TYPE Microsoft.PowerShell.Commands.FileHashInfo\n\"Algorithm\",\"Hash\",\"Path\"\n\"SHA256\",\"" + Upper(k_sha256) + "\",\"C:\\Users\\me\\a, b.txt\"\n\"MD5\",\"" + Upper(k_md5) + "\",\"C:\\Users\\me\\say \"\"hi\"\".txt\"\n",
@@ -144,7 +144,7 @@ namespace {
     Reject("no rows", "name,md5\n");
   }
 
-  void TestBytes() {
+  TEST(Tables, Bytes) {
     AcceptBytes("name in another encoding", k_md5 + "  caf\xE9.txt\n", Format::Sums, Sum{"caf\xE9.txt", A::Unknown, k_md5});
     AcceptBytes("end of file of DOS", "a.bin 3610A686\r\n\x1A", Format::Sfv, Sum{"a.bin", A::Unknown, k_crc32_hello});
     AcceptBytes("files appended to each other", "\xEF\xBB\xBF" + k_md5 + "  a\r\n\xEF\xBB\xBF" + k_sha1 + "  b\r\n", Format::Sums, Sum{"a", A::Unknown, k_md5}, Sum{"b", A::Unknown, k_sha1});
@@ -174,12 +174,6 @@ namespace {
     const auto result = sumfile::Parse({reinterpret_cast<const uint8_t*>(lone.data()), lone.size()}, {}, [&](const sumfile::Entry& entry) {
       name = entry.name.Utf16();
     });
-    Check("unpaired surrogate", result.status == sumfile::Status::Ok && result.encoding == sumfile::Encoding::Utf16LE && name == u"\xD800.txt");
+    EXPECT_TRUE(result.status == sumfile::Status::Ok && result.encoding == sumfile::Encoding::Utf16LE && name == u"\xD800.txt") << "unpaired surrogate";
   }
 } // namespace
-
-void test::TestTables() {
-  TestTable();
-  TestDelimited();
-  TestBytes();
-}

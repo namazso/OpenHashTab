@@ -32,7 +32,7 @@ namespace {
   struct Port {
     HANDLE handle{};
 
-    Port() { Equal("a port", NtCreateIoCompletion(&handle, IO_COMPLETION_ALL_ACCESS, nullptr, 0), STATUS_SUCCESS); }
+    Port() { EXPECT_STATUS_EQ(NtCreateIoCompletion(&handle, IO_COMPLETION_ALL_ACCESS, nullptr, 0), STATUS_SUCCESS) << "a port"; }
 
     ~Port() { NtClose(handle); }
 
@@ -56,12 +56,12 @@ namespace {
     void Bind(HANDLE file, bool also_immediate = false) const {
       IO_STATUS_BLOCK io_status;
       FILE_COMPLETION_INFORMATION completion{handle, reinterpret_cast<PVOID>(static_cast<ULONG_PTR>(1))};
-      Equal("binding to the port", NtSetInformationFile(file, &io_status, &completion, sizeof(completion), FileCompletionInformation), STATUS_SUCCESS);
+      EXPECT_STATUS_EQ(NtSetInformationFile(file, &io_status, &completion, sizeof(completion), FileCompletionInformation), STATUS_SUCCESS) << "binding to the port";
       if (also_immediate)
         return;
       FILE_IO_COMPLETION_NOTIFICATION_INFORMATION notification{FILE_SKIP_COMPLETION_PORT_ON_SUCCESS | FILE_SKIP_SET_EVENT_ON_HANDLE};
       const auto status = NtSetInformationFile(file, &io_status, &notification, sizeof(notification), FileIoCompletionNotificationInformation);
-      Equal("asking the port to not tell of what is over at once", status, STATUS_SUCCESS);
+      EXPECT_STATUS_EQ(status, STATUS_SUCCESS) << "asking the port to not tell of what is over at once";
     }
   };
 
@@ -71,7 +71,7 @@ namespace {
     OBJECT_ATTRIBUTES attributes{sizeof(attributes), nullptr, &name, OBJ_CASE_INSENSITIVE, nullptr, nullptr};
     IO_STATUS_BLOCK io_status;
     nt::Handle opened;
-    Equal("opening", NtOpenFile(std::out_ptr(opened), FILE_READ_DATA | FILE_READ_ATTRIBUTES, &attributes, &io_status, k_share_all, options), STATUS_SUCCESS);
+    EXPECT_STATUS_EQ(NtOpenFile(std::out_ptr(opened), FILE_READ_DATA | FILE_READ_ATTRIBUTES, &attributes, &io_status, k_share_all, options), STATUS_SUCCESS) << "opening";
     return opened;
   }
 
@@ -93,18 +93,18 @@ namespace {
     outcome.returned = returned;
     const auto packets = port.Take(returned == STATUS_PENDING ? 10000 : 200);
     outcome.told = !packets.empty();
-    Check(what, packets.size() == (returned == STATUS_PENDING ? 1u : 0u));
+    EXPECT_EQ(packets.size(), (returned == STATUS_PENDING ? 1u : 0u)) << what;
     if (returned == STATUS_PENDING) {
       if (!packets.empty()) {
-        Check(what, packets.front().ApcContext == context);
+        EXPECT_EQ(packets.front().ApcContext, context) << what;
         outcome.status = packets.front().IoStatusBlock.Status;
         outcome.size = packets.front().IoStatusBlock.Information;
       }
     } else if (NT_ERROR(returned)) {
-      Check(what, io_status.Status == k_untouched_status && io_status.Information == k_untouched_size);
+      EXPECT_TRUE(io_status.Status == k_untouched_status && io_status.Information == k_untouched_size) << what;
       outcome.status = returned;
     } else {
-      Check(what, io_status.Status == returned);
+      EXPECT_STATUS_EQ(io_status.Status, returned) << what;
       outcome.status = returned;
       outcome.size = io_status.Information;
     }
@@ -145,7 +145,7 @@ namespace {
       std::printf("Not as it was when the engine was written: %s was over at once\n", what);
   }
 
-  void TestFiles() {
+  TEST(Port, Files) {
     const Scratch scratch;
     const auto content = Content(100000, 1);
     scratch.MakeFile(L"File.bin", content);
@@ -158,29 +158,29 @@ namespace {
       port.Bind(file.get());
 
       auto outcome = Read("read: told of if it was not over", port, file.get(), 0, buffer.data(), 65536);
-      Equal("read: status", outcome.status, STATUS_SUCCESS);
-      Check("read: all that was asked for", outcome.size == 65536 && content.starts_with(buffer));
+      EXPECT_STATUS_EQ(outcome.status, STATUS_SUCCESS) << "read: status";
+      EXPECT_TRUE(outcome.size == 65536 && content.starts_with(buffer)) << "read: all that was asked for";
 
       outcome = Read("read up to the end: told of if it was not over", port, file.get(), 65536, buffer.data(), 65536);
-      Equal("read up to the end: status", outcome.status, STATUS_SUCCESS);
-      Check("read up to the end: what there is", outcome.size == content.size() - 65536);
+      EXPECT_STATUS_EQ(outcome.status, STATUS_SUCCESS) << "read up to the end: status";
+      EXPECT_EQ(outcome.size, content.size() - 65536) << "read up to the end: what there is";
 
       outcome = Read("read at the end: told of if it was not over", port, file.get(), static_cast<LONGLONG>(content.size()), buffer.data(), 65536);
-      Equal("read at the end: status", outcome.status, STATUS_END_OF_FILE);
+      EXPECT_STATUS_EQ(outcome.status, STATUS_END_OF_FILE) << "read at the end: status";
       Observed("a read at the end of a file", outcome);
 
       outcome = Read("read before the start: not told of", port, file.get(), -5, buffer.data(), 65536);
-      Equal("read before the start: status", outcome.returned, STATUS_INVALID_PARAMETER);
+      EXPECT_STATUS_EQ(outcome.returned, STATUS_INVALID_PARAMETER) << "read before the start: status";
     }
     {
       const auto file = Open(scratch.Path(L"Empty.bin"), FILE_NON_DIRECTORY_FILE | FILE_SEQUENTIAL_ONLY);
       port.Bind(file.get());
       const auto outcome = Read("read of an empty file: told of if it was not over", port, file.get(), 0, buffer.data(), 65536);
-      Equal("read of an empty file: status", outcome.status, STATUS_END_OF_FILE);
+      EXPECT_STATUS_EQ(outcome.status, STATUS_END_OF_FILE) << "read of an empty file: status";
     }
   }
 
-  void TestDirectories() {
+  TEST(Port, Directories) {
     const Scratch scratch;
     scratch.MakeFile(L"A file with a name that takes some room.txt");
     scratch.MakeDirectory(L"Empty");
@@ -193,35 +193,35 @@ namespace {
       port.Bind(directory.get());
 
       auto outcome = Query("query: told of if it was not over", port, directory.get(), buffer, sizeof(buffer), true);
-      Equal("query: status", outcome.status, STATUS_SUCCESS);
-      Check("query: entries", outcome.size >= offsetof(FILE_ID_FULL_DIR_INFORMATION, FileName) && outcome.size <= sizeof(buffer));
+      EXPECT_STATUS_EQ(outcome.status, STATUS_SUCCESS) << "query: status";
+      EXPECT_TRUE(outcome.size >= offsetof(FILE_ID_FULL_DIR_INFORMATION, FileName) && outcome.size <= sizeof(buffer)) << "query: entries";
 
       outcome = Query("query at the end: told of if it was not over", port, directory.get(), buffer, sizeof(buffer), false);
-      Equal("query at the end: status", outcome.status, STATUS_NO_MORE_FILES);
+      EXPECT_STATUS_EQ(outcome.status, STATUS_NO_MORE_FILES) << "query at the end: status";
       Observed("a query at the end of a directory", outcome);
 
       // Room for an entry, but not for the name that the one has that is asked for
       UNICODE_STRING pattern;
       RtlInitUnicodeString(&pattern, L"A file with a name that takes some room.txt");
       outcome = Query("query without room: told of if it was not over", port, directory.get(), buffer, sizeof(FILE_ID_FULL_DIR_INFORMATION), true, FileIdFullDirectoryInformation, &pattern);
-      Equal("query without room: status", outcome.status, STATUS_BUFFER_OVERFLOW);
+      EXPECT_STATUS_EQ(outcome.status, STATUS_BUFFER_OVERFLOW) << "query without room: status";
       Observed("a query without room for the name", outcome);
 
       outcome = Query("query without room for anything: not told of", port, directory.get(), buffer, 8, true);
-      Equal("query without room for anything: status", outcome.returned, STATUS_INFO_LENGTH_MISMATCH);
+      EXPECT_STATUS_EQ(outcome.returned, STATUS_INFO_LENGTH_MISMATCH) << "query without room for anything: status";
 
       outcome = Query("query for what there is not: not told of", port, directory.get(), buffer, sizeof(buffer), true, static_cast<FILE_INFORMATION_CLASS>(9999));
       // Which one depends on who turns it down: the kernel, or what is between that and a 32 bit process
-      Check("query for what there is not: fails", NT_ERROR(outcome.returned));
+      EXPECT_TRUE(NT_ERROR(outcome.returned)) << "query for what there is not: fails";
     }
     {
       const auto directory = Open(scratch.Path(L"Empty"), FILE_DIRECTORY_FILE);
       port.Bind(directory.get());
       // It has the entries for itself and the one above
       auto outcome = Query("query of an empty directory: told of if it was not over", port, directory.get(), buffer, sizeof(buffer), true);
-      Equal("query of an empty directory: status", outcome.status, STATUS_SUCCESS);
+      EXPECT_STATUS_EQ(outcome.status, STATUS_SUCCESS) << "query of an empty directory: status";
       outcome = Query("query of an empty directory at the end: told of if it was not over", port, directory.get(), buffer, sizeof(buffer), false);
-      Equal("query of an empty directory at the end: status", outcome.status, STATUS_NO_MORE_FILES);
+      EXPECT_STATUS_EQ(outcome.status, STATUS_NO_MORE_FILES) << "query of an empty directory at the end: status";
     }
   }
 
@@ -235,19 +235,19 @@ namespace {
 
   // A pipe has what there are no files for at hand: what was written to it is read at once, and what was not is
   // not read before the test says so
-  void TestPipes() {
+  TEST(Port, Pipes) {
     const auto name = L"\\\\.\\pipe\\HashEngineTests-Port-" + std::to_wstring(GetCurrentProcessId());
     const auto make = [&](HANDLE& server, HANDLE& client) {
       server = CreateNamedPipeW(name.c_str(), PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, 4096, 4096, 0, nullptr);
       client = CreateFileW(name.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);
-      Check("a pipe", server != INVALID_HANDLE_VALUE && client != INVALID_HANDLE_VALUE);
+      EXPECT_TRUE(server != INVALID_HANDLE_VALUE && client != INVALID_HANDLE_VALUE) << "a pipe";
     };
     const auto write = [](HANDLE pipe, std::string_view data) {
       OVERLAPPED overlapped{};
       DWORD written = 0;
       if (!::WriteFile(pipe, data.data(), static_cast<DWORD>(data.size()), &written, &overlapped) && GetLastError() == ERROR_IO_PENDING)
         GetOverlappedResult(pipe, &overlapped, &written, TRUE);
-      Check("writing to a pipe", written == data.size());
+      EXPECT_EQ(written, data.size()) << "writing to a pipe";
     };
 
     char buffer[16];
@@ -259,8 +259,8 @@ namespace {
       port.Bind(client);
       write(server, "abc");
       const auto outcome = Read("read that is over at once: not told of", port, client, 0, buffer, sizeof(buffer));
-      Equal("read that is over at once: returned", outcome.returned, STATUS_SUCCESS);
-      Check("read that is over at once: what there is", outcome.size == 3 && std::string_view{buffer, 3} == "abc");
+      EXPECT_STATUS_EQ(outcome.returned, STATUS_SUCCESS) << "read that is over at once: returned";
+      EXPECT_TRUE((outcome.size == 3 && std::string_view{buffer, 3} == "abc")) << "read that is over at once: what there is";
       CloseHandle(client);
       CloseHandle(server);
     }
@@ -274,9 +274,9 @@ namespace {
       write(server, "abc");
       IO_STATUS_BLOCK io_status{};
       LARGE_INTEGER position{};
-      Equal("read that is over at once, told of: returned", NtReadFile(client, nullptr, nullptr, &io_status, &io_status, buffer, sizeof(buffer), &position, nullptr), STATUS_SUCCESS);
+      EXPECT_STATUS_EQ(NtReadFile(client, nullptr, nullptr, &io_status, &io_status, buffer, sizeof(buffer), &position, nullptr), STATUS_SUCCESS) << "read that is over at once, told of: returned";
       const auto packets = port.Take(2000);
-      Check("read that is over at once, told of: by the port", packets.size() == 1 && packets.front().IoStatusBlock.Information == 3);
+      EXPECT_TRUE(packets.size() == 1 && packets.front().IoStatusBlock.Information == 3) << "read that is over at once, told of: by the port";
       CloseHandle(client);
       CloseHandle(server);
     }
@@ -289,15 +289,15 @@ namespace {
       port.Bind(client);
       IO_STATUS_BLOCK io_status{};
       LARGE_INTEGER position{};
-      Equal("read of nothing: returned", NtReadFile(client, nullptr, nullptr, &io_status, &io_status, buffer, sizeof(buffer), &position, nullptr), STATUS_PENDING);
-      Check("read of nothing: in flight", port.Take(100).empty());
+      EXPECT_STATUS_EQ(NtReadFile(client, nullptr, nullptr, &io_status, &io_status, buffer, sizeof(buffer), &position, nullptr), STATUS_PENDING) << "read of nothing: returned";
+      EXPECT_TRUE(port.Take(100).empty()) << "read of nothing: in flight";
       IO_STATUS_BLOCK cancel_status;
-      Equal("cancel", NtCancelIoFileEx(client, &io_status, &cancel_status), STATUS_SUCCESS);
+      EXPECT_STATUS_EQ(NtCancelIoFileEx(client, &io_status, &cancel_status), STATUS_SUCCESS) << "cancel";
       const auto packets = port.Take(10000);
-      Check("cancelled read: told of", packets.size() == 1 && packets.front().ApcContext == &io_status);
+      EXPECT_TRUE(packets.size() == 1 && packets.front().ApcContext == &io_status) << "cancelled read: told of";
       if (!packets.empty())
-        Equal("cancelled read: status", packets.front().IoStatusBlock.Status, STATUS_CANCELLED);
-      Equal("cancel of nothing", NtCancelIoFileEx(client, &io_status, &cancel_status), STATUS_NOT_FOUND);
+        EXPECT_STATUS_EQ(packets.front().IoStatusBlock.Status, STATUS_CANCELLED) << "cancelled read: status";
+      EXPECT_STATUS_EQ(NtCancelIoFileEx(client, &io_status, &cancel_status), STATUS_NOT_FOUND) << "cancel of nothing";
       CloseHandle(client);
       CloseHandle(server);
     }
@@ -315,30 +315,23 @@ namespace {
       DWORD returned = 0;
       GetExitCodeThread(thread, &returned);
       CloseHandle(thread);
-      Equal("read by a thread that is gone: returned", static_cast<NTSTATUS>(returned), STATUS_PENDING);
-      Check("read by a thread that is gone: in flight", port.Take(100).empty());
+      EXPECT_STATUS_EQ(static_cast<NTSTATUS>(returned), STATUS_PENDING) << "read by a thread that is gone: returned";
+      EXPECT_TRUE(port.Take(100).empty()) << "read by a thread that is gone: in flight";
       write(server, "xyz");
       const auto packets = port.Take(10000);
-      Check("read by a thread that is gone: told of", packets.size() == 1 && packets.front().IoStatusBlock.Information == 3);
+      EXPECT_TRUE(packets.size() == 1 && packets.front().IoStatusBlock.Information == 3) << "read by a thread that is gone: told of";
       if (!packets.empty())
-        Equal("read by a thread that is gone: status", packets.front().IoStatusBlock.Status, STATUS_SUCCESS);
+        EXPECT_STATUS_EQ(packets.front().IoStatusBlock.Status, STATUS_SUCCESS) << "read by a thread that is gone: status";
       CloseHandle(client);
       CloseHandle(server);
     }
   }
 
   // A packet that is only there to wake a worker is told from the others by having no key
-  void TestWake() {
+  TEST(Port, Wake) {
     const Port port;
-    Equal("posting", NtSetIoCompletion(port.handle, nullptr, nullptr, STATUS_SUCCESS, 0), STATUS_SUCCESS);
+    EXPECT_STATUS_EQ(NtSetIoCompletion(port.handle, nullptr, nullptr, STATUS_SUCCESS, 0), STATUS_SUCCESS) << "posting";
     const auto packets = port.Take(1000);
-    Check("posted packet", packets.size() == 1 && !packets.front().KeyContext && !packets.front().ApcContext);
+    EXPECT_TRUE(packets.size() == 1 && !packets.front().KeyContext && !packets.front().ApcContext) << "posted packet";
   }
 } // namespace
-
-void test::TestPort() {
-  TestFiles();
-  TestDirectories();
-  TestPipes();
-  TestWake();
-}

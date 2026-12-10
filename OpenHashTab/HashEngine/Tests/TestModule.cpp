@@ -31,13 +31,13 @@ namespace {
   constexpr DWORD k_ended = 77;
 
   // The module of the tests, which is next to them
-  struct Module {
+  struct LoadedModule {
     HMODULE handle{LoadLibraryW(k_module)};
     void* (*start)(const wchar_t*){};
     int (*wait)(void*, bool){};
     void (*end)(void*){};
 
-    Module() {
+    LoadedModule() {
       if (!handle)
         return;
       start = reinterpret_cast<decltype(start)>(reinterpret_cast<void*>(GetProcAddress(handle, "HashEngineTestStart")));
@@ -59,35 +59,45 @@ namespace {
     Idle,
   };
 
-  void TestUnload(const Scratch& scratch) {
+  class Module : public EngineTest {
+  protected:
+    void SetUp() override {
+      EngineTest::SetUp();
+      scratch.MakeDirectory(L"Tree");
+      for (size_t i = 0; i < k_files; ++i)
+        scratch.MakeFile(L"Tree\\File " + std::to_wstring(i) + L".bin", Content(i == 0 ? 48 << 20 : 1 << 20, static_cast<uint32_t>(50 + i)));
+    }
+
+    const Scratch scratch;
+  };
+
+  TEST_F(Module, Unload) {
     for (const auto stage : {Stage::AtOnce, Stage::Hashing, Stage::Idle}) {
       for (auto round = 0; round < 3; ++round) {
-        const Module module;
-        Check("module: is there", static_cast<bool>(module));
-        if (!module)
-          return;
+        const LoadedModule module;
+        ASSERT_TRUE(static_cast<bool>(module)) << "module: is there";
 
         const auto hashing = module.start(scratch.Win32(L"Tree").c_str());
-        Check("module: hashes", hashing != nullptr);
+        EXPECT_NE(hashing, nullptr) << "module: hashes";
         if (hashing) {
           if (stage != Stage::AtOnce) {
             const auto finished = module.wait(hashing, stage == Stage::Idle);
-            Check("module: gets there", stage == Stage::Idle ? finished == static_cast<int>(k_files) : finished >= 0);
+            EXPECT_TRUE(stage == Stage::Idle ? finished == static_cast<int>(k_files) : finished >= 0) << "module: gets there";
           }
           module.end(hashing);
         }
 
         // With threads of its engine still in it, which leave by themselves
         FreeLibrary(module.handle);
-        Check("module: gone once its threads are", Eventually(IsUnloaded));
+        EXPECT_TRUE(Eventually(IsUnloaded)) << "module: gone once its threads are";
       }
     }
   }
 
-  void TestEnd(const Scratch& scratch) {
+  TEST_F(Module, End) {
     wchar_t self[MAX_PATH + 1];
     const auto length = GetModuleFileNameW(nullptr, self, MAX_PATH + 1);
-    Check("end: the path of the tests", length != 0 && length <= MAX_PATH);
+    EXPECT_TRUE(length != 0 && length <= MAX_PATH) << "end: the path of the tests";
 
     for (const auto where : {L"here", L"module"}) {
       auto command = L'"' + std::wstring{self} + L"\" --end-while-hashing " + where + L" \"" + scratch.Win32(L"Tree") + L'"';
@@ -95,18 +105,18 @@ namespace {
       startup.cb = sizeof(startup);
       PROCESS_INFORMATION process{};
       const auto started = CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup, &process);
-      Check("end: a process", started != FALSE);
+      EXPECT_NE(started, FALSE) << "end: a process";
       if (!started)
         continue;
 
       // One that waits for a thread that is no more, or for a lock that one of them had, does not end
       const auto ended = WaitForSingleObject(process.hProcess, 60000) == WAIT_OBJECT_0;
-      Check("end: the process ends", ended);
+      EXPECT_TRUE(ended) << "end: the process ends";
       if (!ended)
         TerminateProcess(process.hProcess, 1);
       DWORD code = 0;
       GetExitCodeProcess(process.hProcess, &code);
-      Check("end: as it meant to", code == k_ended);
+      EXPECT_EQ(code, k_ended) << "end: as it meant to";
       CloseHandle(process.hThread);
       CloseHandle(process.hProcess);
     }
@@ -115,7 +125,7 @@ namespace {
 
 int test::EndWhileHashing(std::wstring_view where, const wchar_t* win32_path) {
   if (where == L"module") {
-    const Module module;
+    const LoadedModule module;
     const auto hashing = module ? module.start(win32_path) : nullptr;
     if (!hashing || module.wait(hashing, false) < 0)
       return 1;
@@ -142,15 +152,4 @@ int test::EndWhileHashing(std::wstring_view where, const wchar_t* win32_path) {
 
   // With workers in the middle of files
   std::exit(static_cast<int>(k_ended));
-}
-
-void test::TestModule() {
-  Tune();
-  const Scratch scratch;
-  scratch.MakeDirectory(L"Tree");
-  for (size_t i = 0; i < k_files; ++i)
-    scratch.MakeFile(L"Tree\\File " + std::to_wstring(i) + L".bin", Content(i == 0 ? 48 << 20 : 1 << 20, static_cast<uint32_t>(50 + i)));
-
-  TestUnload(scratch);
-  TestEnd(scratch);
 }
