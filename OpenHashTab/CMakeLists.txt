@@ -87,6 +87,8 @@ add_compile_options(
 
 add_subdirectory(Localization)
 
+add_subdirectory(Version)
+
 add_subdirectory(NtFile)
 
 add_subdirectory(HashEngine)

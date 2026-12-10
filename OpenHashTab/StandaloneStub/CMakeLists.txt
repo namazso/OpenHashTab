@@ -16,7 +16,7 @@
 
 add_executable(StandaloneStub StandaloneStub.cpp StandaloneStub.rc)
 
-target_link_libraries(StandaloneStub PRIVATE OpenHashTab)
+target_link_libraries(StandaloneStub PRIVATE OpenHashTab Version)
 target_link_options(StandaloneStub PRIVATE /subsystem:windows)
 
 set_target_properties(StandaloneStub PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${PACKAGED_OUTPUT_DIRECTORY})
