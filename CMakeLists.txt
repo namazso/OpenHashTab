@@ -36,6 +36,8 @@ add_link_options(
         /OPT:REF
         /OPT:ICF=10
         /DEBUG
+        /NODEFAULTLIB:libucrt$<$<CONFIG:Debug>:d>.lib
+        /DEFAULTLIB:ucrt$<$<CONFIG:Debug>:d>.lib
 )
 
 set(PACKAGED_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
