@@ -97,7 +97,7 @@ In a file that has the extension of a checksum file, lines that are not understo
 Requirements:
 
 * Visual Studio 2022 or later with the MSVC build tools and ATL for x86, x64 and ARM64, and the Windows SDK
-* LLVM 23, CMake 3.28 or later, Ninja and NASM on `PATH`
+* LLVM 23, CMake 3.31 or later, Ninja and NASM on `PATH`
 * For the installers: PowerShell 7.4 or later and WiX Toolset 6 with its UI and Util extensions
 
 The [CI workflow](.github/workflows/ci.yml) has the exact versions and the commands that install them.
