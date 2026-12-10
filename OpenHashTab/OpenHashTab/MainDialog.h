@@ -14,13 +14,13 @@
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
+#include "FileList.h"
 #include "hash_colors.h"
 #include "utl.h"
 #include "virustotal.h"
 #include "wnd.h"
 
 class Exporter;
-class FileHashTask;
 class Coordinator;
 
 class MainDialog {
@@ -73,6 +73,9 @@ class MainDialog {
   HashColorType _check_against_color{HashColorType::Unknown};
   utl::UniqueBrush _check_against_brush{};
   std::future<vt::Reports> _vt_reports{};
+  std::future<NTSTATUS> _export_status{};
+  // Asked to close while that was still being written
+  bool _closing{};
   size_t _vt_algorithm{};
 
   static INT_PTR CustomDrawListView(LPARAM lparam, HWND list);
@@ -89,7 +92,8 @@ class MainDialog {
   void ListPopupMenu(POINT pt);
   void ListSort(ColIndex col, bool desc);
 
-  void FileFinished(FileHashTask* file);
+  void FileFinished(const FileList::File& file);
+  void AllFilesFinished();
 
 public:
   MainDialog(HWND hwnd, void* prop_page);
@@ -99,11 +103,11 @@ public:
 
 private:
   INT_PTR OnInitDialog(UINT, WPARAM, LPARAM);
-  INT_PTR OnAllFilesFinished(UINT, WPARAM, LPARAM);
-  INT_PTR OnFileProgress(UINT, WPARAM, LPARAM lparam);
+  INT_PTR OnHashEvents(UINT, WPARAM, LPARAM);
   INT_PTR OnStatusUpdateTimer(UINT, WPARAM, LPARAM);
   INT_PTR OnHashListNotify(UINT, WPARAM, LPARAM lparam);
   INT_PTR OnExportClicked(UINT, WPARAM, LPARAM);
+  INT_PTR OnExportFinished(UINT, WPARAM, LPARAM);
   INT_PTR OnCancelClicked(UINT, WPARAM, LPARAM);
   INT_PTR OnVTClicked(UINT, WPARAM, LPARAM);
   INT_PTR OnVTFinished(UINT, WPARAM, LPARAM);

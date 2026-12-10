@@ -23,6 +23,7 @@ add_executable(FileListTests
 
 target_link_libraries(FileListTests PRIVATE
         Algorithms
+        HashEngine
         NtFile
         SumFile
         )

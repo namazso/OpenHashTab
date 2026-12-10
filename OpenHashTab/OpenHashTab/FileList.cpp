@@ -18,328 +18,428 @@
 #include "SumFileParser.h"
 
 namespace {
+  // All of a sumfile has to be there at once to read it, so one that is larger is not taken for one
+  constexpr size_t k_max_sumfile_size = 32 << 20;
+
   // The extensions of sumfiles are ASCII
   std::wstring Widen(const char* extension) {
     return {extension, extension + strlen(extension)};
   }
 
-  // What the extension of a file says about it, in the terms of FileList::sumfile_type
-  int SumfileTypeByExtension(const std::wstring& name) {
+  // What the extension of a file says about it, in the terms of FileList::GetSumfileType
+  int SumfileTypeByExtension(std::wstring_view name) {
     // Sumfiles that are not of one algorithm
     static constexpr LPCWSTR k_generic[] = {L"hash", L"sums"};
 
     const auto dot = name.rfind(L'.');
     if (dot == name.npos)
       return -2;
-    const auto extension = name.c_str() + dot + 1;
+    const std::wstring extension{name.substr(dot + 1)};
     for (const auto generic : k_generic)
-      if (0 == _wcsicmp(generic, extension))
+      if (0 == _wcsicmp(generic, extension.c_str()))
         return -1;
     for (const auto& algo : HashAlgorithm::All())
       for (const auto ext : algo.extensions)
-        if (0 == _wcsicmp(Widen(ext).c_str(), extension))
+        if (0 == _wcsicmp(Widen(ext).c_str(), extension.c_str()))
           return algo.id;
     return -2;
   }
 
-  // Takes the first name off a relative path, with the backslash after it
-  std::wstring_view TakeName(std::wstring_view& path) {
-    const auto name = path.substr(0, path.find(L'\\'));
-    path.remove_prefix(std::min(name.size() + 1, path.size()));
-    return name;
+  // For telling the paths of a directory apart the way the file system does, which is not by their case
+  std::wstring Upper(std::wstring_view path) {
+    std::wstring upper{path};
+    CharUpperBuffW(upper.data(), static_cast<DWORD>(upper.size()));
+    return upper;
   }
 
-  class Scanner {
-    const FileListOptions _options;
-    const HashAlgorithm::Selection& _algorithms;
-    FileList _list;
-
-    // What is listed, by its path, as a file is to be listed and hashed once however often it comes up
-    std::unordered_map<std::wstring, FileList::File*> _files;
-
-    // A directory by a name that it was asked for by. Directories are numbered as they come up, and the one
-    // above the root of a volume is number 0.
-    struct Asked {
-      size_t above;
-      std::wstring name;
-
-      bool operator==(const Asked&) const = default;
-    };
-
-    struct AskedHash {
-      size_t operator()(const Asked& asked) const {
-        const auto hash = std::hash<std::wstring>{}(asked.name);
-        return hash ^ (asked.above + 0x9E3779B9 + (hash << 6) + (hash >> 2));
-      }
-    };
-
-    struct Known {
-      size_t number;
-      // As the file system has it
-      std::wstring name;
-    };
-
-    // The directories that were asked for, each by every name that it was asked for by. Asking the file system
-    // what a directory is called takes a few calls, and what is asked for is mostly in few directories. It is
-    // names that are kept and not open directories, as there is no telling how many there will be.
-    std::unordered_map<Asked, Known, AskedHash> _known;
-
-    // The directory that was asked for last and the path it was asked for by, which is the only directory that
-    // is kept open. What is asked for next is most likely in it as well.
-    std::optional<nt::Directory> _directory;
-    std::wstring _directory_asked;
-
-    // A path that was asked for, by the names that the file system has for what is on the way to it
-    struct Input {
-      // Empty for the root directory of a volume, which is in none
-      nt::Path directory;
-      std::wstring name;
-      nt::Path path;
-    };
-
-    // The directory at a path that may have short names or names in another case in it. Its own path has the
-    // names of the file system instead, as far as they exist. It is only open until the next one is asked for.
-    const nt::Directory& GetDirectory(const nt::Path& path) {
-      if (_directory && (path.String() == _directory_asked || path == _directory->GetPath()))
-        return *_directory;
-
-      // Down from the root of the volume by the names that the file system has for the directories. It is only
-      // asked for those that are not known yet, in the directory above, which is opened for that.
-      auto real = path.Root();
-      auto above = _known.try_emplace({0, real.String()}, Known{_known.size() + 1, {}}).first->second.number;
-      std::optional<nt::Directory> directory;
-      auto names = path.RelativeTo(real).value_or(std::wstring_view{});
-      while (!names.empty()) {
-        auto rest = names;
-        const std::wstring name{TakeName(rest)};
-        auto known = _known.find({above, name});
-        if (known != _known.end()) {
-          directory.reset();
-        } else {
-          if (!directory)
-            directory.emplace(real);
-          // A directory that is not open has no names for what is in it, so the rest of the way is gone by the
-          // path as it is. That is one step however far it is, which matters for a path that leads deep into
-          // nothing.
-          if (!directory->IsOpen())
-            break;
-
-          // Written another way, it may be a directory that is known already
-          auto real_name = directory->RealName(name);
-          const auto number = _known.try_emplace({above, real_name}, Known{_known.size() + 1, real_name}).first->second.number;
-          known = _known.try_emplace({above, name}, Known{number, std::move(real_name)}).first;
-          // Where one name is not known, the next one is most likely not known either
-          directory = nt::Directory{*directory, known->second.name};
-        }
-        real /= known->second.name;
-        above = known->second.number;
-        names = rest;
-      }
-
-      if (!names.empty())
-        directory = nt::Directory{real / names};
-      else if (!directory)
-        directory.emplace(real);
-
-      _directory = std::move(directory);
-      _directory_asked = path.String();
-      return *_directory;
-    }
-
-    // Finds the directory that a path is in, and the name that it has for what the path is of
-    Input Locate(const nt::Path& path) {
-      if (path.IsRoot())
-        return {{}, {}, path};
-      const auto& directory = GetDirectory(path.Parent());
-      auto name = directory.RealName(path.Name());
-      auto real_path = directory.GetPath() / name;
-      return {directory.GetPath(), std::move(name), std::move(real_path)};
-    }
-
-    // The directory that all of them are in, if there is one. What is in the root directory of a volume has
-    // nothing above it to be relative to, so that directory stands in for the one it would be in.
-    static nt::Path CommonDirectory(const std::vector<Input>& inputs) {
-      nt::Path common;
-      for (const auto& input : inputs) {
-        const auto& path = input.directory.IsEmpty() ? input.path : input.directory;
-        if (common.IsEmpty())
-          common = path;
-        while (!(path == common) && !path.RelativeTo(common)) {
-          if (common.IsRoot())
-            return {};
-          common = common.Parent();
-        }
-      }
-      return common;
-    }
-
-    // What is listed for the path and whether that was added just now, for the caller to fill in
-    std::pair<FileList::File&, bool> Add(const nt::Path& path) {
-      const auto [entry, added] = _files.try_emplace(path.String());
-      if (added) {
-        auto& file = _list.files.emplace_back();
-        const auto relative = path.RelativeTo(_list.base);
-        file.name = relative ? std::wstring{*relative} : path.ToWin32();
-        entry->second = &file;
-      }
-      return {*entry->second, added};
-    }
-
-    // Looks for the sumfiles of a file, which are next to it under its name with the extension of a sumfile added
-    void AddExpectedHashes(const nt::Directory& directory, std::wstring_view name, FileList::File& file) {
-      if (!_options.look_for_sumfiles)
-        return;
-
-      for (const auto& algo : HashAlgorithm::All()) {
-        if (!_algorithms[algo.id])
-          continue;
-
-        for (const auto ext : algo.extensions) {
-          nt::Handle sumfile;
-          if (!NT_SUCCESS(directory.OpenFile(std::wstring{name} + L'.' + Widen(ext), sumfile)))
-            continue;
-          FileSumList sums;
-          // we ignore the error returned, result will just be empty
-          TryParseSumFile(sumfile.get(), true, sums);
-          for (auto& sum : sums)
-            file.expected_hashes.push_back({std::move(sum.hash), sum.algorithm});
-        }
+  // The directory that all of them are in, if there is one. What is in the root directory of a volume has
+  // nothing above it to be relative to, so that directory stands in for the one it would be in.
+  nt::Path CommonDirectory(const std::vector<nt::Path>& inputs) {
+    nt::Path common;
+    for (const auto& input : inputs) {
+      const auto path = input.IsRoot() ? input : input.Parent();
+      if (common.IsEmpty())
+        common = path;
+      while (!(path == common) && !path.RelativeTo(common)) {
+        if (common.IsRoot())
+          return {};
+        common = common.Parent();
       }
     }
-
-    // Lists the files in a directory and in the directories below it. Fails without listing anything if the
-    // directory can not be opened, which is also how a path turns out to not be of a directory.
-    NTSTATUS AddTree(const nt::Path& top) {
-      // Not by recursion, as a tree may be deeper than the stack. One directory is open at a time, and those
-      // that are still to be gone into wait as paths.
-      std::vector<nt::Path> pending{top};
-      while (!pending.empty()) {
-        const nt::Directory directory{std::move(pending.back())};
-        pending.pop_back();
-
-        const auto status = directory.List([&](const nt::Entry& entry) {
-          // A link leads to what is not in the directory that was asked for, and one to a directory may lead
-          // back to a directory that it is in
-          if (entry.IsLink())
-            return;
-
-          auto path = directory.GetPath() / entry.name;
-          if (entry.IsDirectory()) {
-            pending.push_back(std::move(path));
-          } else if (const auto [file, added] = Add(path); added) {
-            file.status = directory.OpenFile(entry.name, file.handle);
-            AddExpectedHashes(directory, entry.name, file);
-          }
-        });
-
-        if (NT_SUCCESS(status))
-          continue;
-        if (!directory.IsOpen() && directory.GetPath() == top)
-          return status;
-        // A directory of the tree that can not be listed is itself listed with the reason
-        Add(directory.GetPath()).first.status = status;
-      }
-      return STATUS_SUCCESS;
-    }
-
-    // Lists a path that was asked for, whatever it is. The status is that of opening it as a file.
-    void AddInput(const Input& input, nt::Handle handle, NTSTATUS status) {
-      // What is no file may be a directory. Opening it tells, whatever the file system has to say about why
-      // it is no file.
-      if (!NT_SUCCESS(status) && NT_SUCCESS(AddTree(input.path)))
-        return;
-
-      if (const auto [file, added] = Add(input.path); added) {
-        file.handle = std::move(handle);
-        file.status = status;
-        AddExpectedHashes(GetDirectory(input.directory), input.name, file);
-      }
-    }
-
-    // Lists a file that a sumfile in the directory names. The sumfiles next to such a file are not looked for,
-    // for security.
-    void AddListed(const nt::Path& directory, FileSum& sum) {
-      FileList::ExpectedHash expected{std::move(sum.hash), sum.algorithm};
-
-      nt::Path path;
-      auto status = directory.Resolve(sum.name, path);
-      if (NT_SUCCESS(status) && path.IsRoot())
-        status = STATUS_FILE_IS_A_DIRECTORY;
-      if (!NT_SUCCESS(status)) {
-        // What is not the path of a file is listed as it is written, with the reason
-        auto& file = _list.files.emplace_back();
-        file.name = sum.name;
-        file.status = status;
-        file.expected_hashes.push_back(std::move(expected));
-        return;
-      }
-
-      const auto& in = GetDirectory(path.Parent());
-      const auto name = in.RealName(path.Name());
-      const auto [file, added] = Add(in.GetPath() / name);
-      if (added)
-        file.status = in.OpenFile(name, file.handle);
-      file.expected_hashes.push_back(std::move(expected));
-    }
-
-    // Whether the file is a sumfile, in which case the files that it names are listed
-    bool AddSumfile(const Input& input, nt::Handle& handle) {
-      const auto extension_type = SumfileTypeByExtension(input.name);
-      FileSumList sums;
-      // we ignore the error returned, result will just be empty
-      //
-      // A file with the extension of a sumfile is taken for one even if there are lines in it that are not of one.
-      // Any other file has to be nothing but a sumfile.
-      TryParseSumFile(handle.get(), extension_type != -2, sums);
-
-      // we disallow no filename when sumfile is main file
-      const auto has_name = [](const FileSum& sum) { return !sum.name.empty(); };
-      if (std::ranges::none_of(sums, has_name))
-        return false;
-
-      _list.sumfile_type = std::max(extension_type, -1);
-      for (auto& sum : sums)
-        if (has_name(sum))
-          AddListed(input.directory, sum);
-
-      if (_options.hash_sumfile_too)
-        if (const auto [file, added] = Add(input.path); added)
-          file.handle = std::move(handle);
-      return true;
-    }
-
-  public:
-    Scanner(const FileListOptions& options, const HashAlgorithm::Selection& algorithms)
-        : _options(options)
-        , _algorithms(algorithms) {}
-
-    FileList List(const std::list<nt::Path>& paths) {
-      // All of them are found before any is listed, as what they are listed as depends on where all of them are
-      std::vector<Input> inputs;
-      for (const auto& path : paths)
-        inputs.push_back(Locate(path));
-
-      _list.base = CommonDirectory(inputs);
-
-      for (const auto& input : inputs) {
-        if (input.directory.IsEmpty()) {
-          if (const auto status = AddTree(input.path); !NT_SUCCESS(status))
-            Add(input.path).first.status = status;
-          continue;
-        }
-
-        nt::Handle handle;
-        const auto status = GetDirectory(input.directory).OpenFile(input.name, handle);
-        if (inputs.size() == 1 && NT_SUCCESS(status) && AddSumfile(input, handle))
-          break;
-        AddInput(input, std::move(handle), status);
-      }
-
-      return std::move(_list);
-    }
-  };
+    return common;
+  }
 } // namespace
 
-FileList ListFiles(const std::list<nt::Path>& paths, const FileListOptions& options, const HashAlgorithm::Selection& algorithms) {
-  return Scanner{options, algorithms}.List(paths);
+FileList::File::File() {
+  for (size_t i = 0; i < std::size(_lparam_idx); ++i)
+    _lparam_idx[i] = static_cast<uint8_t>(i);
+}
+
+DWORD FileList::File::GetError() const {
+  if (NT_SUCCESS(_status) && _status != STATUS_PENDING)
+    return ERROR_SUCCESS;
+  // What was not hashed by the time nothing more was to come was given up on
+  if (_status == STATUS_CANCELLED || _status == STATUS_PENDING)
+    return ERROR_CANCELLED;
+  return RtlNtStatusToDosError(_status);
+}
+
+FILETIME FileList::File::GetCreationTime() const {
+  return {static_cast<DWORD>(_creation_time), static_cast<DWORD>(_creation_time >> 32)};
+}
+
+FileList::FileList(
+  const std::list<nt::Path>& paths,
+  const FileListOptions& options,
+  const HashAlgorithm::Selection& algorithms,
+  engine::Session session
+)
+    : _options(options)
+    , _algorithms(algorithms)
+    , _session(std::move(session)) {
+  // If it is a sumfile, what it lists is hashed instead of it. Its content tells, which comes with its hashes.
+  _single = paths.size() == 1;
+  for (const auto& path : paths) {
+    const auto item = Submit(path, {_algorithms, _single ? k_max_sumfile_size : 0}, {});
+    if (_single)
+      _single_item = item;
+    // Without a session nothing ever comes of it
+    if (item == 0)
+      ListFailure(path.ToWin32(), STATUS_INSUFFICIENT_RESOURCES, {});
+  }
+  if (paths.empty() || !_session)
+    Finish();
+}
+
+engine::ItemId FileList::Submit(const nt::Path& path, const engine::Request& request, Submitted submitted) {
+  const auto item = _session.Submit(path, request);
+  if (item != 0) {
+    ++_submissions;
+    _submitted.emplace(item, std::move(submitted));
+  }
+  return item;
+}
+
+// What is listed for the path, which is listed now if it was not
+size_t FileList::List(const nt::Path& path) {
+  const auto [entry, added] = _by_path.try_emplace(path.String(), _files.size());
+  if (added)
+    _files.emplace_back()._path = path;
+  return entry->second;
+}
+
+// What is not the path of a file is listed as it is written, with the reason
+void FileList::ListFailure(std::wstring name, NTSTATUS status, std::vector<ExpectedHash> expected) {
+  auto& file = _files.emplace_back();
+  file._name = std::move(name);
+  file._status = status;
+  file._expected_hashes = std::move(expected);
+}
+
+bool FileList::Process() {
+  if (_finished)
+    return true;
+
+  // One lot of them at a time: the session tells again if there are more, and what this is called by has other
+  // things to see to in between
+  _session.Drain(_events);
+  for (auto& event : _events) {
+    if (const auto discovered = std::get_if<engine::FileDiscovered>(&event)) {
+      OnDiscovered(*discovered);
+    } else if (const auto hashed = std::get_if<engine::BytesHashed>(&event)) {
+      OnHashed(*hashed);
+    } else if (const auto finished = std::get_if<engine::FileFinished>(&event)) {
+      OnFinished(*finished);
+    } else if (const auto failed = std::get_if<engine::PathFailed>(&event)) {
+      OnFailed(*failed);
+    } else if (const auto entered = std::get_if<engine::DirectoryEntered>(&event)) {
+      auto& submitted = _submitted[entered->item];
+      submitted.located = true;
+      if (submitted.kind == Submitted::Kind::Input) {
+        _inputs.push_back(std::move(entered->path));
+        _single = false;
+      } else if (submitted.kind == Submitted::Kind::Listed) {
+        // A sumfile lists files. What is in a directory that it names is not what it has a hash of.
+        _session.Cancel(entered->item);
+        submitted.kind = Submitted::Kind::Dropped;
+        auto& file = _files[List(entered->path)];
+        file._status = STATUS_FILE_IS_A_DIRECTORY;
+        std::ranges::move(submitted.expected, std::back_inserter(file._expected_hashes));
+      }
+    } else if (const auto idle = std::get_if<engine::SessionIdle>(&event)) {
+      // Unless more was handed in since
+      if (idle->submissions == _submissions) {
+        Finish();
+        break;
+      }
+    }
+  }
+  _events.clear();
+  return _finished;
+}
+
+void FileList::OnDiscovered(engine::FileDiscovered& event) {
+  auto& submitted = _submitted[event.origin];
+  const auto itself = event.item == event.origin;
+  if (itself)
+    submitted.located = true;
+
+  if (submitted.kind == Submitted::Kind::Sumfile || submitted.kind == Submitted::Kind::Dropped)
+    return;
+
+  _bytes_total += event.size;
+  if (submitted.kind == Submitted::Kind::Input) {
+    if (itself)
+      _inputs.push_back(event.path);
+    // Whether it is a file like any other shows when all of it is there
+    if (_single) {
+      _single_discovered = std::move(event);
+      return;
+    }
+  }
+
+  const auto index = List(event.path);
+  auto& file = _files[index];
+  file._size = event.size;
+  file._creation_time = event.creation_time;
+  if (itself)
+    std::ranges::move(std::exchange(submitted.expected, {}), std::back_inserter(file._expected_hashes));
+  _items.emplace(event.item, Found{index, event.size});
+
+  // The sumfiles next to a file that a sumfile lists are not looked for, for security
+  if (_options.look_for_sumfiles && submitted.kind == Submitted::Kind::Input)
+    LookForSumfiles(index, event.path, !itself);
+}
+
+void FileList::OnHashed(const engine::BytesHashed& event) {
+  if (_items.contains(event.item) || (_single && event.item == _single_item))
+    _bytes_hashed += event.bytes;
+}
+
+void FileList::OnFinished(engine::FileFinished& event) {
+  if (_single && event.item == _single_item) {
+    _single = false;
+    _bytes_total += event.bytes - _single_discovered.size;
+    if (event.content && !_cancelled && TakeAsSumfile(event))
+      return;
+
+    // A file like any other
+    const auto index = List(_single_discovered.path);
+    auto& file = _files[index];
+    file._size = event.bytes;
+    file._creation_time = _single_discovered.creation_time;
+    file._status = event.status;
+    file._digests = std::move(event.digests);
+    if (_options.look_for_sumfiles && !_cancelled)
+      LookForSumfiles(index, _single_discovered.path, false);
+    return;
+  }
+
+  if (const auto found = _items.find(event.item); found != _items.end()) {
+    auto& file = _files[found->second.file];
+    // What was hashed is not the size that the file was found with if it changed, or if it was not hashed to its end
+    _bytes_total += event.bytes - found->second.size;
+    if (NT_SUCCESS(event.status))
+      file._size = event.bytes;
+    file._status = event.status;
+    file._digests = std::move(event.digests);
+    _items.erase(found);
+    return;
+  }
+
+  // A sumfile next to a file, all of which is taken for what the file is expected to hash to
+  const auto submitted = _submitted.find(event.item);
+  if (submitted == _submitted.end() || submitted->second.kind != Submitted::Kind::Sumfile || !event.content)
+    return;
+  auto& file = _files[submitted->second.file];
+  for (auto& sum : ParseSumFile(*event.content, true))
+    file._expected_hashes.push_back({std::move(sum.hash), sum.algorithm});
+}
+
+void FileList::OnFailed(engine::PathFailed& event) {
+  auto& submitted = _submitted[event.origin];
+  // Most files have no sumfile next to them
+  if (submitted.kind == Submitted::Kind::Sumfile || submitted.kind == Submitted::Kind::Dropped)
+    return;
+
+  // What is not there to be opened is still where it was asked for
+  if (submitted.kind == Submitted::Kind::Input && !std::exchange(submitted.located, true)) {
+    _inputs.push_back(event.path);
+    _single = false;
+  }
+
+  // A path that can not be opened, or a directory that can not be listed, is itself listed with the reason
+  auto& file = _files[List(event.path)];
+  file._status = event.status;
+  std::ranges::move(std::exchange(submitted.expected, {}), std::back_inserter(file._expected_hashes));
+}
+
+// Whether the only file that was asked for is a sumfile, in which case the files that it names are hashed
+bool FileList::TakeAsSumfile(const engine::FileFinished& event) {
+  const auto& path = _single_discovered.path;
+  const auto extension_type = SumfileTypeByExtension(path.Name());
+  // A file with the extension of a sumfile is taken for one even if there are lines in it that are not of one.
+  // Any other file has to be nothing but a sumfile.
+  auto sums = ParseSumFile(*event.content, extension_type != -2);
+
+  // we disallow no filename when sumfile is main file
+  const auto has_name = [](const FileSum& sum) { return !sum.name.empty(); };
+  if (std::ranges::none_of(sums, has_name))
+    return false;
+  _sumfile_type = std::max(extension_type, -1);
+
+  // If the sumfile is of a hash format we don't have enabled we want to enable it. A hash that the sumfile names
+  // the algorithm of needs just that one, any other all of those of its size.
+  HashAlgorithm::Selection algorithm_expected{};
+  bool size_expected[HashAlgorithm::k_max_digest_size + 1]{};
+  for (const auto& sum : sums) {
+    if (!has_name(sum))
+      continue;
+    if (sum.algorithm >= 0)
+      algorithm_expected[static_cast<size_t>(sum.algorithm)] = true;
+    else if (sum.hash.size() < std::size(size_expected))
+      size_expected[sum.hash.size()] = true;
+  }
+  if (_sumfile_type != -1) {
+    const auto type = static_cast<size_t>(_sumfile_type);
+    if (_options.sumfile_algorithm_only)
+      _algorithms.fill(false);
+    _algorithms[type] = true;
+    size_expected[HashAlgorithm::All()[type].digest_size] = false;
+  }
+  for (const auto& algorithm : HashAlgorithm::All())
+    if (algorithm_expected[algorithm.id] || size_expected[algorithm.digest_size])
+      _algorithms[algorithm.id] = true;
+
+  // The names are relative to where the sumfile is. A file that it names more than once is hashed once.
+  const auto directory = path.Parent();
+  std::vector<std::pair<nt::Path, std::vector<ExpectedHash>>> listed;
+  std::unordered_map<std::wstring, size_t> by_path;
+  for (auto& sum : sums) {
+    if (!has_name(sum))
+      continue;
+    ExpectedHash expected{std::move(sum.hash), sum.algorithm};
+
+    nt::Path target;
+    auto status = directory.Resolve(sum.name, target);
+    if (NT_SUCCESS(status) && target.IsRoot())
+      status = STATUS_FILE_IS_A_DIRECTORY;
+    if (!NT_SUCCESS(status)) {
+      std::vector<ExpectedHash> only;
+      only.push_back(std::move(expected));
+      ListFailure(std::move(sum.name), status, std::move(only));
+      continue;
+    }
+
+    const auto [entry, added] = by_path.try_emplace(target.String(), listed.size());
+    if (added)
+      listed.emplace_back(std::move(target), std::vector<ExpectedHash>{});
+    listed[entry->second].second.push_back(std::move(expected));
+  }
+
+  for (auto& [target, expected] : listed)
+    Submit(target, {_algorithms, 0}, {Submitted::Kind::Listed, false, std::move(expected), 0});
+  if (_options.hash_sumfile_too)
+    Submit(path, {_algorithms, 0}, {Submitted::Kind::Listed, false, {}, 0});
+  return true;
+}
+
+// Looks for the sumfiles of a file, which are next to it under its name with the extension of a sumfile added
+void FileList::LookForSumfiles(size_t index, const nt::Path& path, bool found_in_directory) {
+  const auto look_at = [&](const nt::Path& sumfile, size_t of) {
+    Submit(sumfile, {{}, k_max_sumfile_size}, {Submitted::Kind::Sumfile, false, {}, of});
+  };
+  const auto is_extension = [&](std::wstring_view extension) {
+    for (const auto& algo : HashAlgorithm::All())
+      if (_algorithms[algo.id])
+        for (const auto ext : algo.extensions)
+          if (0 == _wcsicmp(Widen(ext).c_str(), std::wstring{extension}.c_str()))
+            return true;
+    return false;
+  };
+
+  if (!found_in_directory) {
+    // Asked for itself, nothing is known of what is next to it, so each of them is tried
+    for (const auto& algo : HashAlgorithm::All())
+      if (_algorithms[algo.id])
+        for (const auto ext : algo.extensions)
+          look_at(path.Parent() / (std::wstring{path.Name()} + L'.' + Widen(ext)), index);
+    return;
+  }
+
+  // All that is in its directory is found as well, in no order that could be relied on
+  auto key = Upper(path.String());
+  if (const auto waiting = _sumfiles_of.find(key); waiting != _sumfiles_of.end()) {
+    for (const auto& sumfile : waiting->second)
+      look_at(sumfile, index);
+    _sumfiles_of.erase(waiting);
+  }
+
+  const auto name = path.Name();
+  if (const auto dot = name.rfind(L'.'); dot != name.npos && dot != 0 && is_extension(name.substr(dot + 1))) {
+    const auto of_key = key.substr(0, key.size() - (name.size() - dot));
+    if (const auto of = _found.find(of_key); of != _found.end())
+      look_at(path, of->second);
+    else
+      _sumfiles_of[of_key].push_back(path);
+  }
+  _found.emplace(std::move(key), index);
+}
+
+void FileList::Cancel() {
+  _cancelled = true;
+  _session.Cancel();
+}
+
+void FileList::Close() {
+  _session.Close();
+  if (!_finished)
+    Finish();
+}
+
+unsigned FileList::GetProgress(unsigned resolution) const {
+  if (_bytes_total == 0)
+    return 0;
+  return static_cast<unsigned>(std::min<uint64_t>(_bytes_hashed, _bytes_total) * resolution / _bytes_total);
+}
+
+// Nothing more comes, so what the files are shown as and what they match is settled
+void FileList::Finish() {
+  _finished = true;
+  _submitted.clear();
+  _items.clear();
+  _found.clear();
+  _sumfiles_of.clear();
+
+  // What the files are listed as depends on where all of what was asked for is
+  _base = CommonDirectory(_inputs);
+  for (auto& file : _files) {
+    if (!file._path.IsEmpty()) {
+      const auto relative = file._path.RelativeTo(_base);
+      file._name = relative ? std::wstring{*relative} : file._path.ToWin32();
+    }
+    if (file.GetError() != ERROR_SUCCESS)
+      continue;
+
+    for (const auto& algorithm : HashAlgorithm::All()) {
+      const auto hash = file.GetHash(algorithm.id);
+      if (hash.empty())
+        continue;
+      // TODO: O(n^2) BABY HERE WE GO
+      for (const auto& expected : file._expected_hashes) {
+        if (expected.algorithm >= 0 && expected.algorithm != static_cast<int>(algorithm.id))
+          continue;
+        if (hash.size() != expected.hash.size())
+          continue;
+        if (!std::ranges::equal(hash, expected.hash)) {
+          if (file._match_state == File::MatchState_None)
+            file._match_state = File::MatchState_Mismatch;
+          continue;
+        }
+        // secure algorithms trump insecure ones
+        if (file._match_state < 0 || !HashAlgorithm::All()[static_cast<size_t>(file._match_state)].is_secure)
+          file._match_state = algorithm.id; // TODO: store all matches somehow
+      }
+    }
+  }
 }

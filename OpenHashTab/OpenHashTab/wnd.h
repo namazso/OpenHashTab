@@ -21,10 +21,11 @@ namespace wnd {
   static constexpr auto k_user_magic_wparam = (WPARAM)0x1c725fcfdcbf5843;
 
   enum UserWindowMessages : UINT {
-    WM_USER_ALL_FILES_FINISHED = WM_USER,
-    WM_USER_FILE_PROGRESS,
+    // There is something to take note of about the files that are found and hashed
+    WM_USER_HASH_EVENTS = WM_USER,
     WM_USER_VT_FINISHED,
-    WM_USER_UPDATE_CHECK_FINISHED
+    WM_USER_UPDATE_CHECK_FINISHED,
+    WM_USER_EXPORT_FINISHED
   };
 
   template <typename Fn>

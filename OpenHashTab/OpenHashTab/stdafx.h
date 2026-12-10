@@ -75,18 +75,20 @@
 #include <atomic>
 #include <cassert>
 #include <cstdint>
+#include <deque>
 #include <future>
+#include <iterator>
 #include <list>
 #include <memory>
-#include <mutex>
 #include <optional>
-#include <queue>
+#include <span>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <unordered_map>
 #include <utility>
+#include <variant>
 #include <vector>
 #include <xutility>
 

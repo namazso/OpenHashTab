@@ -25,8 +25,8 @@ struct FileSum {
 
 using FileSumList = std::vector<FileSum>;
 
-// Returns error code if reading failed. If the file is not a sumfile or empty success is returned, but output is empty
+// What the content of a file has if it is a sumfile, which is nothing if it is not one
 //
 // A lenient reading skips the lines it can make nothing of, which is for files that are known to be sumfiles by
 // their name. Otherwise such a line means that the file is something else.
-DWORD TryParseSumFile(HANDLE h, bool lenient, FileSumList& output);
+FileSumList ParseSumFile(std::span<const uint8_t> data, bool lenient);

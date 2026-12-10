@@ -15,7 +15,6 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #include "Exporter.h"
 
-#include "FileHashTask.h"
 #include "Settings.h"
 #include "utl.h"
 #include "Version.h"
@@ -39,7 +38,7 @@ public:
 
   bool IsEnabled(const HashAlgorithm::Selection& algorithms) const override { return algorithms[idx]; }
 
-  std::string GetExportString(Settings* settings, bool for_clipboard, const std::list<FileHashTask*>& files) const override;
+  std::string GetExportString(Settings* settings, bool for_clipboard, const std::list<const FileList::File*>& files) const override;
 
   [[nodiscard]] const char* GetName() const override { return HashAlgorithm::All()[idx].name; }
 
@@ -54,7 +53,7 @@ public:
 
   bool IsEnabled(const HashAlgorithm::Selection& algorithms) const override { return algorithms[HashAlgorithm::Crc32]; }
 
-  std::string GetExportString(Settings* settings, bool for_clipboard, const std::list<FileHashTask*>& files) const override;
+  std::string GetExportString(Settings* settings, bool for_clipboard, const std::list<const FileList::File*>& files) const override;
 
   [[nodiscard]] const char* GetExtension() const override { return "sfv"; }
 };
@@ -67,19 +66,19 @@ public:
 
   bool IsEnabled(const HashAlgorithm::Selection&) const override { return true; }
 
-  std::string GetExportString(Settings* settings, bool for_clipboard, const std::list<FileHashTask*>& files) const override;
+  std::string GetExportString(Settings* settings, bool for_clipboard, const std::list<const FileList::File*>& files) const override;
 
   [[nodiscard]] const char* GetExtension() const override { return "hash"; }
 };
 
-static bool SortByName(FileHashTask* a, FileHashTask* b) {
+static bool SortByName(const FileList::File* a, const FileList::File* b) {
   return a->GetDisplayName() < b->GetDisplayName();
 }
 
 std::string SFVExporter::GetExportString(
   Settings* settings,
   bool for_clipboard,
-  const std::list<FileHashTask*>& files
+  const std::list<const FileList::File*>& files
 ) const {
   std::stringstream ss;
   const auto line_end = for_clipboard || !settings->sumfile_lf ? "\r\n" : "\n";
@@ -92,7 +91,7 @@ std::string SFVExporter::GetExportString(
     ss << ";" << line_end;
   }
 
-  std::vector<FileHashTask*> files_copy{files.cbegin(), files.cend()};
+  std::vector<const FileList::File*> files_copy{files.cbegin(), files.cend()};
   std::sort(files_copy.begin(), files_copy.end(), SortByName);
 
   for (const auto file : files_copy) {
@@ -101,7 +100,7 @@ std::string SFVExporter::GetExportString(
     auto filename = utl::WideToUTF8(file->GetDisplayName().c_str());
     if (settings->sumfile_slashes)
       std::replace(begin(filename), end(filename), '\\', '/');
-    const auto hash = utl::HashBytesToString<char>(file->GetHashResult()[HashAlgorithm::Crc32], settings->sumfile_uppercase);
+    const auto hash = utl::HashBytesToString<char>(file->GetHash(HashAlgorithm::Crc32), settings->sumfile_uppercase);
     ss << filename << " " << hash << line_end;
   }
 
@@ -111,7 +110,7 @@ std::string SFVExporter::GetExportString(
 static std::string GetExportStringSumfile(
   Settings* settings,
   bool for_clipboard,
-  const std::list<FileHashTask*>& files,
+  const std::list<const FileList::File*>& files,
   size_t algorithm,
   bool dot_hash
 ) {
@@ -140,7 +139,7 @@ static std::string GetExportStringSumfile(
     hash_name_dothash[i] = std::move(name);
   }
 
-  std::vector<FileHashTask*> files_copy{files.cbegin(), files.cend()};
+  std::vector<const FileList::File*> files_copy{files.cbegin(), files.cend()};
   std::sort(files_copy.begin(), files_copy.end(), SortByName);
 
   for (const auto file : files_copy) {
@@ -152,7 +151,7 @@ static std::string GetExportStringSumfile(
     if (forward_slashes)
       std::replace(begin(filename), end(filename), '\\', '/');
     const auto write_hash = [&](size_t idx) {
-      const auto hash = utl::HashBytesToString<char>(file->GetHashResult()[idx], uppercase);
+      const auto hash = utl::HashBytesToString<char>(file->GetHash(idx), uppercase);
       if (dot_hash_compatible)
         ss << "#" << hash_name_dothash[idx] << "#" << filename_original << "#1970.01.01@00.00:00" << line_end; // ISO8601 or gtfo
       ss << HashAlgorithm::All()[idx].sumfile_prefix << hash << separator << filename << line_end;
@@ -161,7 +160,7 @@ static std::string GetExportStringSumfile(
       write_hash(algorithm);
     else
       for (auto i = 0u; i < HashAlgorithm::k_count; ++i)
-        if (!file->GetHashResult()[i].empty())
+        if (!file->GetHash(i).empty())
           write_hash(i);
   }
 
@@ -171,7 +170,7 @@ static std::string GetExportStringSumfile(
 std::string SumfileExporter::GetExportString(
   Settings* settings,
   bool for_clipboard,
-  const std::list<FileHashTask*>& files
+  const std::list<const FileList::File*>& files
 ) const {
   return GetExportStringSumfile(settings, for_clipboard, files, idx, false);
 }
@@ -179,7 +178,7 @@ std::string SumfileExporter::GetExportString(
 std::string DotHashExporter::GetExportString(
   Settings* settings,
   bool for_clipboard,
-  const std::list<FileHashTask*>& files
+  const std::list<const FileList::File*>& files
 ) const {
   return GetExportStringSumfile(settings, for_clipboard, files, -1, true);
 }

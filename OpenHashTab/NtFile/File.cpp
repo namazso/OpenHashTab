@@ -29,9 +29,6 @@ namespace {
   constexpr ACCESS_MASK k_list_access = FILE_LIST_DIRECTORY | SYNCHRONIZE;
   constexpr ULONG k_list_options = FILE_DIRECTORY_FILE | FILE_SYNCHRONOUS_IO_NONALERT;
 
-  // The kernel hands out as many entries at once as fit
-  constexpr ULONG k_list_buffer_size = 64 * 1024;
-
   NTSTATUS ToUnicodeString(std::wstring_view string, UNICODE_STRING& unicode_string) {
     if (string.size() > UNICODE_STRING_MAX_CHARS)
       return STATUS_NAME_TOO_LONG;
@@ -55,6 +52,51 @@ namespace {
     return status;
   }
 
+  uint64_t FileIdOf(const FILE_ID_FULL_DIR_INFORMATION& info) {
+    return static_cast<uint64_t>(info.FileId.QuadPart);
+  }
+
+  uint64_t FileIdOf(const FILE_FULL_DIR_INFORMATION&) {
+    return 0;
+  }
+
+  // Of the two kinds of entries that only differ in whether they have an id
+  template <typename Info>
+  NTSTATUS ReadEntriesOf(std::span<const std::byte> buffer, EntryCallback* callback, void* context) {
+    constexpr auto header_size = offsetof(Info, FileName);
+    const auto size = buffer.size();
+    for (size_t offset = 0;;) {
+      const auto at = buffer.data() + offset;
+      if (size - offset < header_size || reinterpret_cast<uintptr_t>(at) % alignof(Info) != 0)
+        return STATUS_INFO_LENGTH_MISMATCH;
+      const auto info = reinterpret_cast<const Info*>(at);
+      if (info->FileNameLength > size - offset - header_size)
+        return STATUS_INFO_LENGTH_MISMATCH;
+
+      Entry entry;
+      entry.name = {info->FileName, info->FileNameLength / sizeof(wchar_t)};
+      // No file is called so, and opening by such a name would get to something else than what is in here
+      if (entry.name.empty() || entry.name.find(L'\\') != entry.name.npos)
+        return STATUS_OBJECT_NAME_INVALID;
+      entry.attributes = info->FileAttributes;
+      // For a reparse point this field has the tag instead of the size
+      if (info->FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)
+        entry.reparse_tag = info->EaSize;
+      entry.size = static_cast<uint64_t>(std::max<LONGLONG>(info->EndOfFile.QuadPart, 0));
+      entry.file_id = FileIdOf(*info);
+      entry.creation_time = info->CreationTime.QuadPart;
+      if (entry.name != L"." && entry.name != L"..")
+        callback(context, entry);
+
+      if (info->NextEntryOffset == 0)
+        return STATUS_SUCCESS;
+      // The next one is behind this one, and not in it
+      if (info->NextEntryOffset > size - offset || info->NextEntryOffset < header_size + info->FileNameLength)
+        return STATUS_INFO_LENGTH_MISMATCH;
+      offset += info->NextEntryOffset;
+    }
+  }
+
   bool EqualNames(std::wstring_view a, std::wstring_view b) {
     UNICODE_STRING unicode_a;
     UNICODE_STRING unicode_b;
@@ -70,14 +112,15 @@ void HandleCloser::operator()(HANDLE handle) const {
 
 Directory::Directory(Path path)
     : _path(std::move(path)) {
-  _status = Open(nullptr, _path.String(), k_list_access, k_list_options, _handle);
+  Open(nullptr, _path.String(), k_list_access, k_list_options, _handle);
 }
 
 Directory::Directory(const Directory& parent, std::wstring_view name)
     : _path(parent._path / name) {
-  _status = parent._handle
-              ? Open(parent._handle.get(), name, k_list_access, k_list_options, _handle)
-              : Open(nullptr, _path.String(), k_list_access, k_list_options, _handle);
+  if (parent._handle)
+    Open(parent._handle.get(), name, k_list_access, k_list_options, _handle);
+  else
+    Open(nullptr, _path.String(), k_list_access, k_list_options, _handle);
 }
 
 std::wstring Directory::RealName(std::wstring_view name) const {
@@ -133,72 +176,10 @@ std::wstring Directory::RealName(std::wstring_view name) const {
   return real;
 }
 
-NTSTATUS Directory::OpenFile(std::wstring_view name, Handle& file) const {
-  // GENERIC_READ has more than reading the data and asking about the file take, which a file may not grant
-  static constexpr ACCESS_MASK access = FILE_READ_DATA | FILE_READ_ATTRIBUTES | SYNCHRONIZE;
-
-  if (_handle)
-    return Open(_handle.get(), name, access, FILE_NON_DIRECTORY_FILE, file);
-  return Open(nullptr, (_path / name).String(), access, FILE_NON_DIRECTORY_FILE, file);
-}
-
-NTSTATUS Directory::List(EntryCallback* callback, void* context) const {
-  if (!_handle)
-    return _status;
-
-  const auto buffer = std::make_unique_for_overwrite<std::byte[]>(k_list_buffer_size);
-  for (BOOLEAN restart = TRUE;; restart = FALSE) {
-    IO_STATUS_BLOCK io_status;
-    const auto status = NtQueryDirectoryFile(
-      _handle.get(),
-      nullptr,
-      nullptr,
-      nullptr,
-      &io_status,
-      buffer.get(),
-      k_list_buffer_size,
-      FileFullDirectoryInformation,
-      FALSE,
-      nullptr,
-      restart
-    );
-    // A directory without even the entries for itself and the one above, as the root of a FAT volume can be,
-    // has no such file instead of no more files
-    if (status == STATUS_NO_MORE_FILES || status == STATUS_NO_SUCH_FILE)
-      return STATUS_SUCCESS;
-    if (!NT_SUCCESS(status))
-      return status;
-
-    // The entries are written by the file system, which may be one on the other end of a network, so that they
-    // are within what was returned is not taken for granted
-    const auto size = std::min<size_t>(io_status.Information, k_list_buffer_size);
-    for (size_t offset = 0;;) {
-      constexpr auto header_size = offsetof(FILE_FULL_DIR_INFORMATION, FileName);
-      if (size - offset < header_size || offset % alignof(FILE_FULL_DIR_INFORMATION) != 0)
-        return STATUS_INFO_LENGTH_MISMATCH;
-      const auto info = reinterpret_cast<const FILE_FULL_DIR_INFORMATION*>(buffer.get() + offset);
-      if (info->FileNameLength > size - offset - header_size)
-        return STATUS_INFO_LENGTH_MISMATCH;
-
-      Entry entry;
-      entry.name = {info->FileName, info->FileNameLength / sizeof(wchar_t)};
-      // No file is called so, and opening by such a name would get to something else than what is in here
-      if (entry.name.empty() || entry.name.find(L'\\') != entry.name.npos)
-        return STATUS_OBJECT_NAME_INVALID;
-      entry.attributes = info->FileAttributes;
-      // For a reparse point this field has the tag instead of the size
-      if (info->FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)
-        entry.reparse_tag = info->EaSize;
-      if (entry.name != L"." && entry.name != L"..")
-        callback(context, entry);
-
-      if (info->NextEntryOffset == 0)
-        break;
-      if (info->NextEntryOffset > size - offset)
-        return STATUS_INFO_LENGTH_MISMATCH;
-      offset += info->NextEntryOffset;
-    }
-  }
+NTSTATUS nt::ReadEntries(std::span<const std::byte> buffer, bool with_ids, EntryCallback* callback, void* context) {
+  return with_ids
+           ? ReadEntriesOf<FILE_ID_FULL_DIR_INFORMATION>(buffer, callback, context)
+           : ReadEntriesOf<FILE_FULL_DIR_INFORMATION>(buffer, callback, context);
 }
 
 NTSTATUS nt::WriteFile(const Path& path, std::span<const std::byte> data) {

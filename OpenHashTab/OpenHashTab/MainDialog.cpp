@@ -17,7 +17,6 @@
 
 #include "Coordinator.h"
 #include "Exporter.h"
-#include "FileHashTask.h"
 #include "hash_colors.h"
 #include "Settings.h"
 #include "SettingsDialog.h"
@@ -41,15 +40,15 @@ static bool ColorLine(const Settings& settings, LPNMLVCUSTOMDRAW plvcd, HashColo
   return was_set;
 }
 
-static HashColorType HashColorTypeForFile(FileHashTask* file, size_t hasher) {
+static HashColorType HashColorTypeForFile(const FileList::File* file, size_t hasher) {
   if (file->GetError() != ERROR_SUCCESS)
     return HashColorType::Error;
 
   const auto match = file->GetMatchState();
-  if (match == FileHashTask::MatchState_Mismatch)
+  if (match == FileList::File::MatchState_Mismatch)
     return HashColorType::Mismatch;
 
-  if (match != FileHashTask::MatchState_None && static_cast<size_t>(match) == hasher) {
+  if (match != FileList::File::MatchState_None && static_cast<size_t>(match) == hasher) {
     if (HashAlgorithm::All()[hasher].is_secure)
       return HashColorType::Match;
 
@@ -74,14 +73,14 @@ static std::wstring ListView_GetItemTextStr(HWND hwnd, int item, int subitem) {
   return pbuf.get();
 }
 
-static std::pair<FileHashTask*, size_t> TaskAlgPairFromLVIndex(HWND list_view, int index) {
+static std::pair<const FileList::File*, size_t> TaskAlgPairFromLVIndex(HWND list_view, int index) {
   LVITEMW lvitem{
     LVIF_PARAM,
     index};
   ListView_GetItem(list_view, &lvitem);
   if (!lvitem.lParam) // TODO: handle virustotal shit better
     return {nullptr, 0};
-  return FileHashTask::FromLparam(lvitem.lParam);
+  return FileList::File::FromLparam(lvitem.lParam);
 }
 
 template <typename Fn>
@@ -101,7 +100,6 @@ MainDialog::MainDialog(HWND hwnd, void* prop_page)
 }
 
 MainDialog::~MainDialog() {
-  _prop_page->Cancel(false);
   _prop_page->UnregisterWindow();
 }
 
@@ -277,9 +275,9 @@ void MainDialog::ListSort(ColIndex col, bool desc) {
 }
 
 std::string MainDialog::GetSumfileAsString(const Exporter* exporter, bool for_clipboard) {
-  std::list<FileHashTask*> files;
+  std::list<const FileList::File*> files;
   for (const auto& file : _prop_page->GetFiles())
-    files.push_back(file.get());
+    files.push_back(&file);
   return exporter->GetExportString(&_prop_page->settings, for_clipboard, files);
 }
 
@@ -351,9 +349,9 @@ INT_PTR MainDialog::DlgProc(UINT msg, WPARAM wparam, LPARAM lparam) {
     { &MainDialog::OnClose,             WM_CLOSE },
     { &MainDialog::OnNeedAdjust,        WM_WINDOWPOSCHANGING },
     { &MainDialog::OnNeedAdjust,        WM_WINDOWPOSCHANGED },
-    { &MainDialog::OnAllFilesFinished,  wnd::WM_USER_ALL_FILES_FINISHED, wnd::Match_w, wnd::k_user_magic_wparam },
-    { &MainDialog::OnFileProgress,      wnd::WM_USER_FILE_PROGRESS, wnd::Match_w, wnd::k_user_magic_wparam },
+    { &MainDialog::OnHashEvents,        wnd::WM_USER_HASH_EVENTS, wnd::Match_w, wnd::k_user_magic_wparam },
     { &MainDialog::OnVTFinished,        wnd::WM_USER_VT_FINISHED, wnd::Match_w, wnd::k_user_magic_wparam },
+    { &MainDialog::OnExportFinished,    wnd::WM_USER_EXPORT_FINISHED, wnd::Match_w, wnd::k_user_magic_wparam },
     { &MainDialog::OnStatusUpdateTimer, WM_TIMER,   wnd::Match_w,   k_status_update_timer_id },
     { &MainDialog::OnHashListNotify,    WM_NOTIFY,  wnd::Match_w,   IDC_HASH_LIST },
     { &MainDialog::OnHashEditChanged,   WM_COMMAND, wnd::Match_wlh, MAKELONG(IDC_EDIT_HASH, EN_CHANGE) },
@@ -445,9 +443,55 @@ INT_PTR MainDialog::OnInitDialog(UINT, WPARAM, LPARAM) {
     }
   }
 
-  // !!! enabled algorithms MAY BE CHANGED by this call, if a sumfile is not in a enabled format according to extension
-  _prop_page->AddFiles();
+  // The files are found and hashed elsewhere from here on. What comes of that is told by messages.
+  _prop_page->Start();
 
+  return FALSE;
+}
+
+void MainDialog::FileFinished(const FileList::File& file) {
+  if (const auto error = file.GetError(); error == ERROR_SUCCESS) {
+    switch (file.GetMatchState()) {
+    case FileList::File::MatchState_None:
+      ++_count_unknown;
+      break;
+    case FileList::File::MatchState_Mismatch:
+      ++_count_mismatch;
+      break;
+    default:
+      ++_count_match;
+      break;
+    }
+
+    for (auto i = 0u; i < HashAlgorithm::k_count; ++i) {
+      const auto result = file.GetHash(i);
+      if (!result.empty()) {
+        const auto hash_str = utl::HashBytesToString<wchar_t>(result, _prop_page->settings.display_uppercase);
+        const auto tname = utl::UTF8ToWide(HashAlgorithm::All()[i].name);
+        AddItemToFileList(file.GetDisplayName().c_str(), tname.c_str(), hash_str.c_str(), file.ToLparam(i));
+      }
+    }
+  } else {
+    ++_count_error;
+    AddItemToFileList(
+      file.GetDisplayName().c_str(),
+      utl::GetString(IDS_ERROR).c_str(),
+      utl::ErrorToString(error).c_str(),
+      file.ToLparam(0)
+    );
+  }
+}
+
+INT_PTR MainDialog::OnHashEvents(UINT, WPARAM, LPARAM) {
+  if (_prop_page->Process())
+    AllFilesFinished();
+  else if (!_finished)
+    SendMessageW(_hwnd_PROGRESS, PBM_SETPOS, _prop_page->GetProgress(), 0);
+  return FALSE;
+}
+
+void MainDialog::AllFilesFinished() {
+  // Only now is it known what the files were hashed with, as a sumfile may be of an algorithm that is not enabled
   for (const auto& exporter : Exporter::k_exporters)
     if (exporter->IsEnabled(_prop_page->enabled_algorithms)) {
       const auto item = ComboBox_AddString(_hwnd_COMBO_EXPORT, utl::UTF8ToWide(exporter->GetName()).c_str());
@@ -462,49 +506,8 @@ INT_PTR MainDialog::OnInitDialog(UINT, WPARAM, LPARAM) {
   if (_prop_page->GetFiles().size() == 1)
     ListView_SetColumnWidth(_hwnd_HASH_LIST, ColIndex_Filename, 0);
 
-  _prop_page->ProcessFiles();
-
-  return FALSE;
-}
-
-void MainDialog::FileFinished(FileHashTask* file) {
-  if (const auto error = file->GetError(); error == ERROR_SUCCESS) {
-    switch (file->GetMatchState()) {
-    case FileHashTask::MatchState_None:
-      ++_count_unknown;
-      break;
-    case FileHashTask::MatchState_Mismatch:
-      ++_count_mismatch;
-      break;
-    default:
-      ++_count_match;
-      break;
-    }
-
-    const auto& results = file->GetHashResult();
-
-    for (auto i = 0u; i < HashAlgorithm::k_count; ++i) {
-      auto& result = results[i];
-      if (!result.empty()) {
-        const auto hash_str = utl::HashBytesToString<wchar_t>(result, _prop_page->settings.display_uppercase);
-        const auto tname = utl::UTF8ToWide(HashAlgorithm::All()[i].name);
-        AddItemToFileList(file->GetDisplayName().c_str(), tname.c_str(), hash_str.c_str(), file->ToLparam(i));
-      }
-    }
-  } else {
-    ++_count_error;
-    AddItemToFileList(
-      file->GetDisplayName().c_str(),
-      utl::GetString(IDS_ERROR).c_str(),
-      utl::ErrorToString(error).c_str(),
-      file->ToLparam(0)
-    );
-  }
-}
-
-INT_PTR MainDialog::OnAllFilesFinished(UINT, WPARAM, LPARAM) {
   for (const auto& file : _prop_page->GetFiles())
-    FileFinished(file.get());
+    FileFinished(file);
 
   _finished = true;
 
@@ -536,13 +539,6 @@ INT_PTR MainDialog::OnAllFilesFinished(UINT, WPARAM, LPARAM) {
   }
 
   ListSort(ColIndex_Filename, false);
-
-  return FALSE;
-}
-
-INT_PTR MainDialog::OnFileProgress(UINT, WPARAM, LPARAM lparam) {
-  SendMessageW(_hwnd_PROGRESS, PBM_SETPOS, (WPARAM)lparam, 0);
-  return FALSE;
 }
 
 INT_PTR MainDialog::OnStatusUpdateTimer(UINT, WPARAM, LPARAM) {
@@ -598,34 +594,52 @@ INT_PTR MainDialog::OnExportClicked(UINT, WPARAM, LPARAM) {
                                 ? directory / name
                                 : utl::SaveDialog(_hwnd, directory, name.c_str());
     if (!sumfile_path.IsEmpty()) {
-      const auto content = GetSumfileAsString(exporter, false);
-      const auto status = nt::WriteFile(sumfile_path, std::as_bytes(std::span{content}));
-      if (!NT_SUCCESS(status))
-        utl::ErrorMessageBox(_hwnd, IDS_SAVE_FAILED, RtlNtStatusToDosError(status));
+      // Not written here, as where it goes may take its time to answer
+      Button_Enable(_hwnd_BUTTON_EXPORT, false);
+      _export_status = wnd::RunInBackground(
+        _hwnd,
+        wnd::WM_USER_EXPORT_FINISHED,
+        [path = sumfile_path, content = GetSumfileAsString(exporter, false)] {
+          return nt::WriteFile(path, std::as_bytes(std::span{content}));
+        }
+      );
     }
   }
 
   return FALSE;
 }
 
+INT_PTR MainDialog::OnExportFinished(UINT, WPARAM, LPARAM) {
+  if (!_export_status.valid())
+    return FALSE;
+
+  Button_Enable(_hwnd_BUTTON_EXPORT, true);
+  if (const auto status = _export_status.get(); !NT_SUCCESS(status))
+    utl::ErrorMessageBox(_hwnd, IDS_SAVE_FAILED, RtlNtStatusToDosError(status));
+  if (_closing)
+    DestroyWindow(_hwnd);
+
+  return FALSE;
+}
+
 INT_PTR MainDialog::OnCancelClicked(UINT, WPARAM, LPARAM) {
-  _prop_page->Cancel(true);
+  _prop_page->Cancel();
 
   return FALSE;
 }
 
 INT_PTR MainDialog::OnVTClicked(UINT, WPARAM, LPARAM) {
   if (vt::CheckForToS(&_prop_page->settings, _hwnd)) {
-    std::list<FileHashTask*> l;
+    std::list<const FileList::File*> l;
     for (const auto& f : _prop_page->GetFiles())
-      if (!f->GetError())
-        l.push_back(f.get());
+      if (!f.GetError())
+        l.push_back(&f);
     const HashAlgorithm::Id algos[] = {
       HashAlgorithm::Sha256,
       HashAlgorithm::Sha1,
       HashAlgorithm::Md5};
     const auto algo = std::find_if(std::begin(algos), std::end(algos), [&](const HashAlgorithm::Id v) {
-      const auto has_hash = [v](const FileHashTask* f) { return !f->GetHashResult()[v].empty(); };
+      const auto has_hash = [v](const FileList::File* f) { return !f->GetHash(v).empty(); };
       return std::all_of(l.begin(), l.end(), has_hash);
     });
     if (algo == std::end(algos)) {
@@ -654,14 +668,14 @@ INT_PTR MainDialog::OnVTFinished(UINT, WPARAM, LPARAM) {
   try {
     const auto reports = _vt_reports.get();
     for (const auto& file : _prop_page->GetFiles()) {
-      if (file->GetError())
+      if (file.GetError())
         continue;
-      const auto report = reports.find(utl::HashBytesToString<char>(file->GetHashResult()[_vt_algorithm]));
+      const auto report = reports.find(utl::HashBytesToString<char>(file.GetHash(_vt_algorithm)));
       if (report == reports.end())
         continue;
       const auto& r = report->second;
       AddItemToFileList(
-        file->GetDisplayName().c_str(),
+        file.GetDisplayName().c_str(),
         r.found ? utl::FormatString(L"VT (%d/%d)", r.positives, r.total).c_str() : L"VT",
         r.found ? utl::UTF8ToWide(r.permalink.c_str()).c_str() : utl::GetString(IDS_VT_NOT_FOUND).c_str(),
         (LPARAM)0
@@ -700,8 +714,14 @@ INT_PTR MainDialog::OnSummaryClicked(UINT, WPARAM, LPARAM) {
 }
 
 INT_PTR MainDialog::OnClose(UINT, WPARAM, LPARAM) {
-  // we should never ever receive WM_CLOSE when running as a property sheet, so DestroyWindow is safe here
-  DestroyWindow(_hwnd);
+  // we should never ever receive WM_CLOSE when running as a property sheet, so DestroyWindow is safe here.
+  // The process may end with the window, so what is being exported is written before it goes.
+  if (_export_status.valid()) {
+    _closing = true;
+    ShowWindow(_hwnd, SW_HIDE);
+  } else {
+    DestroyWindow(_hwnd);
+  }
 
   return FALSE;
 }
@@ -715,22 +735,23 @@ INT_PTR MainDialog::OnNeedAdjust(UINT, WPARAM, LPARAM) {
 INT_PTR MainDialog::OnHashEditChanged(UINT, WPARAM, LPARAM) {
   const auto hashes = FindHashes(utl::GetWindowTextString(_hwnd_EDIT_HASH));
 
-  const FileHashTask* match_file = nullptr;
+  const FileList::File* match_file = nullptr;
   const HashAlgorithm* match_algorithm = nullptr;
   for (const auto& file : _prop_page->GetFiles())
     for (const auto& algorithm : HashAlgorithm::All()) {
-      const auto& result = file->GetHashResult()[algorithm.id];
-      if (result.empty() || std::find(hashes.begin(), hashes.end(), result) == hashes.end())
+      const auto result = file.GetHash(algorithm.id);
+      const auto is_result = [&](const std::vector<uint8_t>& hash) { return std::ranges::equal(hash, result); };
+      if (result.empty() || std::ranges::none_of(hashes, is_result))
         continue;
       if (!match_algorithm || (algorithm.is_secure && !match_algorithm->is_secure)) {
-        match_file = file.get();
+        match_file = &file;
         match_algorithm = &algorithm;
       }
     }
 
   if (!hashes.empty() && _prop_page->settings.check_autoformat && _pasting) {
     _pasting = false;
-    const auto& hash = match_file ? match_file->GetHashResult()[match_algorithm->id] : hashes.front();
+    const auto hash = match_file ? match_file->GetHash(match_algorithm->id) : std::span<const uint8_t>{hashes.front()};
     const auto hash_str = utl::HashBytesToString<wchar_t>(hash, _prop_page->settings.display_uppercase);
     SetWindowTextW(_hwnd_EDIT_HASH, hash_str.c_str());
   }

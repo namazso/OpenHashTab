@@ -17,51 +17,60 @@
 #include "FileList.h"
 #include "Settings.h"
 
-class FileHashTask;
-
+// What a window of hashes is about: the paths that it is of, the settings, and the files with what they hash to.
+// All of it is used on the thread of the window only. The files are found and hashed elsewhere, and the window is
+// posted a message whenever there is something for Process to take note of.
 class Coordinator {
 public:
   static constexpr auto k_progress_resolution = 256u;
 
 private:
   std::list<nt::Path> _files_raw;
-  nt::Path _base;
+  std::optional<FileList> _files;
+  // What there is before they are looked for
+  const std::deque<FileList::File> _no_files;
   HWND _window{};
-  uint64_t _size_total{};
-  std::atomic<uint64_t> _size_progressed{};
-  std::list<std::unique_ptr<FileHashTask>> _file_tasks;
-  std::mutex _window_mutex{};
-  std::atomic<unsigned> _references{};
-  std::atomic<unsigned> _files_not_finished{};
-  bool _is_sumfile{};
-
-  void AddFile(FileList::File file);
+  // The property page or whoever else made this, and the window while there is one
+  unsigned _references{1};
+  bool _finished{};
 
 public:
-  Coordinator(std::list<nt::Path> files);
-  virtual ~Coordinator();
+  explicit Coordinator(std::list<nt::Path> files);
+  virtual ~Coordinator() = default;
 
+  // With the last one gone, this is too
+  void Reference();
+  void Dereference();
+
+  // Turns out the dialog can sometimes be still running at the time we receive a RELEASE, so it has a reference
+  // for as long as it is registered
   virtual void RegisterWindow(HWND window);
+  // Nothing more is found or hashed after this, and no more messages are posted
   virtual void UnregisterWindow();
 
-  unsigned Reference();
-  unsigned Dereference();
+  // Starts finding and hashing the files, with enabled_algorithms
+  void Start();
 
-  void AddFiles();
-  void ProcessFiles();
-  void Cancel(bool wait = true);
-  void FileCompletionCallback(FileHashTask* file);
-  void FileProgressCallback(uint64_t size_progress);
+  // To be called when the window gets WM_USER_HASH_EVENTS. Returns true once: when all files are finished, which
+  // is when they are to be looked at.
+  bool Process();
 
-  // The window should probably only inspect files before processing or after all are done
-  const std::list<std::unique_ptr<FileHashTask>>& GetFiles() const { return _file_tasks; }
+  // How much of what was found so far is hashed, of k_progress_resolution
+  unsigned GetProgress() const;
 
-  bool IsSumfile() const { return _is_sumfile; }
+  // Gives up on the files that are not hashed yet. They are finished nonetheless, as cancelled.
+  void Cancel();
+
+  const std::deque<FileList::File>& GetFiles() const;
+
+  bool IsSumfile() const { return _files && _files->GetSumfileType() != -2; }
 
   // The directory is empty if the files have none in common
   std::pair<nt::Path, std::wstring> GetSumfileDefaultSavePathAndBaseName();
 
   Settings settings;
+  // What the files are hashed with. Once they are finished this is what they were hashed with, which is more if
+  // a sumfile is of something else.
   HashAlgorithm::Selection enabled_algorithms{};
 };
 
@@ -74,7 +83,7 @@ public:
 
   UINT Create(HWND, LPPROPSHEETPAGEW) { return 1; }
 
-  void Release(HWND, LPPROPSHEETPAGEW) { delete this; }
+  void Release(HWND, LPPROPSHEETPAGEW) { Dereference(); }
 };
 
 class StandaloneCoordinator : public Coordinator {
@@ -83,7 +92,7 @@ public:
   ~StandaloneCoordinator() override = default;
 
   void UnregisterWindow() override {
-    Coordinator::UnregisterWindow();
     PostQuitMessage(0);
+    Coordinator::UnregisterWindow();
   }
 };

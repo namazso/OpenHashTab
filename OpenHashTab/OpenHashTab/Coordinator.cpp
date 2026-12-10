@@ -15,7 +15,6 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #include "Coordinator.h"
 
-#include "FileHashTask.h"
 #include "Settings.h"
 #include "utl.h"
 #include "wnd.h"
@@ -25,136 +24,72 @@ Coordinator::Coordinator(std::list<nt::Path> files)
   std::copy(std::begin(settings.algorithms), std::end(settings.algorithms), enabled_algorithms.begin());
 }
 
-Coordinator::~Coordinator() {
-  Cancel();
-  while (_references != 0)
-    ;
+void Coordinator::Reference() {
+  ++_references;
+  DebugMsg("ref+ %d\n", _references);
+}
+
+void Coordinator::Dereference() {
+  DebugMsg("ref- %d\n", _references - 1);
+  if (--_references == 0)
+    delete this;
 }
 
 void Coordinator::RegisterWindow(HWND window) {
-  // Turns out the dialog can sometimes be still running at the time we receive a RELEASE, so let's reference here
   Reference();
-  std::lock_guard guard{_window_mutex};
   assert(_window == nullptr);
   _window = window;
 }
 
 void Coordinator::UnregisterWindow() {
-  {
-    std::lock_guard guard{_window_mutex};
-    assert(_window != nullptr);
-    _window = nullptr;
-  }
+  assert(_window != nullptr);
+  _window = nullptr;
+  if (_files)
+    _files->Close();
   Dereference();
 }
 
-unsigned Coordinator::Reference() {
-  const auto references = ++_references;
-  DebugMsg("ref+ %d\n", references);
-  return references;
+void Coordinator::Start() {
+  assert(_window != nullptr && !_files);
+  _files.emplace(
+    _files_raw,
+    FileListOptions{settings.look_for_sumfiles, settings.hash_sumfile_too, settings.sumfile_algorithm_only},
+    enabled_algorithms,
+    engine::Session{_window, wnd::WM_USER_HASH_EVENTS, wnd::k_user_magic_wparam}
+  );
+  // With nothing to find there is nothing to be told about either, so the window gets to finishing this way
+  if (_files->IsFinished())
+    PostMessageW(_window, wnd::WM_USER_HASH_EVENTS, wnd::k_user_magic_wparam, 0);
 }
 
-unsigned Coordinator::Dereference() {
-  const auto references = --_references;
-  DebugMsg("ref- %d\n", references);
-  return references;
+bool Coordinator::Process() {
+  if (!_files || _finished || !_files->Process())
+    return false;
+  _finished = true;
+  enabled_algorithms = _files->GetAlgorithms();
+  return true;
 }
 
-void Coordinator::AddFile(FileList::File file) {
-  const auto task = new FileHashTask(this, std::move(file));
-  _size_total += task->GetSize();
-  _file_tasks.emplace_back(task);
+unsigned Coordinator::GetProgress() const {
+  return _files ? _files->GetProgress(k_progress_resolution) : 0;
 }
 
-void Coordinator::AddFiles() {
-  auto files = ListFiles(_files_raw, {settings.look_for_sumfiles, settings.hash_sumfile_too}, enabled_algorithms);
-  _base = std::move(files.base);
-  const auto type = files.sumfile_type;
-  if (type != -2) {
-    _is_sumfile = true;
-    // A hash that the sumfile names the algorithm of needs just that one, any other all of those of its size
-    HashAlgorithm::Selection algorithm_expected{};
-    bool size_expected[HashAlgorithm::k_max_digest_size + 1]{};
-    for (const auto& file : files.files) {
-      for (const auto& expected : file.expected_hashes) {
-        if (expected.algorithm >= 0)
-          algorithm_expected[static_cast<size_t>(expected.algorithm)] = true;
-        else if (expected.hash.size() < std::size(size_expected))
-          size_expected[expected.hash.size()] = true;
-      }
-    }
-    if (type != -1) {
-      if (settings.sumfile_algorithm_only)
-        enabled_algorithms.fill(false);
-      enabled_algorithms[type] = true;
-      size_expected[HashAlgorithm::All()[static_cast<size_t>(type)].digest_size] = false;
-    }
-    for (const auto& algorithm : HashAlgorithm::All())
-      if (algorithm_expected[algorithm.id] || size_expected[algorithm.digest_size])
-        enabled_algorithms[algorithm.id] = true;
-  }
-  for (auto& file : files.files)
-    AddFile(std::move(file));
+void Coordinator::Cancel() {
+  if (_files)
+    _files->Cancel();
 }
 
-void Coordinator::ProcessFiles() {
-  // We have 0 files, oops!
-  if (_file_tasks.empty() && _window) {
-    SendNotifyMessageW(_window, wnd::WM_USER_ALL_FILES_FINISHED, wnd::k_user_magic_wparam, 0);
-    return;
-  }
-  _files_not_finished = static_cast<unsigned>(_file_tasks.size());
-  for (const auto& task : _file_tasks)
-    task->StartProcessing();
-}
-
-void Coordinator::Cancel(bool wait) {
-  for (const auto& file : _file_tasks)
-    file->SetCancelled();
-
-  if (wait)
-    while (_files_not_finished > 0)
-      Sleep(1);
-}
-
-void Coordinator::FileCompletionCallback(FileHashTask* file) {
-  UNREFERENCED_PARAMETER(file);
-
-  std::lock_guard guard{_window_mutex};
-
-  const auto not_finished = --_files_not_finished;
-
-  if (_window && not_finished == 0)
-    SendNotifyMessageW(_window, wnd::WM_USER_ALL_FILES_FINISHED, wnd::k_user_magic_wparam, 0);
-}
-
-void Coordinator::FileProgressCallback(uint64_t size_progress) {
-  if (_size_total == 0)
-    return;
-
-  const auto old_progress = _size_progressed.fetch_add(size_progress);
-  const auto new_progress = old_progress + size_progress;
-  const auto old_part = old_progress * k_progress_resolution / _size_total;
-  const auto new_part = new_progress * k_progress_resolution / _size_total;
-
-  if (old_part != new_part) {
-    std::lock_guard guard{_window_mutex};
-    if (_window)
-      SendNotifyMessageW(
-        _window,
-        wnd::WM_USER_FILE_PROGRESS,
-        wnd::k_user_magic_wparam,
-        (LPARAM)new_part
-      );
-  }
+const std::deque<FileList::File>& Coordinator::GetFiles() const {
+  return _files ? _files->GetFiles() : _no_files;
 }
 
 std::pair<nt::Path, std::wstring> Coordinator::GetSumfileDefaultSavePathAndBaseName() {
   std::wstring name{L"checksums"};
-  if (_file_tasks.size() == 1) {
+  const auto& files = GetFiles();
+  if (files.size() == 1) {
     // Whether it is relative or not, what a file is shown as ends in its name
-    const auto& file = _file_tasks.front()->GetDisplayName();
+    const auto& file = files.front().GetDisplayName();
     name = file.substr(file.rfind(L'\\') + 1);
   }
-  return {_base, std::move(name)};
+  return {_files ? _files->GetBase() : nt::Path{}, std::move(name)};
 }

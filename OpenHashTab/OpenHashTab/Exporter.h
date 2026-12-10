@@ -16,7 +16,8 @@
 #pragma once
 #include <HashAlgorithm.h>
 
-class FileHashTask;
+#include "FileList.h"
+
 struct Settings;
 
 class Exporter {
@@ -32,7 +33,7 @@ public:
   virtual std::string GetExportString(
     Settings* settings,
     bool for_clipboard,
-    const std::list<FileHashTask*>& files
+    const std::list<const FileList::File*>& files
   ) const = 0;
 
   static constexpr auto k_count = HashAlgorithm::k_count + 2;

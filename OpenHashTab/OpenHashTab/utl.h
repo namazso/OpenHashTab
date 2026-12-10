@@ -64,7 +64,7 @@ namespace utl {
   }
 
   template <typename Char>
-  std::basic_string<Char> HashBytesToString(const std::vector<uint8_t>& hash, bool upper = true) {
+  std::basic_string<Char> HashBytesToString(std::span<const uint8_t> hash, bool upper = true) {
     std::basic_string<Char> str;
     str.reserve(hash.size() * 2);
     for (auto b : hash) {

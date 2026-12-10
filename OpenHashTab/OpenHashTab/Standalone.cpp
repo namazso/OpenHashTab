@@ -44,8 +44,8 @@ int RunStandaloneDialog(const std::list<nt::Path>& files, HWND parent, int show_
     }
   }
 
-  // this will wait for hash tasks to gracefully terminate.
-  delete coordinator;
+  // Whatever is still being hashed is given up on, which is not waited for
+  coordinator->Dereference();
 
   return (int)msg.wParam;
 }

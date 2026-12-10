@@ -15,7 +15,8 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
-class FileHashTask;
+#include "FileList.h"
+
 struct Settings;
 
 namespace vt {
@@ -30,7 +31,7 @@ namespace vt {
 
   using Reports = std::unordered_map<std::string, Report>;
 
-  std::string MakeQuery(const std::list<FileHashTask*>& files, size_t algo);
+  std::string MakeQuery(const std::list<const FileList::File*>& files, size_t algo);
 
   Reports Query(const std::string& query);
 }

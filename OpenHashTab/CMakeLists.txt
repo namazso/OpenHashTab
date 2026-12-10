@@ -50,6 +50,8 @@ add_subdirectory(Localization)
 
 add_subdirectory(NtFile)
 
+add_subdirectory(HashEngine)
+
 add_subdirectory(SumFile)
 
 add_subdirectory(Benchmark)

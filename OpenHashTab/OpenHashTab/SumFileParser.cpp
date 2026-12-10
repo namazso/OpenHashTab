@@ -75,96 +75,38 @@ namespace {
   bool IsUtf8(const std::string& bytes) {
     return bytes.empty() || 0 != MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, bytes.data(), static_cast<int>(bytes.size()), nullptr, 0);
   }
-
-  void ParseSumFile(std::span<const uint8_t> data, bool lenient, FileSumList& output) {
-    // The names, unless the sumfile is UTF-16. Which encoding they are in shows only once all of them are there.
-    std::vector<std::string> names;
-    auto utf8 = true;
-
-    sumfile::Parse(data, {.lenient = lenient, .limits = {}}, [&](const sumfile::Entry& entry) {
-      auto algorithm = -1;
-      if (entry.algorithm != sumfile::Algorithm::Unknown) {
-        algorithm = FindAlgorithm(entry.algorithm, entry.digest.size);
-        // There is nothing to check the hash of an algorithm that we do not have against
-        if (algorithm < 0)
-          return;
-      }
-
-      const auto hash = entry.digest.View();
-      auto& sum = output.emplace_back();
-      sum.hash.assign(hash.begin(), hash.end());
-      sum.algorithm = algorithm;
-      if (entry.name.encoding == sumfile::Encoding::Bytes) {
-        utf8 = utf8 && IsUtf8(names.emplace_back(entry.name.Bytes()));
-      } else {
-        const auto name = entry.name.Utf16();
-        sum.name.assign(name.begin(), name.end());
-      }
-    });
-
-    // A sumfile that is not UTF-8 is in the code page of whoever wrote it, which the one of this system is the
-    // best guess for
-    for (size_t i = 0; i < names.size(); ++i)
-      output[i].name = ToWide(names[i], utf8 ? CP_UTF8 : CP_ACP);
-  }
-
-  // Reading a mapped file raises an exception if it can not be read after all, as when the drive it is on is gone
-  // by now
-  DWORD ParseMappedSumFile(const uint8_t* data, size_t size, bool lenient, FileSumList& output) {
-    __try {
-      ParseSumFile({data, size}, lenient, output);
-      return ERROR_SUCCESS;
-    } __except (GetExceptionCode() == EXCEPTION_IN_PAGE_ERROR ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH) {
-      return ERROR_READ_FAULT;
-    }
-  }
 } // namespace
 
-DWORD TryParseSumFile(HANDLE h, bool lenient, FileSumList& output) {
-  output.clear();
+FileSumList ParseSumFile(std::span<const uint8_t> data, bool lenient) {
+  FileSumList output;
+  // The names, unless the sumfile is UTF-16. Which encoding they are in shows only once all of them are there.
+  std::vector<std::string> names;
+  auto utf8 = true;
 
-  LARGE_INTEGER size;
-  if (!GetFileSizeEx(h, &size))
-    return GetLastError();
+  sumfile::Parse(data, {.lenient = lenient, .limits = {}}, [&](const sumfile::Entry& entry) {
+    auto algorithm = -1;
+    if (entry.algorithm != sumfile::Algorithm::Unknown) {
+      algorithm = FindAlgorithm(entry.algorithm, entry.digest.size);
+      // There is nothing to check the hash of an algorithm that we do not have against
+      if (algorithm < 0)
+        return;
+    }
 
-  // An empty file can not be mapped, and one that does not fit a view in 32 bits is not worth a try
-  if (size.QuadPart == 0 || size.HighPart != 0)
-    return ERROR_SUCCESS;
+    const auto hash = entry.digest.View();
+    auto& sum = output.emplace_back();
+    sum.hash.assign(hash.begin(), hash.end());
+    sum.algorithm = algorithm;
+    if (entry.name.encoding == sumfile::Encoding::Bytes) {
+      utf8 = utf8 && IsUtf8(names.emplace_back(entry.name.Bytes()));
+    } else {
+      const auto name = entry.name.Utf16();
+      sum.name.assign(name.begin(), name.end());
+    }
+  });
 
-  const auto mapping = CreateFileMappingW(
-    h,
-    nullptr,
-    PAGE_READONLY,
-    0,
-    0,
-    nullptr
-  );
-
-  if (!mapping)
-    return GetLastError();
-
-  // The view is of all of the file, but only what the parser looks at is read, which is little of a file that is
-  // no sumfile
-  const auto address = MapViewOfFile(
-    mapping,
-    FILE_MAP_READ,
-    0,
-    0,
-    0
-  );
-
-  if (!address) {
-    const auto error = GetLastError();
-    CloseHandle(mapping);
-    return error;
-  }
-
-  const auto error = ParseMappedSumFile(static_cast<const uint8_t*>(address), size.LowPart, lenient, output);
-  if (error != ERROR_SUCCESS)
-    output.clear();
-
-  UnmapViewOfFile(address);
-  CloseHandle(mapping);
-
-  return error;
+  // A sumfile that is not UTF-8 is in the code page of whoever wrote it, which the one of this system is the
+  // best guess for
+  for (size_t i = 0; i < names.size(); ++i)
+    output[i].name = ToWide(names[i], utf8 ? CP_UTF8 : CP_ACP);
+  return output;
 }

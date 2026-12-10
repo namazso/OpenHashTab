@@ -15,7 +15,6 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #include "virustotal.h"
 
-#include "FileHashTask.h"
 #include "https.h"
 #include "json.h"
 #include "Settings.h"
@@ -54,7 +53,7 @@ static std::string EscapeJsonString(std::string_view str) {
   return escaped;
 }
 
-std::string vt::MakeQuery(const std::list<FileHashTask*>& files, size_t algo) {
+std::string vt::MakeQuery(const std::list<const FileList::File*>& files, size_t algo) {
   std::stringstream query;
   query << "[";
   bool first = true;
@@ -67,7 +66,7 @@ std::string vt::MakeQuery(const std::list<FileHashTask*>& files, size_t algo) {
     else
       query << ",";
 
-    const auto hash = utl::HashBytesToString<char>(h->GetHashResult()[algo]);
+    const auto hash = utl::HashBytesToString<char>(h->GetHash(algo));
 
     const auto ft = h->GetCreationTime();
     SYSTEMTIME st{};

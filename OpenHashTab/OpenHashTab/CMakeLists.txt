@@ -44,6 +44,7 @@ endif()
 
 target_link_libraries(OpenHashTab PRIVATE
         Algorithms
+        HashEngine
         Localization
         NtFile
         SumFile

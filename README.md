@@ -22,7 +22,6 @@ OpenHashTab is a shell extension for conveniently calculating and checking file 
 ## System requirements
 
 * Windows 7 or later (x86 / x64 / ARM64)
-* 1 GB RAM or more (for efficient hashing of more than 512 files at a time)
 
 ## Usage
 
@@ -64,7 +63,7 @@ A checksum file is told by what is in it. These are understood:
 
 Hashes may be hex, base64 or base32. The file may be UTF-8, UTF-16, or in the code page of the system, and it may be signed in clear text with PGP or with signify.
 
-In a file that has the extension of a checksum file, lines that are not understood are skipped. Any other file is only taken for a checksum file if all of it is one.
+In a file that has the extension of a checksum file, lines that are not understood are skipped. Any other file is only taken for a checksum file if all of it is one. A file of more than 32 MB is not taken for a checksum file.
 
 ## Algorithms
 

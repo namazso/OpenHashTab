@@ -17,6 +17,7 @@
 #include <Windows.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <span>
@@ -96,11 +97,17 @@ namespace nt {
     bool operator==(const Path& other) const { return _path == other._path; }
   };
 
+  // What a directory has for one of the files in it
   struct Entry {
     std::wstring_view name;
     ULONG attributes{};
     // 0 if it is no reparse point
     ULONG reparse_tag{};
+    uint64_t size{};
+    // What the file system tells the file by whatever its name is, which is not all of them do
+    uint64_t file_id{};
+    // As a FILETIME
+    int64_t creation_time{};
 
     [[nodiscard]] bool IsDirectory() const { return (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0; }
 
@@ -112,17 +119,37 @@ namespace nt {
     }
   };
 
-  // A directory that is kept open, for what is in it to be opened relative to it. That goes by the name alone
-  // instead of through all the directories above once more.
+  using EntryCallback = void(void* context, const Entry& entry);
+
+  // Goes through what a directory returned when it was queried for FileIdFullDirectoryInformation, or for
+  // FileFullDirectoryInformation if it is without ids, as not every file system has the former. Calls back for
+  // every entry but . and .. up to one that is not as it has to be. The entries are written by the file system,
+  // which may be one on the other end of a network, so nothing about them is taken for granted: they are within
+  // the buffer, and their names are ones that a file can have, so that they are safe to open.
+  NTSTATUS ReadEntries(std::span<const std::byte> buffer, bool with_ids, EntryCallback* callback, void* context);
+
+  template <typename Fn>
+    requires std::is_invocable_v<Fn&, const Entry&>
+  NTSTATUS ReadEntries(std::span<const std::byte> buffer, bool with_ids, Fn&& fn) {
+    return ReadEntries(
+      buffer,
+      with_ids,
+      [](void* context, const Entry& entry) { (*static_cast<std::remove_reference_t<Fn>*>(context))(entry); },
+      const_cast<void*>(static_cast<const void*>(&fn))
+    );
+  }
+
+  // A directory that is kept open to be asked for the names that it has for what is in it.
   //
-  // A directory that can not be opened still stands for its path, and what is in it is then opened by that.
+  // A directory that can not be opened still stands for its path.
   class Directory {
     Path _path;
     Handle _handle;
-    NTSTATUS _status;
 
   public:
     explicit Directory(Path path);
+
+    // Opened by the name alone instead of through all the directories above once more, if the parent is open
     Directory(const Directory& parent, std::wstring_view name);
 
     [[nodiscard]] const Path& GetPath() const { return _path; }
@@ -132,25 +159,6 @@ namespace nt {
     // The name that the directory has a file under, for one that may be its short name or in another case. A
     // name that is not found is returned as it is, which all are if the directory is not open.
     [[nodiscard]] std::wstring RealName(std::wstring_view name) const;
-
-    // Opens a file for reading that does not wait for the data, as the thread pool needs it. A directory fails
-    // with STATUS_FILE_IS_A_DIRECTORY.
-    NTSTATUS OpenFile(std::wstring_view name, Handle& file) const;
-
-    using EntryCallback = void(void* context, const Entry& entry);
-
-    // Calls back for everything in the directory but . and .., and fails if the directory is not open. The names
-    // are ones that a file can have, whatever the file system says, so that they are safe to open.
-    NTSTATUS List(EntryCallback* callback, void* context) const;
-
-    template <typename Fn>
-      requires std::is_invocable_v<Fn&, const Entry&>
-    NTSTATUS List(Fn&& fn) const {
-      return List(
-        [](void* context, const Entry& entry) { (*static_cast<std::remove_reference_t<Fn>*>(context))(entry); },
-        const_cast<void*>(static_cast<const void*>(&fn))
-      );
-    }
   };
 
   // Writes a file, in place of the one that may be there
