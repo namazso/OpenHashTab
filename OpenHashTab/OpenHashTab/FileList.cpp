@@ -71,8 +71,7 @@ namespace {
 } // namespace
 
 FileList::File::File() {
-  for (size_t i = 0; i < std::size(_lparam_idx); ++i)
-    _lparam_idx[i] = static_cast<uint8_t>(i);
+  std::ranges::iota(_lparam_idx, uint8_t{0});
 }
 
 DWORD FileList::File::GetError() const {
@@ -89,7 +88,7 @@ FILETIME FileList::File::GetCreationTime() const {
 }
 
 FileList::FileList(
-  const std::list<nt::Path>& paths,
+  std::span<const nt::Path> paths,
   const FileListOptions& options,
   const HashAlgorithm::Selection& algorithms,
   engine::Session session
@@ -100,7 +99,7 @@ FileList::FileList(
   // If it is a sumfile, what it lists is hashed instead of it. Its content tells, which comes with its hashes.
   _single = paths.size() == 1;
   for (const auto& path : paths) {
-    const auto item = Submit(path, {_algorithms, _single ? k_max_sumfile_size : 0}, {});
+    const auto item = Submit(path, {.algorithms = _algorithms, .content_limit = _single ? k_max_sumfile_size : 0}, {});
     if (_single)
       _single_item = item;
     // Without a session nothing ever comes of it
@@ -337,17 +336,22 @@ bool FileList::TakeAsSumfile(const engine::FileFinished& event) {
     listed[entry->second].second.push_back(std::move(expected));
   }
 
+  const engine::Request request{.algorithms = _algorithms, .content_limit = 0};
   for (auto& [target, expected] : listed)
-    Submit(target, {_algorithms, 0}, {Submitted::Kind::Listed, false, std::move(expected), 0});
+    Submit(target, request, {.kind = Submitted::Kind::Listed, .located = false, .expected = std::move(expected), .file = 0});
   if (_options.hash_sumfile_too)
-    Submit(path, {_algorithms, 0}, {Submitted::Kind::Listed, false, {}, 0});
+    Submit(path, request, {.kind = Submitted::Kind::Listed, .located = false, .expected = {}, .file = 0});
   return true;
 }
 
 // Looks for the sumfiles of a file, which are next to it under its name with the extension of a sumfile added
 void FileList::LookForSumfiles(size_t index, const nt::Path& path, bool found_in_directory) {
   const auto look_at = [&](const nt::Path& sumfile, size_t of) {
-    Submit(sumfile, {{}, k_max_sumfile_size}, {Submitted::Kind::Sumfile, false, {}, of});
+    Submit(
+      sumfile,
+      {.algorithms = {}, .content_limit = k_max_sumfile_size},
+      {.kind = Submitted::Kind::Sumfile, .located = false, .expected = {}, .file = of}
+    );
   };
   const auto is_extension = [&](std::wstring_view extension) {
     for (const auto& algo : HashAlgorithm::All())

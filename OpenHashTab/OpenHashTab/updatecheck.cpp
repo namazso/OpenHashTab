@@ -18,33 +18,42 @@
 #include "https.h"
 #include "json.h"
 
+// Of a tag like v1.2.3, which may go on after the patch number
+static std::optional<utl::Version> ParseVersion(std::string_view tag) {
+  if (tag.starts_with('v'))
+    tag.remove_prefix(1);
+  utl::Version version;
+  auto next = tag.data();
+  const auto end = tag.data() + tag.size();
+  for (const auto part : {&version.major, &version.minor, &version.patch}) {
+    if (part != &version.major && (next == end || *next++ != '.'))
+      return std::nullopt;
+    const auto [rest, error] = std::from_chars(next, end, *part);
+    if (error != std::errc{})
+      return std::nullopt;
+    next = rest;
+  }
+  return version;
+}
+
 utl::Version utl::GetLatestVersion() {
-  HTTPRequest r{};
-  r.user_agent = L"OpenHashTab_Update_Checker";
-  r.server_name = L"api.github.com";
-  r.method = L"GET";
-  r.uri = L"/repos/namazso/OpenHashTab/releases/latest";
-  r.headers = L"Content-Type: application/json\r\nAccept: application/vnd.github.v3+json\r\n";
+  const auto reply = DoHTTPS({
+    .user_agent = L"OpenHashTab_Update_Checker",
+    .server_name = L"api.github.com",
+    .method = L"GET",
+    .uri = L"/repos/namazso/OpenHashTab/releases/latest",
+    .headers = L"Content-Type: application/json\r\nAccept: application/vnd.github.v3+json\r\n",
+    .body = {},
+  });
 
-  const auto reply = DoHTTPS(r);
-
-  reply.ThrowIfFailed();
-
-  json_parser parser{reply.body.c_str()};
+  const json_parser parser{reply};
   const auto j_root = parser.root();
+  const auto j_tag = j_root && json_getType(j_root) == JSON_OBJ ? json_getProperty(j_root, "tag_name") : nullptr;
+  if (!j_tag || json_getType(j_tag) != JSON_TEXT)
+    ThrowBadReply(reply);
 
-  if (!j_root)
-    reply.ThrowBadReply();
-
-  const json_t* j_tag;
-
-  if (json_getType(j_root) != JSON_OBJ || !((j_tag = json_getProperty(j_root, "tag_name"))) || json_getType(j_tag) != JSON_TEXT)
-    reply.ThrowBadReply();
-
-  const auto ver = json_getValue(j_tag);
-  Version v{};
-  if (3 != sscanf_s(*ver == 'v' ? ver + 1 : ver, "%hu.%hu.%hu", &v.major, &v.minor, &v.patch))
-    reply.ThrowBadReply();
-
-  return v;
+  const auto version = ParseVersion(json_getValue(j_tag));
+  if (!version)
+    ThrowBadReply(reply);
+  return *version;
 }

@@ -49,8 +49,8 @@ public:
   SettingsDialog(HWND handle, void* settings)
       : _hwnd(handle)
       , _settings((Settings*)settings) {
-    for (size_t i = 0; i < std::size(HASH_COLOR_SETTING_MAP); ++i)
-      _samples[i] = GetDlgItem(_hwnd, HASH_COLOR_SETTING_MAP[i].settings_dlg_sample);
+    for (auto&& [sample, entry] : std::views::zip(_samples, HASH_COLOR_SETTING_MAP))
+      sample = GetDlgItem(_hwnd, entry.settings_dlg_sample);
   }
 
   INT_PTR DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam);

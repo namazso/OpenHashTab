@@ -23,6 +23,10 @@ set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
+# The /Zi below is the debug information of every configuration. CMake would add its own for Debug and
+# RelWithDebInfo, but has no such flag for clang-cl assembling .S files, and fails to configure.
+set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "")
+
 add_compile_options(
         "$<$<COMPILE_LANGUAGE:C,CXX>:-flto;/guard:cf;/Zi>"
 )

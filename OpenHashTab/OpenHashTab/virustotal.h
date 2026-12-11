@@ -20,7 +20,7 @@
 struct Settings;
 
 namespace vt {
-  bool CheckForToS(Settings* settings, HWND hwnd);
+  bool CheckForToS(Settings& settings, HWND hwnd);
 
   struct Report {
     std::string permalink;
@@ -31,7 +31,7 @@ namespace vt {
 
   using Reports = std::unordered_map<std::string, Report>;
 
-  std::string MakeQuery(const std::list<const FileList::File*>& files, size_t algo);
+  std::string MakeQuery(std::span<const FileList::File* const> files, size_t algo);
 
-  Reports Query(const std::string& query);
+  Reports Query(std::string_view query);
 }

@@ -79,7 +79,7 @@ set(LOCALE_TABLE "")
 
 foreach (LOCALE ${LOCALES})
     string(MAKE_C_IDENTIFIER "${LOCALE}" IDENTIFIER)
-    string(APPEND LOCALE_INCLUDE_CONTENT "static const wchar_t* strings_${IDENTIFIER}(UINT id) {\n  switch (id) {\n${CASES_${LOCALE}}  default:\n    return nullptr;\n  }\n}\n\n")
+    string(APPEND LOCALE_INCLUDE_CONTENT "static constexpr const wchar_t* strings_${IDENTIFIER}(UINT id) {\n  switch (id) {\n${CASES_${LOCALE}}  default:\n    return nullptr;\n  }\n}\n\n")
     string(APPEND LOCALE_TABLE "  {L\"${LOCALE}\", strings_${IDENTIFIER}},\n")
 endforeach ()
 

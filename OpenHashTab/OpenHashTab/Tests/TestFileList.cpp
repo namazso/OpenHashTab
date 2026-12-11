@@ -109,7 +109,7 @@ namespace {
   // comes about, if there is.
   template <typename Fn = void (*)(FileList&)>
   std::unique_ptr<FileList> ListFiles(
-    const std::list<nt::Path>& paths,
+    const std::vector<nt::Path>& paths,
     const FileListOptions& options,
     const HashAlgorithm::Selection& algorithms,
     Fn&& at_first = [](FileList&) {}
@@ -444,7 +444,8 @@ namespace {
     }
     {
       const auto event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-      FileList list{{tree.Path(L"Dir")}, {}, Sha256(), engine::Session{event}};
+      const std::vector paths{tree.Path(L"Dir")};
+      FileList list{paths, {}, Sha256(), engine::Session{event}};
       WaitForSingleObject(event, 60000);
       list.Process();
       list.Close();

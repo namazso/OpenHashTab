@@ -38,7 +38,7 @@ struct HashColorSettingEntry {
   int settings_dlg_group_str;
 };
 
-static constexpr HashColorSettingEntry HASH_COLOR_SETTING_MAP[5] = {
+inline constexpr HashColorSettingEntry HASH_COLOR_SETTING_MAP[5] = {
   {   &Settings::error_fg_enabled,
    &Settings::error_fg_color,
    &Settings::error_bg_enabled,

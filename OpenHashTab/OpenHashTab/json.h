@@ -28,17 +28,16 @@ class json_parser : jsonPool_t {
     return &list_pool->_list.emplace_back();
   }
 
+  // The tree points at these, so they may not move as more are added
   std::list<json_t> _list{};
+  // Parsed in place, which takes it apart
   std::string _str{};
   const json_t* _root{};
 
 public:
-  json_parser()
-      : jsonPool_t{&alloc_fn, &alloc_fn} {}
-
-  explicit json_parser(const char* str)
+  explicit json_parser(std::string_view text)
       : jsonPool_t{&alloc_fn, &alloc_fn}
-      , _str{str} {
+      , _str{text} {
     _root = json_createWithPool(_str.data(), this);
   }
 
@@ -46,12 +45,6 @@ public:
   json_parser(json_parser&&) = delete;
   json_parser& operator=(const json_parser&) = delete;
   json_parser& operator=(json_parser&&) = delete;
-
-  void parse(const char* str) {
-    _str = str;
-    _list.clear();
-    _root = json_createWithPool(_str.data(), this);
-  }
 
   [[nodiscard]] const json_t* root() const { return _root; }
 };

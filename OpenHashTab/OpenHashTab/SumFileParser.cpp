@@ -106,7 +106,7 @@ FileSumList ParseSumFile(std::span<const uint8_t> data, bool lenient) {
 
   // A sumfile that is not UTF-8 is in the code page of whoever wrote it, which the one of this system is the
   // best guess for
-  for (size_t i = 0; i < names.size(); ++i)
-    output[i].name = ToWide(names[i], utf8 ? CP_UTF8 : CP_ACP);
+  for (auto&& [sum, name] : std::views::zip(output, names))
+    sum.name = ToWide(name, utf8 ? CP_UTF8 : CP_ACP);
   return output;
 }

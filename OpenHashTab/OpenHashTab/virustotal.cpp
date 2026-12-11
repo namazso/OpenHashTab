@@ -22,8 +22,8 @@
 
 #include "virustotal_api.h"
 
-bool vt::CheckForToS(Settings* settings, HWND hwnd) {
-  if (!settings->virustotal_tos) {
+bool vt::CheckForToS(Settings& settings, HWND hwnd) {
+  if (!settings.virustotal_tos) {
     const auto answer = MessageBoxW(
       hwnd,
       utl::GetString(IDS_VT_TOS).c_str(),
@@ -32,9 +32,9 @@ bool vt::CheckForToS(Settings* settings, HWND hwnd) {
     );
 
     if (answer == IDYES)
-      settings->virustotal_tos.Set(true);
+      settings.virustotal_tos.Set(true);
   }
-  return settings->virustotal_tos;
+  return settings.virustotal_tos;
 }
 
 static std::string EscapeJsonString(std::string_view str) {
@@ -45,7 +45,7 @@ static std::string EscapeJsonString(std::string_view str) {
       escaped += '\\';
       escaped += c;
     } else if (static_cast<unsigned char>(c) < 0x20) {
-      escaped += utl::FormatString("\\u%04x", static_cast<unsigned>(c));
+      std::format_to(std::back_inserter(escaped), "\\u{:04x}", static_cast<unsigned char>(c));
     } else {
       escaped += c;
     }
@@ -53,68 +53,64 @@ static std::string EscapeJsonString(std::string_view str) {
   return escaped;
 }
 
-std::string vt::MakeQuery(const std::list<const FileList::File*>& files, size_t algo) {
-  std::stringstream query;
-  query << "[";
+std::string vt::MakeQuery(std::span<const FileList::File* const> files, size_t algo) {
+  std::string query = "[";
   bool first = true;
-  for (const auto& h : files) {
-    if (h->GetError() != 0)
+  for (const auto h : files) {
+    if (h->GetError() != ERROR_SUCCESS)
       continue;
 
     if (first)
       first = false;
     else
-      query << ",";
-
-    const auto hash = utl::HashBytesToString<char>(h->GetHash(algo));
+      query += ',';
 
     const auto ft = h->GetCreationTime();
     SYSTEMTIME st{};
     FileTimeToSystemTime(&ft, &st);
 
-    query << utl::FormatString(R"({
+    std::format_to(
+      std::back_inserter(query),
+      R"({{
         "autostart_location": "",
         "autostart_entry": "",
-        "hash": "%s",
-        "image_path": "%s",
-        "creation_datetime": "%04u-%02u-%02u %02u:%02u:%02u"
-        })",
-                               hash.c_str(),
-                               EscapeJsonString(utl::WideToUTF8(h->GetDisplayName().c_str())).c_str(),
-                               st.wYear,
-                               st.wMonth,
-                               st.wDay,
-                               st.wHour,
-                               st.wMinute,
-                               st.wSecond);
+        "hash": "{}",
+        "image_path": "{}",
+        "creation_datetime": "{:04}-{:02}-{:02} {:02}:{:02}:{:02}"
+        }})",
+      utl::HashBytesToString<char>(h->GetHash(algo)),
+      EscapeJsonString(utl::WideToUTF8(h->GetDisplayName())),
+      st.wYear,
+      st.wMonth,
+      st.wDay,
+      st.wHour,
+      st.wMinute,
+      st.wSecond
+    );
   }
-  query << "]";
-  return query.str();
+  query += ']';
+  return query;
 }
 
-vt::Reports vt::Query(const std::string& query) {
-  HTTPRequest r{};
-  r.user_agent = L"" VT_USERAGENT;
-  r.server_name = L"www.virustotal.com";
-  r.method = L"POST";
-  r.uri = L"/partners/sysinternals/file-reports?\x0061\x0070\x0069\x006b\x0065\x0079=" VT_MAGICNUMBERS;
-  r.headers = L"Content-Type: application/json\r\n";
-  r.body = query.c_str();
-  r.body_size = static_cast<DWORD>(query.size());
+vt::Reports vt::Query(std::string_view query) {
+  const auto reply = DoHTTPS({
+    .user_agent = L"" VT_USERAGENT,
+    .server_name = L"www.virustotal.com",
+    .method = L"POST",
+    .uri = L"/partners/sysinternals/file-reports?\x0061\x0070\x0069\x006b\x0065\x0079=" VT_MAGICNUMBERS,
+    .headers = L"Content-Type: application/json\r\n",
+    .body = query,
+  });
 
-  const auto reply = DoHTTPS(r);
-
-  reply.ThrowIfFailed();
-
-  json_parser parser{reply.body.c_str()};
+  const json_parser parser{reply};
   const auto root = parser.root();
 
   if (!root)
-    reply.ThrowBadReply();
+    ThrowBadReply(reply);
 
   const auto j_data = json_getProperty(root, "data");
   if (!j_data || json_getType(j_data) != JSON_ARRAY)
-    reply.ThrowBadReply();
+    ThrowBadReply(reply);
 
   Reports reports;
   for (auto j_child = json_getChild(j_data); j_child; j_child = json_getSibling(j_child)) {

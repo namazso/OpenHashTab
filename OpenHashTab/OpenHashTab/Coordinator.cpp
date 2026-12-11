@@ -19,18 +19,18 @@
 #include "utl.h"
 #include "wnd.h"
 
-Coordinator::Coordinator(std::list<nt::Path> files)
+Coordinator::Coordinator(std::vector<nt::Path> files)
     : _files_raw(std::move(files)) {
   std::ranges::copy(settings.algorithms, enabled_algorithms.begin());
 }
 
 void Coordinator::Reference() {
   ++_references;
-  DebugMsg("ref+ %d\n", _references);
+  DebugMsg("ref+ {}\n", _references);
 }
 
 void Coordinator::Dereference() {
-  DebugMsg("ref- %d\n", _references - 1);
+  DebugMsg("ref- {}\n", _references - 1);
   if (--_references == 0)
     delete this;
 }
@@ -53,7 +53,11 @@ void Coordinator::Start() {
   assert(_window != nullptr && !_files);
   _files.emplace(
     _files_raw,
-    FileListOptions{settings.look_for_sumfiles, settings.hash_sumfile_too, settings.sumfile_algorithm_only},
+    FileListOptions{
+      .look_for_sumfiles = settings.look_for_sumfiles,
+      .hash_sumfile_too = settings.hash_sumfile_too,
+      .sumfile_algorithm_only = settings.sumfile_algorithm_only,
+    },
     enabled_algorithms,
     engine::Session{_window, wnd::WM_USER_HASH_EVENTS, wnd::k_user_magic_wparam}
   );

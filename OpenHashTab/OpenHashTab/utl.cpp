@@ -29,6 +29,20 @@ namespace {
 #include <Localization.inc>
 
   using LocaleList = std::array<const Locale*, std::size(k_locales)>;
+
+  // Not a constant expression unless the string is a format string for the arguments in every locale that has it
+  template <typename... Args>
+  consteval bool IsFormatStringFor(UINT id) {
+    for (const auto& locale : k_locales)
+      if (const auto text = locale.string(id))
+        (void)std::wformat_string<Args...>{text};
+    return true;
+  }
+
+  // The strings that utl::FormatString is called with, and what with. A translation that does not take the
+  // arguments fails the build here rather than throwing when it is shown.
+  static_assert(IsFormatStringFor<std::wstring, unsigned>(IDS_SUMMARY_LINE));
+  static_assert(IsFormatStringFor<uint16_t, uint16_t, uint16_t>(IDS_UPDATE_AVAILABLE));
 } // namespace
 
 // The language names to look for strings under, best first.
@@ -89,16 +103,8 @@ PTP_CALLBACK_ENVIRON utl::GetCallbackEnvironment() {
   return &environment;
 }
 
-int utl::FormattedMessageBox(HWND hwnd, LPCWSTR caption, UINT type, _In_z_ _Printf_format_string_ LPCWSTR fmt, ...) {
-  va_list args;
-  va_start(args, fmt);
-  const auto str = FormatStringV(fmt, args);
-  va_end(args);
-  return MessageBoxW(hwnd, str.c_str(), caption, type);
-}
-
 void utl::ErrorMessageBox(HWND hwnd, UINT string_id, DWORD error) {
-  const auto text = GetString(string_id) + FormatString(L"\r\n\r\n%s (0x%08X)", ErrorToString(error).c_str(), error);
+  const auto text = std::format(L"{}\r\n\r\n{} (0x{:08X})", GetString(string_id), ErrorToString(error), error);
   MessageBoxW(hwnd, text.c_str(), GetString(IDS_ERROR).c_str(), MB_ICONERROR | MB_OK);
 }
 
@@ -122,14 +128,17 @@ std::wstring utl::GetPlainString(UINT id) {
 
 std::wstring utl::GetWindowTextString(HWND hwnd) {
   SetLastError(0);
-  // GetWindowTextLength may return more than actual length, so we can't use a std::wstring directly
   const auto len = GetWindowTextLengthW(hwnd);
   // if text is 0 long, GetWindowTextLength returns 0, same as when error happened
   if (len == 0 && GetLastError() != 0)
     return {};
-  const auto p = std::make_unique<wchar_t[]>((size_t)len + 1);
-  GetWindowTextW(hwnd, p.get(), len + 1);
-  return {p.get()};
+  std::wstring text;
+  // GetWindowTextLength may return more than the actual length, which GetWindowText returns. The size that
+  // GetWindowText is given includes the terminator.
+  text.resize_and_overwrite(static_cast<size_t>(len) + 1, [hwnd](wchar_t* buffer, size_t size) {
+    return GetWindowTextW(hwnd, buffer, static_cast<int>(size));
+  });
+  return text;
 }
 
 void utl::SetWindowTextStringFromTable(HWND hwnd, UINT id) {
@@ -244,60 +253,28 @@ nt::Path utl::SaveDialog(HWND hwnd, const nt::Path& directory, const wchar_t* de
   return path;
 }
 
-std::wstring utl::UTF8ToWide(const char* p) {
-  const auto wsize = MultiByteToWideChar(
-    CP_UTF8,
-    0,
-    p,
-    -1,
-    nullptr,
-    0
-  );
-
-  std::wstring wstr;
-  // size includes null
-  wstr.resize((size_t)wsize - 1);
-
-  MultiByteToWideChar(
-    CP_UTF8,
-    0,
-    p,
-    -1,
-    wstr.data(),
-    wsize
-  );
-
-  return wstr;
+std::wstring utl::UTF8ToWide(std::string_view utf8) {
+  const auto utf8_size = static_cast<int>(utf8.size());
+  // 0 for nothing to convert as well, which the function takes for an error
+  const auto size = MultiByteToWideChar(CP_UTF8, 0, utf8.data(), utf8_size, nullptr, 0);
+  std::wstring wide;
+  if (size > 0)
+    wide.resize_and_overwrite(static_cast<size_t>(size), [&](wchar_t* buffer, size_t buffer_size) {
+      return MultiByteToWideChar(CP_UTF8, 0, utf8.data(), utf8_size, buffer, static_cast<int>(buffer_size));
+    });
+  return wide;
 }
 
-std::string utl::WideToUTF8(const wchar_t* p) {
-  const auto size = WideCharToMultiByte(
-    CP_UTF8,
-    0,
-    p,
-    -1,
-    nullptr,
-    0,
-    nullptr,
-    nullptr
-  );
-
-  std::string str;
-  // size includes null
-  str.resize((size_t)size - 1);
-
-  WideCharToMultiByte(
-    CP_UTF8,
-    0,
-    p,
-    -1,
-    str.data(),
-    size,
-    nullptr,
-    nullptr
-  );
-
-  return str;
+std::string utl::WideToUTF8(std::wstring_view wide) {
+  const auto wide_size = static_cast<int>(wide.size());
+  // 0 for nothing to convert as well, which the function takes for an error
+  const auto size = WideCharToMultiByte(CP_UTF8, 0, wide.data(), wide_size, nullptr, 0, nullptr, nullptr);
+  std::string utf8;
+  if (size > 0)
+    utf8.resize_and_overwrite(static_cast<size_t>(size), [&](char* buffer, size_t buffer_size) {
+      return WideCharToMultiByte(CP_UTF8, 0, wide.data(), wide_size, buffer, static_cast<int>(buffer_size), nullptr, nullptr);
+    });
+  return utf8;
 }
 
 std::wstring utl::ErrorToString(DWORD error) {
@@ -330,22 +307,15 @@ std::wstring utl::ErrorToString(DWORD error) {
   return wstr;
 }
 
-std::pair<const char*, size_t> utl::GetResource(LPCWSTR name, LPCWSTR type) {
-  const auto rc = FindResourceW(
-    GetInstance(),
-    name,
-    type
-  );
-  if (rc) {
-    const auto rc_data = LoadResource(GetInstance(), rc);
-    const auto size = SizeofResource(GetInstance(), rc);
-    if (rc_data && size) {
-      const auto data = static_cast<const char*>(LockResource(rc_data));
-      if (data)
-        return {data, size};
-    }
-  }
-  return {nullptr, 0};
+std::span<const std::byte> utl::GetResource(LPCWSTR name, LPCWSTR type) {
+  const auto rc = FindResourceW(GetInstance(), name, type);
+  if (!rc)
+    return {};
+  const auto rc_data = LoadResource(GetInstance(), rc);
+  const auto data = rc_data ? static_cast<const std::byte*>(LockResource(rc_data)) : nullptr;
+  if (!data)
+    return {};
+  return {data, SizeofResource(GetInstance(), rc)};
 }
 
 utl::UniqueFont utl::GetDPIScaledFont(const wchar_t* face_name) {

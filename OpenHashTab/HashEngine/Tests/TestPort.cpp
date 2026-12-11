@@ -15,6 +15,7 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #include "Harness.h"
 
+#include <bit>
 #include <cstdio>
 #include <memory>
 
@@ -210,7 +211,8 @@ namespace {
       outcome = Query("query without room for anything: not told of", port, directory.get(), buffer, 8, true);
       EXPECT_STATUS_EQ(outcome.returned, STATUS_INFO_LENGTH_MISMATCH) << "query without room for anything: status";
 
-      outcome = Query("query for what there is not: not told of", port, directory.get(), buffer, sizeof(buffer), true, static_cast<FILE_INFORMATION_CLASS>(9999));
+      const auto unknown = static_cast<FILE_INFORMATION_CLASS>((1u << std::bit_width(static_cast<unsigned>(FileMaximumInformation))) - 1);
+      outcome = Query("query for what there is not: not told of", port, directory.get(), buffer, sizeof(buffer), true, unknown);
       // Which one depends on who turns it down: the kernel, or what is between that and a 32 bit process
       EXPECT_TRUE(NT_ERROR(outcome.returned)) << "query for what there is not: fails";
     }

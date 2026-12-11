@@ -25,17 +25,6 @@
 #pragma clang diagnostic ignored "-Wexit-time-destructors"
 #pragma clang diagnostic ignored "-Wnon-virtual-dtor"
 
-#if defined(_WIN32_WCE) && !defined(_CE_DCOM) && !defined(_CE_ALLOW_SINGLE_THREADED_OBJECTS_IN_MTA)
-#error \
-  "Single-threaded COM objects are not properly supported on Windows CE \
-platform, such as the Windows Mobile platforms that do not include full DCOM \
-support. Define _CE_ALLOW_SINGLE_THREADED_OBJECTS_IN_MTA to force ATL to \
-support creating single-thread COM object's and allow use of it's \
-single-threaded COM object implementations. The threading model in your rgs \
-file was set to 'Free' as that is the only threading model supported in non \
-DCOM Windows CE platforms."
-#endif
-
 using namespace ATL;
 
 class COpenHashTabModule : public ATL::CAtlDllModuleT<COpenHashTabModule> {
@@ -51,7 +40,7 @@ class ATL_NO_VTABLE COpenHashTabShlExt : public CComObjectRootEx<CComSingleThrea
     , public IShellPropSheetExt
     , public IContextMenu {
 protected:
-  std::list<nt::Path> _files_raw;
+  std::vector<nt::Path> _files_raw;
 
 public:
   COpenHashTabShlExt() = default;
@@ -96,10 +85,7 @@ public:
     _In_ UINT cchMax
   ) override;
 
-  static HRESULT WINAPI UpdateRegistry(_In_ BOOL bRegister) throw() {
-    UNREFERENCED_PARAMETER(bRegister);
-    return S_OK;
-  }
+  static HRESULT WINAPI UpdateRegistry(_In_ BOOL) noexcept { return S_OK; }
 
   DECLARE_NOT_AGGREGATABLE(COpenHashTabShlExt)
 
@@ -123,13 +109,10 @@ OBJECT_ENTRY_AUTO(__uuidof(OpenHashTabShlExt), COpenHashTabShlExt)
 // COpenHashTabShlExt
 
 HRESULT STDMETHODCALLTYPE COpenHashTabShlExt::Initialize(
-  _In_opt_ PCIDLIST_ABSOLUTE folder,
+  _In_opt_ PCIDLIST_ABSOLUTE,
   _In_opt_ IDataObject* data,
-  _In_opt_ HKEY prog_id
+  _In_opt_ HKEY
 ) {
-  UNREFERENCED_PARAMETER(folder);
-  UNREFERENCED_PARAMETER(prog_id);
-
   // Init the common controls.
   INITCOMMONCONTROLSEX iccex{
     sizeof(INITCOMMONCONTROLSEX),
@@ -205,14 +188,10 @@ HRESULT STDMETHODCALLTYPE COpenHashTabShlExt::AddPages(
 }
 
 HRESULT STDMETHODCALLTYPE COpenHashTabShlExt::ReplacePage(
-  _In_ EXPPS page_id,
-  _In_ LPFNSVADDPROPSHEETPAGE replace_with_proc,
-  _In_ LPARAM lparam
+  _In_ EXPPS,
+  _In_ LPFNSVADDPROPSHEETPAGE,
+  _In_ LPARAM
 ) {
-  UNREFERENCED_PARAMETER(page_id);
-  UNREFERENCED_PARAMETER(replace_with_proc);
-  UNREFERENCED_PARAMETER(lparam);
-
   return E_NOTIMPL;
 }
 
@@ -222,12 +201,9 @@ HRESULT COpenHashTabShlExt::QueryContextMenu(
   _In_ HMENU hmenu,
   _In_ UINT indexMenu,
   _In_ UINT idCmdFirst,
-  _In_ UINT idCmdLast,
+  _In_ UINT,
   _In_ UINT uFlags
 ) {
-  UNREFERENCED_PARAMETER(indexMenu);
-  UNREFERENCED_PARAMETER(idCmdLast);
-
   // If the flags include CMF_DEFAULTONLY then we shouldn't do anything.
   if (uFlags & CMF_DEFAULTONLY)
     return S_OK;
@@ -248,8 +224,8 @@ HRESULT COpenHashTabShlExt::QueryContextMenu(
 }
 
 static DWORD WINAPI StandaloneDialogThread(void* param) {
-  const std::unique_ptr<std::list<nt::Path>> files{static_cast<std::list<nt::Path>*>(param)};
-  const auto ret = RunStandaloneDialog(*files, nullptr, SW_SHOW);
+  const std::unique_ptr<std::vector<nt::Path>> files{static_cast<std::vector<nt::Path>*>(param)};
+  const auto ret = RunStandaloneDialog(std::move(*files), nullptr, SW_SHOW);
   _AtlModule.Unlock();
   return static_cast<DWORD>(ret);
 }
@@ -258,7 +234,7 @@ HRESULT COpenHashTabShlExt::InvokeCommand(
   _In_ CMINVOKECOMMANDINFO* pici
 ) {
   if (IS_INTRESOURCE(pici->lpVerb) && (UINT)(UINT_PTR)pici->lpVerb == 0) {
-    auto files = std::make_unique<std::list<nt::Path>>(_files_raw);
+    auto files = std::make_unique<std::vector<nt::Path>>(_files_raw);
     _AtlModule.Lock();
     if (!SHCreateThread(&StandaloneDialogThread, files.get(), CTF_COINIT_STA | CTF_PROCESS_REF | CTF_FREELIBANDEXIT, nullptr)) {
       _AtlModule.Unlock();
@@ -275,12 +251,10 @@ HRESULT COpenHashTabShlExt::InvokeCommand(
 HRESULT COpenHashTabShlExt::GetCommandString(
   _In_ UINT_PTR idCmd,
   _In_ UINT uType,
-  _Reserved_ UINT* pReserved,
+  _Reserved_ UINT*,
   _Out_writes_bytes_((uType & GCS_UNICODE) ? (cchMax * sizeof(wchar_t)) : cchMax) _When_(!(uType & (GCS_VALIDATEA | GCS_VALIDATEW)), _Null_terminated_) CHAR* pszName,
   _In_ UINT cchMax
 ) {
-  UNREFERENCED_PARAMETER(pReserved);
-
   // Check idCmd, it must be 0 since we have only one menu item.
   if (0 != idCmd)
     return E_INVALIDARG;
@@ -331,7 +305,6 @@ EXTERN_C constexpr CLSID CLSID_OpenHashTabShlExt = {
 // DLL Entry Point
 EXTERN_C BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved);
 
-EXTERN_C BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved) {
-  UNREFERENCED_PARAMETER(instance);
+EXTERN_C BOOL WINAPI DllMain(HINSTANCE, DWORD reason, LPVOID reserved) {
   return _AtlModule.DllMain(reason, reserved);
 }

@@ -24,27 +24,17 @@ namespace detail {
   std::wstring GetSettingString(const char* name);
 }
 
-// 4 byte arbitrary setting storage
+// A setting that is stored as a DWORD
 template <typename T>
+  requires std::integral<T> && (sizeof(T) <= sizeof(DWORD))
 class RegistrySetting {
-  static_assert(sizeof(T) <= sizeof(DWORD));
-  static_assert(std::is_fundamental_v<T>);
-
   const char* _key{};
   T _value{};
 
-  void Load(T default_value) {
-    DWORD dw{};
-    memcpy(&dw, &default_value, sizeof(T));
-    dw = detail::GetSettingDWORD(_key, dw);
-    memcpy(&_value, &dw, sizeof(T));
-  }
+  // What is in the registry may be anything, which for a bool is true unless it is 0
+  void Load(T default_value) { _value = static_cast<T>(detail::GetSettingDWORD(_key, static_cast<DWORD>(default_value))); }
 
-  void Store() {
-    DWORD dw{};
-    memcpy(&dw, &_value, sizeof(T));
-    detail::SetSettingDWORD(_key, dw);
-  }
+  void Store() { detail::SetSettingDWORD(_key, static_cast<DWORD>(_value)); }
 
 public:
   constexpr RegistrySetting() = default;

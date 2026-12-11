@@ -15,4 +15,12 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
-int RunStandaloneDialog(const std::list<nt::Path>& files, HWND parent, int show_cmd);
+int RunStandaloneDialog(std::vector<nt::Path> files, HWND parent, int show_cmd);
+
+// rundll32 OpenHashTab.dll,StandaloneEntry <args>
+extern "C" int APIENTRY StandaloneEntryW(
+  _In_opt_ HWND hWnd,
+  _In_ HINSTANCE hRunDLLInstance,
+  _In_ LPCWSTR lpCmdLine,
+  _In_ int nShowCmd
+);

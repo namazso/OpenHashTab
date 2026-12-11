@@ -19,11 +19,10 @@
 #include "MainDialog.h"
 #include "utl.h"
 
-int RunStandaloneDialog(const std::list<nt::Path>& files, HWND parent, int show_cmd) {
-  const auto coordinator = new StandaloneCoordinator(files);
+int RunStandaloneDialog(std::vector<nt::Path> files, HWND parent, int show_cmd) {
+  const auto coordinator = new StandaloneCoordinator(std::move(files));
 
   const auto dialog = wnd::CreateDialogFromChildDialogResourceParam(
-    utl::GetInstance(),
     MAKEINTRESOURCEW(IDD_OPENHASHTAB_PROPPAGE),
     parent,
     &wnd::DlgProcClassBinder<MainDialog>,
@@ -50,16 +49,12 @@ int RunStandaloneDialog(const std::list<nt::Path>& files, HWND parent, int show_
   return (int)msg.wParam;
 }
 
-// rundll32 OpenHashTab.dll,StandaloneEntry <args>
 extern "C" int APIENTRY StandaloneEntryW(
   _In_opt_ HWND hWnd,
-  _In_ HINSTANCE hRunDLLInstance,
+  _In_ HINSTANCE,
   _In_ LPCWSTR lpCmdLine,
   _In_ int nShowCmd
 ) {
-  UNREFERENCED_PARAMETER(hWnd);
-  UNREFERENCED_PARAMETER(hRunDLLInstance);
-
   if (!*lpCmdLine)
     return 0;
 
@@ -67,9 +62,9 @@ extern "C" int APIENTRY StandaloneEntryW(
   const auto argv = CommandLineToArgvW(lpCmdLine, &argc);
   // What is relative in the arguments is so to the current directory, so they are resolved while that is still
   // the one they were given in
-  std::list<nt::Path> files;
-  for (auto i = 0; i < argc; ++i)
-    if (nt::Path path; NT_SUCCESS(nt::Path::FromWin32(argv[i], path)))
+  std::vector<nt::Path> files;
+  for (const auto arg : std::span{argv, static_cast<size_t>(argc)})
+    if (nt::Path path; NT_SUCCESS(nt::Path::FromWin32(arg, path)))
       files.push_back(std::move(path));
   LocalFree(argv);
 
@@ -85,5 +80,5 @@ extern "C" int APIENTRY StandaloneEntryW(
   };
   InitCommonControlsEx(&iccex);
 
-  return RunStandaloneDialog(files, hWnd, nShowCmd);
+  return RunStandaloneDialog(std::move(files), hWnd, nShowCmd);
 }

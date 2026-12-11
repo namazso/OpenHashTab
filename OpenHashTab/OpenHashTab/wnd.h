@@ -63,7 +63,7 @@ namespace wnd {
       LONG scale_w;
       LONG scale_h;
 
-      ItemInfo(HWND parent, HWND hwnd, const SHORT* ps) {
+      ItemInfo(HWND parent, HWND hwnd, std::span<const SHORT, 4> scale) {
         this->hwnd = hwnd;
         RECT rect;
         GetWindowRect(hwnd, &rect);
@@ -72,10 +72,10 @@ namespace wnd {
         original_y = rect.top;
         original_w = rect.right - rect.left;
         original_h = rect.bottom - rect.top;
-        scale_x = *ps++;
-        scale_y = *ps++;
-        scale_w = *ps++;
-        scale_h = *ps++;
+        scale_x = scale[0];
+        scale_y = scale[1];
+        scale_w = scale[2];
+        scale_h = scale[3];
       }
 
       void Adjust(HDWP hdwp, LONG delta_x, LONG delta_y) const {
@@ -101,13 +101,14 @@ namespace wnd {
       GetClientRect(parent, &rect);
       original_w = rect.right - rect.left;
       original_h = rect.bottom - rect.top;
+      // A version of 0, then four values for each control in the order of the template
       const auto layout = utl::GetResource(MAKEINTRESOURCEW(resid), L"AFX_DIALOG_LAYOUT");
-      const auto* pw = (const SHORT*)layout.first;
-      const auto* end = (const SHORT*)(layout.first + layout.second);
-      if (*pw++ != 0)
+      const std::span values{reinterpret_cast<const SHORT*>(layout.data()), layout.size() / sizeof(SHORT)};
+      if (values.empty() || values[0] != 0)
         return;
-      for (auto wnd = GetWindow(parent, GW_CHILD); wnd && (pw + 4) <= end; wnd = GetWindow(wnd, GW_HWNDNEXT), pw += 4)
-        _info.emplace_back(parent, wnd, pw);
+      auto wnd = GetWindow(parent, GW_CHILD);
+      for (size_t i = 1; wnd && i + 4 <= values.size(); i += 4, wnd = GetWindow(wnd, GW_HWNDNEXT))
+        _info.emplace_back(parent, wnd, values.subspan(i).first<4>());
     }
 
     void Adjust() const {
@@ -117,7 +118,7 @@ namespace wnd {
       const auto new_h = rect.bottom - rect.top;
       const auto delta_x = new_w - original_w;
       const auto delta_y = new_h - original_h;
-      const auto hdwp = BeginDeferWindowPos(_info.size());
+      const auto hdwp = BeginDeferWindowPos(static_cast<int>(_info.size()));
       for (const auto& it : _info)
         it.Adjust(hdwp, delta_x, delta_y);
       EndDeferWindowPos(hdwp);
@@ -154,15 +155,22 @@ namespace wnd {
       if (uMsg == WM_INITDIALOG)
         lParam = ((LPPROPSHEETPAGEW)lParam)->lParam;
       return DlgProcClassBinder<Dialog>(hDlg, uMsg, wParam, lParam);
-    };
+    }
 
     template <typename PropPage>
     UINT CALLBACK Callback(HWND hwnd, UINT msg, LPPROPSHEETPAGEW ppsp) {
       const auto object = (PropPage*)ppsp->lParam;
       UINT ret = 1;
 
-      static const char* const msgname[] = {"ADDREF", "RELEASE", "CREATE"};
-      DebugMsg("%s %p object %p ppsp %p\n", msgname[msg], hwnd, object, ppsp->lParam);
+      // The message may also be PSPCB_SI_INITDIALOG, which is far past these
+      static constexpr const char* k_names[] = {"ADDREF", "RELEASE", "CREATE"};
+      DebugMsg(
+        "{} {} object {} ppsp {}\n",
+        msg < std::size(k_names) ? k_names[msg] : "?",
+        static_cast<void*>(hwnd),
+        static_cast<void*>(object),
+        static_cast<void*>(ppsp)
+      );
 
       switch (msg) {
       case PSPCB_ADDREF:
@@ -179,7 +187,7 @@ namespace wnd {
       }
 
       return ret;
-    };
+    }
   } // namespace detail
 
   // PropPage should have the following functions:
@@ -251,102 +259,56 @@ namespace wnd {
         , _message(message)
         , _conditions(conditions) {}
 
-    bool TryRoute(T* c, UINT message, WPARAM wparam, LPARAM lparam, INT_PTR& ret) const {
+    // What the handler returned, if the message is one for it
+    std::optional<INT_PTR> TryRoute(T* c, UINT message, WPARAM wparam, LPARAM lparam) const {
       if (message != _message)
-        return false;
+        return std::nullopt;
       if (message == WM_NOTIFY)
         wparam = reinterpret_cast<LPNMHDR>(lparam)->idFrom; // this is stupid, but WM_NOTIFY docs say this wParam cannot be trusted
       if (_conditions & Match_l && lparam != _lparam)
-        return false;
+        return std::nullopt;
       if (_conditions & Match_wl && LOWORD(wparam) != LOWORD(_wparam))
-        return false;
+        return std::nullopt;
       if (_conditions & Match_wh && HIWORD(wparam) != HIWORD(_wparam))
-        return false;
+        return std::nullopt;
       if (_conditions & Match_w && wparam != _wparam) // on 64 bit lo+hi doesnt mean exact match
-        return false;
-      ret = (c->*_fn)(message, wparam, lparam);
-      return true;
+        return std::nullopt;
+      return (c->*_fn)(message, wparam, lparam);
     }
   };
 
-  template <typename T, typename It>
-  FORCEINLINE bool RouteMessage(T* c, It begin, It end, UINT message, WPARAM wparam, LPARAM lparam, INT_PTR& ret) {
-    // this with the if ladders might look like terrible performance, but in reality as long as the table is constexpr
-    // the loop will unroll and the compiler will do compiler magic, to get us to a roughly log2(n) decision tree. Be
-    // sure to thank your compiler for it's hard work!
-
-#pragma unroll
-    for (; begin != end; ++begin)
-      if (begin->TryRoute(c, message, wparam, lparam, ret))
-        return true;
-    return false;
-  }
-
+  // A top level window from the template of a dialog that is a child, like that of a property page
   inline HWND CreateDialogFromChildDialogResourceParam(
-    _In_opt_ HINSTANCE hInstance,
-    _In_ LPCWSTR lpTemplateName,
-    _In_opt_ HWND hWndParent,
-    _In_opt_ DLGPROC lpDialogFunc,
-    _In_ LPARAM dwInitParam
+    _In_ LPCWSTR template_name,
+    _In_opt_ HWND parent,
+    _In_opt_ DLGPROC dialog_func,
+    _In_ LPARAM init_param
   ) {
-    typedef struct {
+    // The start of a DLGTEMPLATEEX, which the SDK does not declare
+    struct DialogTemplateEx {
       WORD dlgVer;
       WORD signature;
       DWORD helpID;
       DWORD exStyle;
       DWORD style;
-      WORD cDlgItems;
-      short x;
-      short y;
-      short cx;
-      short cy;
-      //sz_Or_Ord menu;
-      //sz_Or_Ord windowClass;
-      //WCHAR     title[titleLen];
-      //WORD      pointsize;
-      //WORD      weight;
-      //BYTE      italic;
-      //BYTE      charset;
-      //WCHAR     typeface[stringLen];
-    } DLGTEMPLATEEX;
+    };
 
-    HWND hwnd = nullptr;
-    const auto hRsrc = FindResourceExW(hInstance, RT_DIALOG, lpTemplateName, 0);
-    if (hRsrc) {
-      const auto hGlobal = LoadResource(hInstance, hRsrc);
-      if (hGlobal) {
-        const auto pOrigTemplate = static_cast<const DLGTEMPLATEEX*>(LockResource(hGlobal));
-        if (pOrigTemplate) {
-          const auto dwSize = SizeofResource(hInstance, hRsrc);
-          if (dwSize) {
-            const auto pTemplate = static_cast<DLGTEMPLATE*>(malloc(dwSize));
-            const auto pTemplateEx = reinterpret_cast<DLGTEMPLATEEX*>(pTemplate);
-            if (pTemplateEx) {
-              memcpy(pTemplateEx, pOrigTemplate, dwSize);
+    const auto resource = utl::GetResource(template_name, RT_DIALOG);
+    if (resource.empty())
+      return nullptr;
 
-              PDWORD pStyle, pexStyle;
+    // The styles are changed in a copy, as resources are read only
+    const auto copy = std::make_unique_for_overwrite<std::byte[]>(resource.size());
+    std::ranges::copy(resource, copy.get());
+    const auto dialog = reinterpret_cast<DLGTEMPLATE*>(copy.get());
+    const auto dialog_ex = reinterpret_cast<DialogTemplateEx*>(copy.get());
+    const auto is_ex = dialog_ex->signature == 0xFFFF;
+    const auto style = is_ex ? &dialog_ex->style : &dialog->style;
+    const auto ex_style = is_ex ? &dialog_ex->exStyle : &dialog->dwExtendedStyle;
+    *style = WS_POPUPWINDOW | WS_CAPTION | WS_THICKFRAME | DS_SHELLFONT;
+    *ex_style = WS_EX_OVERLAPPEDWINDOW | WS_EX_APPWINDOW;
 
-              if (pTemplateEx->signature == 0xFFFF) {
-                pStyle = &pTemplateEx->style;
-                pexStyle = &pTemplateEx->exStyle;
-              } else {
-                pStyle = &pTemplate->style;
-                pexStyle = &pTemplate->dwExtendedStyle;
-              }
-
-              *pStyle = WS_POPUPWINDOW | WS_CAPTION | WS_THICKFRAME | DS_SHELLFONT;
-              *pexStyle = WS_EX_OVERLAPPEDWINDOW | WS_EX_APPWINDOW;
-
-              hwnd = CreateDialogIndirectParamW(hInstance, pTemplate, hWndParent, lpDialogFunc, dwInitParam);
-
-              free(pTemplateEx);
-            }
-          }
-        }
-        FreeResource(hGlobal);
-      }
-    }
-    return hwnd;
+    return CreateDialogIndirectParamW(utl::GetInstance(), dialog, parent, dialog_func, init_param);
   }
 
 } // namespace wnd

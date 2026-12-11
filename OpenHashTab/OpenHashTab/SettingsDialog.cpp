@@ -22,7 +22,7 @@
 struct SettingCheckbox {
   RegistrySetting<bool> Settings::* setting;
   int control_id;
-  int string_id;
+  UINT string_id;
 };
 
 #define CTLSTR(name) IDC_CHECK_##name, IDS_##name
@@ -88,7 +88,7 @@ static bool DoColorButton(HWND owner, RegistrySetting<COLORREF>& setting) {
 }
 
 static std::wstring FormatColor(COLORREF clr) {
-  return utl::FormatString(L"#%06X", ((uint32_t)GetRValue(clr) << 16) | ((uint32_t)GetGValue(clr) << 8) | GetBValue(clr));
+  return std::format(L"#{:02X}{:02X}{:02X}", GetRValue(clr), GetGValue(clr), GetBValue(clr));
 }
 
 void SettingsDialog::UpdateCheckboxAvailability() {
@@ -141,19 +141,14 @@ INT_PTR SettingsDialog::DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam) {
     ListView_SetExtendedListViewStyleEx(list, LVS_EX_CHECKBOXES, LVS_EX_CHECKBOXES);
     auto width = 0;
     for (const auto& algorithm : HashAlgorithm::All()) {
-      const auto name = utl::UTF8ToWide(algorithm.name);
+      auto name = utl::UTF8ToWide(algorithm.name);
       width = std::max(width, ListView_GetStringWidth(list, name.c_str()));
-      LVITEMW lvitem{
-        LVIF_PARAM,
-        INT_MAX,
-        0,
-        0,
-        0,
-        const_cast<LPWSTR>(L"")
-      };
+      LVITEMW lvitem{};
+      lvitem.mask = LVIF_PARAM;
+      lvitem.iItem = INT_MAX;
       lvitem.lParam = reinterpret_cast<LPARAM>(&algorithm);
       const auto item = ListView_InsertItem(list, &lvitem);
-      ListView_SetItemText(list, item, 0, const_cast<LPWSTR>(name.c_str()));
+      ListView_SetItemText(list, item, 0, name.data());
       ListView_SetCheckState(list, item, _settings->algorithms[algorithm.id]);
     }
 
@@ -163,7 +158,7 @@ INT_PTR SettingsDialog::DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam) {
     for (const auto& ctl : s_boxes) {
       const auto ctl_hwnd = GetDlgItem(_hwnd, ctl.control_id);
       Button_SetCheck(ctl_hwnd, _settings->*ctl.setting);
-      SetWindowTextW(ctl_hwnd, utl::GetString((UINT)ctl.string_id).c_str());
+      SetWindowTextW(ctl_hwnd, utl::GetString(ctl.string_id).c_str());
     }
 
     UpdateCheckboxAvailability();
@@ -180,7 +175,7 @@ INT_PTR SettingsDialog::DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam) {
       return TRUE;
     }
     if (code == BN_CLICKED && id == IDC_BUTTON_CHECK_FOR_UPDATES) {
-      if constexpr (k_current_version.AsNumber() == 0) {
+      if constexpr (k_current_version == utl::Version{}) {
         MessageBoxW(
           _hwnd,
           utl::GetString(IDS_UPDATE_DEV_BUILD).c_str(),
@@ -228,10 +223,9 @@ INT_PTR SettingsDialog::DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam) {
       const auto idx = pnmlv->iItem;
       const auto list = pnmhdr->hwndFrom;
       const auto check = static_cast<bool>(ListView_GetCheckState(list, idx));
-      LVITEMW lvitem{
-        LVIF_PARAM,
-        static_cast<int>(idx)
-      };
+      LVITEMW lvitem{};
+      lvitem.mask = LVIF_PARAM;
+      lvitem.iItem = idx;
       ListView_GetItem(list, &lvitem);
       const auto algorithm = reinterpret_cast<const HashAlgorithm*>(lvitem.lParam);
       _settings->algorithms[algorithm->id].Set(check);
@@ -255,14 +249,11 @@ INT_PTR SettingsDialog::DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam) {
       Button_Enable(_hwnd_BUTTON_CHECK_FOR_UPDATES, true);
       try {
         if (const auto v = _latest_version.get(); v > k_current_version)
-          utl::FormattedMessageBox(
+          MessageBoxW(
             _hwnd,
+            utl::FormatString(IDS_UPDATE_AVAILABLE, v.major, v.minor, v.patch).c_str(),
             L"OpenHashTab",
-            MB_OK | MB_ICONINFORMATION,
-            utl::GetString(IDS_UPDATE_AVAILABLE).c_str(),
-            v.major,
-            v.minor,
-            v.patch
+            MB_OK | MB_ICONINFORMATION
           );
         else
           MessageBoxW(
@@ -283,9 +274,8 @@ INT_PTR SettingsDialog::DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam) {
     break;
 
   case WM_CTLCOLORSTATIC:
-    for (size_t i = 0; i < std::size(HASH_COLOR_SETTING_MAP); ++i) {
-      const auto& e = HASH_COLOR_SETTING_MAP[i];
-      if ((HWND)lParam == _samples[i]) {
+    for (const auto [e, sample] : std::views::zip(HASH_COLOR_SETTING_MAP, _samples)) {
+      if ((HWND)lParam == sample) {
         auto hdc = (HDC)wParam;
 
         if (_settings->*e.fg_enabled)

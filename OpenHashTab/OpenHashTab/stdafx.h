@@ -74,15 +74,20 @@
 #include <array>
 #include <atomic>
 #include <cassert>
+#include <cctype>
+#include <charconv>
+#include <concepts>
 #include <cstdint>
 #include <deque>
+#include <format>
 #include <future>
 #include <iterator>
 #include <list>
 #include <memory>
+#include <numeric>
 #include <optional>
+#include <ranges>
 #include <span>
-#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -90,7 +95,6 @@
 #include <utility>
 #include <variant>
 #include <vector>
-#include <xutility>
 
 EXTERN_C const IID LIBID_OpenHashTabLib;
 EXTERN_C const IID IID_IOpenHashTabShlExt;

@@ -16,19 +16,17 @@
 #pragma once
 
 #ifdef _DEBUG
-inline void DebugMsg(PCSTR fmt, ...) {
-  va_list args;
-  va_start(args, fmt);
-  char text[4096];
-  vsprintf_s(text, fmt, args);
-  va_end(args);
-  OutputDebugStringA(text);
-}
+inline constexpr bool k_debug_build = true;
 #else
-inline void DebugMsg(PCSTR fmt, ...) {
-  UNREFERENCED_PARAMETER(fmt);
-}
+inline constexpr bool k_debug_build = false;
 #endif
+
+// Goes to the debugger in debug builds only, but the format string is checked in every build
+template <typename... Args>
+void DebugMsg(std::format_string<Args...> format, Args&&... args) {
+  if constexpr (k_debug_build)
+    OutputDebugStringA(std::format(format, std::forward<Args>(args)...).c_str());
+}
 
 namespace utl {
   inline HINSTANCE GetInstance() {
@@ -37,56 +35,41 @@ namespace utl {
   }
 
   template <typename Char>
-  Char hex(uint8_t n, bool upper = true) {
-    if (n < 0xA)
-      return (Char)((unsigned)'0' + (unsigned)n);
-    return (Char)((unsigned)(upper ? 'A' : 'a') + ((unsigned)n - 0xA));
-  }
-
-  template <typename Char>
-  uint8_t unhex(Char ch) {
-    if ((unsigned)ch >= 0x80)
-      return 0xFF;
-
-    const auto c = (char)(uint8_t)(unsigned)ch;
-
-#define TEST_RANGE(c, a, b, offset)                         \
-  if (uint8_t(c) >= uint8_t(a) && uint8_t(c) <= uint8_t(b)) \
-  return uint8_t(c) - uint8_t(a) + (offset)
-
-    TEST_RANGE(c, '0', '9', 0x0);
-    TEST_RANGE(c, 'a', 'f', 0xa);
-    TEST_RANGE(c, 'A', 'F', 0xA);
-
-#undef TEST_RANGE
-
-    return 0xFF;
-  }
-
-  template <typename Char>
   std::basic_string<Char> HashBytesToString(std::span<const uint8_t> hash, bool upper = true) {
+    const auto digits = upper ? "0123456789ABCDEF" : "0123456789abcdef";
     std::basic_string<Char> str;
     str.reserve(hash.size() * 2);
-    for (auto b : hash) {
-      str.push_back(utl::hex<Char>(b >> 4, upper));
-      str.push_back(utl::hex<Char>(b & 0xF, upper));
+    for (const auto byte : hash) {
+      str.push_back(static_cast<Char>(digits[byte >> 4]));
+      str.push_back(static_cast<Char>(digits[byte & 0xF]));
     }
     return str;
   }
 
+  // Bytes as pairs of hex digits, with any number of spaces between the pairs. Empty for anything else.
   template <typename Char>
   std::vector<uint8_t> HashStringToBytes(std::basic_string_view<Char> str) {
-    std::vector<uint8_t> res;
+    // -1 for what is no hex digit
+    const auto digit = [](Char ch) -> int {
+      if (ch >= '0' && ch <= '9')
+        return ch - '0';
+      if (ch >= 'a' && ch <= 'f')
+        return ch - 'a' + 0xA;
+      if (ch >= 'A' && ch <= 'F')
+        return ch - 'A' + 0xA;
+      return -1;
+    };
 
+    std::vector<uint8_t> res;
     size_t i = 0;
     while ((i = str.find_first_not_of(Char(' '), i)) != str.npos) {
       if (str.size() - i < 2)
         return {};
-      const auto a = utl::unhex<Char>(str[i]);
-      const auto b = utl::unhex<Char>(str[i + 1]);
-      if (a == 0xFF || b == 0xFF)
-        return {}; // invalid
-      res.push_back((uint8_t)((unsigned)a << 4 | b));
+      const auto high = digit(str[i]);
+      const auto low = digit(str[i + 1]);
+      if (high < 0 || low < 0)
+        return {};
+      res.push_back(static_cast<uint8_t>(high << 4 | low));
       i += 2;
     }
     return res;
@@ -94,47 +77,17 @@ namespace utl {
 
   PTP_CALLBACK_ENVIRON GetCallbackEnvironment();
 
-  template <typename Char>
-  auto FormatStringV(const _In_z_ _Printf_format_string_ Char* fmt, va_list va) -> std::basic_string<Char> {
-    using cfn_t = int (*)(const Char*, va_list);
-    using fn_t = int (*)(Char*, size_t, const Char*, va_list);
-    cfn_t cfn;
-    fn_t fn;
-    if constexpr (std::is_same_v<Char, char>) {
-      cfn = &_vscprintf;
-      fn = &vsprintf_s;
-    } else {
-      cfn = &_vscwprintf;
-      fn = &vswprintf_s;
-    }
-
-    std::basic_string<Char> str;
-
-    int len = cfn(fmt, va);
-    if (len < 0)
-      return str;
-
-    str.resize((size_t)len);
-    fn(str.data(), str.size() + 1, fmt, va);
-
-    return str;
-  }
-
-  template <typename Char>
-  auto FormatString(const _In_z_ _Printf_format_string_ Char* fmt, ...) -> std::basic_string<Char> {
-    va_list args;
-    va_start(args, fmt);
-    auto str = FormatStringV(fmt, args);
-    va_end(args);
-    return str;
-  }
-
-  int FormattedMessageBox(HWND hwnd, LPCWSTR caption, UINT type, _In_z_ _Printf_format_string_ LPCWSTR fmt, ...);
-
   // Shows the string as an error message, followed by what Windows has to say about the error code.
   void ErrorMessageBox(HWND hwnd, UINT string_id, DWORD error);
 
   std::wstring GetString(UINT id);
+
+  // A string that is a std::format format string, with the arguments in place. utl.cpp checks at compile time that
+  // the string takes these arguments in every language.
+  template <typename... Args>
+  std::wstring FormatString(UINT id, const Args&... args) {
+    return std::vformat(GetString(id), std::make_wformat_args(args...));
+  }
 
   // The string without the marker of its access key, for places that have no access keys.
   std::wstring GetPlainString(UINT id);
@@ -153,12 +106,13 @@ namespace utl {
   // which the user was told the reason of unless it was them who cancelled.
   nt::Path SaveDialog(HWND hwnd, const nt::Path& directory, const wchar_t* defname);
 
-  std::wstring UTF8ToWide(const char* p);
-  std::string WideToUTF8(const wchar_t* p);
+  std::wstring UTF8ToWide(std::string_view utf8);
+  std::string WideToUTF8(std::wstring_view wide);
 
   std::wstring ErrorToString(DWORD error);
 
-  std::pair<const char*, size_t> GetResource(LPCWSTR name, LPCWSTR type);
+  // Empty if there is no such resource
+  std::span<const std::byte> GetResource(LPCWSTR name, LPCWSTR type);
 
   struct GdiObjectDeleter {
     static void operator()(HGDIOBJ hobj) {
@@ -195,15 +149,6 @@ namespace utl {
     uint16_t major{};
     uint16_t minor{};
     uint16_t patch{};
-
-    constexpr Version(uint16_t major, uint16_t minor, uint16_t patch)
-        : major(major)
-        , minor(minor)
-        , patch(patch) {}
-
-    constexpr Version() = default;
-
-    [[nodiscard]] constexpr uint64_t AsNumber() const { return ((uint64_t)major << 32) | ((uint64_t)minor << 16) | patch; }
 
     constexpr auto operator<=>(const Version&) const = default;
   };

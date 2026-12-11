@@ -25,7 +25,7 @@ public:
   static constexpr auto k_progress_resolution = 256u;
 
 private:
-  std::list<nt::Path> _files_raw;
+  std::vector<nt::Path> _files_raw;
   std::optional<FileList> _files;
   // What there is before they are looked for
   const std::deque<FileList::File> _no_files;
@@ -35,7 +35,7 @@ private:
   bool _finished{};
 
 public:
-  explicit Coordinator(std::list<nt::Path> files);
+  explicit Coordinator(std::vector<nt::Path> files);
   virtual ~Coordinator() = default;
 
   // With the last one gone, this is too

@@ -31,9 +31,9 @@ public:
   [[nodiscard]] virtual const char* GetExtension() const = 0;
   virtual bool IsEnabled(const HashAlgorithm::Selection& algorithms) const = 0;
   virtual std::string GetExportString(
-    Settings* settings,
+    const Settings& settings,
     bool for_clipboard,
-    const std::list<const FileList::File*>& files
+    std::span<const FileList::File* const> files
   ) const = 0;
 
   static constexpr auto k_count = HashAlgorithm::k_count + 2;

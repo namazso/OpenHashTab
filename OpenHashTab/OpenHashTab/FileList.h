@@ -181,7 +181,7 @@ private:
 public:
   // The session is what tells that there is something for Process to take note of
   FileList(
-    const std::list<nt::Path>& paths,
+    std::span<const nt::Path> paths,
     const FileListOptions& options,
     const HashAlgorithm::Selection& algorithms,
     engine::Session session

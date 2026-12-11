@@ -78,7 +78,7 @@ class MainDialog {
   bool _closing{};
   size_t _vt_algorithm{};
 
-  static INT_PTR CustomDrawListView(LPARAM lparam, HWND list);
+  INT_PTR CustomDrawListView(LPARAM lparam) const;
   static LRESULT CALLBACK HashEditSubclassProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam, UINT_PTR id, DWORD_PTR ref);
 
   std::string GetSumfileAsString(const Exporter* exporter, bool for_clipboard);
