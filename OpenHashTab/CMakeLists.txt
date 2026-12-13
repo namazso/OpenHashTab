@@ -50,8 +50,8 @@ set(INSTALL_GTEST OFF)
 
 FetchContent_MakeAvailable(phnt tiny-json googletest)
 
-# GTest registers tests through global constructors.
-target_compile_options(gtest INTERFACE -Wno-global-constructors)
+# GTest suites use global constructors and exit-time destructors.
+target_compile_options(gtest INTERFACE -Wno-global-constructors -Wno-exit-time-destructors)
 
 include(GoogleTest)
 
@@ -61,7 +61,7 @@ set(CMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE PRE_TEST)
 target_compile_definitions(phnt INTERFACE PHNT_VERSION=PHNT_WINDOWS_7)
 
 add_library(tiny-json STATIC ${tiny-json_SOURCE_DIR}/tiny-json.c)
-target_include_directories(tiny-json PUBLIC ${tiny-json_SOURCE_DIR})
+target_include_directories(tiny-json SYSTEM PUBLIC ${tiny-json_SOURCE_DIR})
 
 set(WARNING_OPTIONS
         -Wall
@@ -75,6 +75,10 @@ set(WARNING_OPTIONS
         -Wno-language-extension-token
         -Wno-ctad-maybe-unsupported
         -Wno-switch-default
+        -Wno-padded
+        -Wno-nrvo
+        -Wno-lifetime-safety-suggestions
+        -Wno-lifetime-safety-invalidation
 )
 
 add_subdirectory(Algorithms)

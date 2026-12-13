@@ -13,13 +13,11 @@
 //
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
-#include "HashAlgorithm.h"
+#include "Dispatch.h"
 
 // Hashers.cpp is built once per target ISA level, exporting that level's HashAlgorithm table.
 
 #if defined(_M_IX86)
-
-extern "C" const HashAlgorithm* get_algorithms_x86();
 
 static const HashAlgorithm* GetAlgorithmsForCpu() {
   return get_algorithms_x86();
@@ -30,11 +28,6 @@ static const HashAlgorithm* GetAlgorithmsForCpu() {
 #include <bit>
 #include <immintrin.h>
 #include <intrin.h>
-
-extern "C" const HashAlgorithm* get_algorithms_v1();
-extern "C" const HashAlgorithm* get_algorithms_v2();
-extern "C" const HashAlgorithm* get_algorithms_v3();
-extern "C" const HashAlgorithm* get_algorithms_v4();
 
 enum : uint32_t {
   SSE3_CPUID_MASK = 1u << 0,
@@ -124,8 +117,6 @@ static const HashAlgorithm* GetAlgorithmsForCpu() {
 }
 
 #elif defined(_M_ARM64)
-
-extern "C" const HashAlgorithm* get_algorithms_arm64();
 
 static const HashAlgorithm* GetAlgorithmsForCpu() {
   return get_algorithms_arm64();

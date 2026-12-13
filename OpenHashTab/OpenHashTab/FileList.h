@@ -30,6 +30,12 @@ struct FileListOptions {
 // Collects files to hash from input paths or a single sumfile and tracks their results.
 // Drives an async HashEngine session; call Process() when notified to drain events without blocking.
 class FileList {
+  // Standard-layout base so FromLparam can use CONTAINING_RECORD even in debug STL builds.
+  struct LparamSlots {
+    // Each slot stores its own index so &slot encodes both (File*, algorithm) as an LPARAM.
+    uint8_t _lparam_idx[HashAlgorithm::k_count];
+  };
+
 public:
   struct ExpectedHash {
     std::vector<uint8_t> hash;
@@ -37,11 +43,8 @@ public:
     int algorithm{-1};
   };
 
-  class File {
+  class File : LparamSlots {
     friend class FileList;
-
-    // Each slot stores its own index so &slot encodes both (File*, algorithm) as an LPARAM.
-    uint8_t _lparam_idx[HashAlgorithm::k_count];
 
     nt::Path _path;
     std::wstring _name;
@@ -66,7 +69,7 @@ public:
 
     static std::pair<const File*, size_t> FromLparam(LPARAM lparam) {
       const auto lp = reinterpret_cast<const uint8_t*>(lparam);
-      return {CONTAINING_RECORD(lp - *lp, const File, _lparam_idx), *lp};
+      return {static_cast<const File*>(CONTAINING_RECORD(lp - *lp, const LparamSlots, _lparam_idx)), *lp};
     }
 
     // Path relative to GetBase(), or full Win32 path if outside the base directory.

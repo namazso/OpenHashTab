@@ -13,7 +13,7 @@
 //
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
-#include "HashAlgorithm.h"
+#include "Dispatch.h"
 
 #include <algorithm>
 #include <concepts>

@@ -148,8 +148,11 @@ INT_PTR SettingsDialog::DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam) {
       lvitem.iItem = INT_MAX;
       lvitem.lParam = reinterpret_cast<LPARAM>(&algorithm);
       const auto item = ListView_InsertItem(list, &lvitem);
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wextra-semi-stmt"
       ListView_SetItemText(list, item, 0, name.data());
       ListView_SetCheckState(list, item, _settings->algorithms[algorithm.id]);
+#pragma clang diagnostic pop
     }
 
     // Leave room for the checkbox and padding.

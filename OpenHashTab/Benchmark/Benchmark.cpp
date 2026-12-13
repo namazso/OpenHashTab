@@ -113,7 +113,7 @@ int main() {
 
     const auto avg = (double(sum) / (k_passes - 2 * skip));
 
-    const auto mbps = (double)(k_size * frequency.QuadPart) / avg / (1ll << 20);
+    const auto mbps = static_cast<double>(k_size) * static_cast<double>(frequency.QuadPart) / avg / (1ll << 20);
 
     printf("%.7lf MB/s\n", mbps);
   }

@@ -35,7 +35,7 @@ struct HashColorSettingEntry {
   int settings_dlg_bg_check;
   int settings_dlg_bg_btn;
   int settings_dlg_sample;
-  int settings_dlg_group_str;
+  UINT settings_dlg_group_str;
 };
 
 // Indexed by HashColorType; keep order in sync with the enum above.

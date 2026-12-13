@@ -69,7 +69,10 @@ static std::wstring ListView_GetItemTextStr(HWND hwnd, int item, int subitem) {
   static constexpr auto k_size = UNICODE_STRING_MAX_CHARS + 1;
   const auto pbuf = std::make_unique<wchar_t[]>(k_size);
   pbuf[0] = 0;
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wextra-semi-stmt"
   ListView_GetItemText(hwnd, item, subitem, pbuf.get(), k_size);
+#pragma clang diagnostic pop
   return pbuf.get();
 }
 
@@ -308,7 +311,7 @@ void MainDialog::UpdateDefaultStatus(bool force_reset) {
     _temporary_status = false;
 
   if (!_temporary_status) {
-    const auto msg = _finished ? IDS_DONE : IDS_PROCESSING;
+    const UINT msg = _finished ? IDS_DONE : IDS_PROCESSING;
     SetWindowTextW(_hwnd_STATIC_PROCESSING, utl::GetString(msg).c_str());
   }
 }
@@ -381,7 +384,7 @@ INT_PTR MainDialog::OnInitDialog(UINT, WPARAM, LPARAM) {
   utl::SetWindowTextStringFromTable(_hwnd_BUTTON_CLIPBOARD, IDS_EXPORT_COPY);
   utl::SetWindowTextStringFromTable(_hwnd_BUTTON_CANCEL, IDS_STOP);
 
-  SendMessageW(_hwnd_HASH_LIST, LVM_SETTEXTBKCOLOR, 0, CLR_NONE);
+  SendMessageW(_hwnd_HASH_LIST, LVM_SETTEXTBKCOLOR, 0, static_cast<LPARAM>(CLR_NONE));
   SendMessageW(_hwnd_HASH_LIST, LVM_SETEXTENDEDLISTVIEWSTYLE, 0, LVS_EX_FULLROWSELECT);
 
   const auto insert_column = [this](ColIndex index, UINT name_id, int width) {
@@ -540,7 +543,8 @@ INT_PTR MainDialog::OnHashListNotify(UINT, WPARAM, LPARAM lparam) {
 
   case NM_DBLCLK: {
     const auto lpnmia = reinterpret_cast<LPNMITEMACTIVATE>(lparam);
-    LVHITTESTINFO lvhtinfo = {lpnmia->ptAction};
+    LVHITTESTINFO lvhtinfo{};
+    lvhtinfo.pt = lpnmia->ptAction;
     ListView_SubItemHitTest(_hwnd_HASH_LIST, &lvhtinfo);
     ListDoubleClick(lvhtinfo.iItem, lvhtinfo.iSubItem);
     break;
