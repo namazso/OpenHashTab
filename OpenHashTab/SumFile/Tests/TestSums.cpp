@@ -136,7 +136,7 @@ namespace {
       Sum{"a", A::Sha512, k_sha512}
     );
 
-    // 22 letters and digits that are no digest for the lack of padding, and words of the length of one
+    // 22-char unpadded base64 looks like ordinary words, so require padding for short digests.
     Reject("word of the size of a digest", "InternationalizationAB  a.txt\n");
     Reject("base64 padded to nothing", "XUFAKrxLKna5cZ2REBfFkg=  a.txt\n");
     Reject("base64 with bits left over", "47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFV=  a.txt\n");
@@ -253,7 +253,7 @@ namespace {
     );
     Reject("only a signature", signature);
 
-    // Each of its lines would be a digest in base64
+    // Armor lines look like valid base64 digests and must be skipped.
     const auto certificate = "-----BEGIN CERTIFICATE-----\n" + k_sha384_base64 + "\n" + k_sha384_base64 + "\n" + k_md5_hello_base64 + "\n-----END CERTIFICATE-----\n";
     Accept("key after the sums", k_sha256 + "  a.iso\n" + certificate, Format::Sums, Sum{"a.iso", A::Unknown, k_sha256});
     Reject("only a certificate", certificate);

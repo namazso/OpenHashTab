@@ -61,7 +61,7 @@ void Coordinator::Start() {
     enabled_algorithms,
     engine::Session{_window, wnd::WM_USER_HASH_EVENTS, wnd::k_user_magic_wparam}
   );
-  // With nothing to find there is nothing to be told about either, so the window gets to finishing this way
+  // Empty inputs finish immediately without posting an event, so trigger completion manually.
   if (_files->IsFinished())
     PostMessageW(_window, wnd::WM_USER_HASH_EVENTS, wnd::k_user_magic_wparam, 0);
 }
@@ -91,7 +91,7 @@ std::pair<nt::Path, std::wstring> Coordinator::GetSumfileDefaultSavePathAndBaseN
   std::wstring name{L"checksums"};
   const auto& files = GetFiles();
   if (files.size() == 1) {
-    // Whether it is relative or not, what a file is shown as ends in its name
+    // Extract the filename; npos + 1 wraps to 0 when there is no backslash.
     const auto& file = files.front().GetDisplayName();
     name = file.substr(file.rfind(L'\\') + 1);
   }

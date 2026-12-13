@@ -38,7 +38,7 @@ namespace {
     return STATUS_SUCCESS;
   }
 
-  // The name is a path if there is no root, and relative to the root otherwise
+  // Opens name as a full NT path when root is null, or relative to root otherwise.
   NTSTATUS Open(HANDLE root, std::wstring_view name, ACCESS_MASK access, ULONG options, Handle& handle) {
     UNICODE_STRING unicode_name;
     if (const auto status = ToUnicodeString(name, unicode_name); !NT_SUCCESS(status))
@@ -60,7 +60,6 @@ namespace {
     return 0;
   }
 
-  // Of the two kinds of entries that only differ in whether they have an id
   template <typename Info>
   NTSTATUS ReadEntriesOf(std::span<const std::byte> buffer, EntryCallback* callback, void* context) {
     constexpr auto header_size = offsetof(Info, FileName);
@@ -75,11 +74,11 @@ namespace {
 
       Entry entry;
       entry.name = {info->FileName, info->FileNameLength / sizeof(wchar_t)};
-      // No file is called so, and opening by such a name would get to something else than what is in here
+      // Reject empty names or path separators so callers can't be redirected outside this directory.
       if (entry.name.empty() || entry.name.contains(L'\\'))
         return STATUS_OBJECT_NAME_INVALID;
       entry.attributes = info->FileAttributes;
-      // For a reparse point this field has the tag instead of the size
+      // EaSize holds the reparse tag when FILE_ATTRIBUTE_REPARSE_POINT is set.
       if (info->FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)
         entry.reparse_tag = info->EaSize;
       entry.size = static_cast<uint64_t>(std::max<LONGLONG>(info->EndOfFile.QuadPart, 0));
@@ -90,7 +89,7 @@ namespace {
 
       if (info->NextEntryOffset == 0)
         return STATUS_SUCCESS;
-      // The next one is behind this one, and not in it
+      // Next entry must advance past the current one without leaving the buffer.
       if (info->NextEntryOffset > size - offset || info->NextEntryOffset < header_size + info->FileNameLength)
         return STATUS_INFO_LENGTH_MISMATCH;
       offset += info->NextEntryOffset;
@@ -126,12 +125,11 @@ Directory::Directory(const Directory& parent, std::wstring_view name)
 std::wstring Directory::RealName(std::wstring_view name) const {
   std::wstring real{name};
 
-  // The name is looked for as a pattern, which would find whatever comes first of what one with these matches
+  // NtQueryDirectoryFile treats the filename as a wildcard pattern (* ? < > ").
   if (!_handle || name.empty() || name.find_first_of(L"*?<>\"") != name.npos)
     return real;
 
-  // On some file systems all that is ever looked for with a handle is what it was first asked for, so each name
-  // takes a new one
+  // Many filesystems latch the search pattern on a handle's first query, so open a fresh handle.
   Handle search;
   if (!NT_SUCCESS(Open(_handle.get(), {}, k_list_access, k_list_options, search)))
     return real;
@@ -140,7 +138,7 @@ std::wstring Directory::RealName(std::wstring_view name) const {
   if (!NT_SUCCESS(ToUnicodeString(name, pattern)))
     return real;
 
-  // More than the 255 characters that the names of the common file systems are limited to
+  // Room for names well beyond the standard 255-char filename limit.
   alignas(FILE_BOTH_DIR_INFORMATION) std::byte buffer[sizeof(FILE_BOTH_DIR_INFORMATION) + 512 * sizeof(wchar_t)];
   IO_STATUS_BLOCK io_status;
   const auto status = NtQueryDirectoryFile(
@@ -168,7 +166,7 @@ std::wstring Directory::RealName(std::wstring_view name) const {
   if (info->FileNameLength > size - header_size || static_cast<size_t>(info->ShortNameLength) > sizeof(info->ShortName))
     return real;
 
-  // Only what is the file under one of its names is taken, whatever the file system made of the pattern
+  // Accept the result only if it matches the requested long or 8.3 short name.
   const std::wstring_view found{info->FileName, info->FileNameLength / sizeof(wchar_t)};
   const std::wstring_view short_name{info->ShortName, static_cast<size_t>(info->ShortNameLength) / sizeof(wchar_t)};
   if (EqualNames(name, found) || EqualNames(name, short_name))
@@ -207,7 +205,7 @@ NTSTATUS nt::WriteFile(const Path& path, std::span<const std::byte> data) {
     return status;
   const Handle file{created};
 
-  // A write takes its size in 32 bits
+  // NtWriteFile takes a 32-bit ULONG length, so chunk large buffers.
   constexpr size_t k_max_write = 1 << 30;
   while (NT_SUCCESS(status) && !data.empty()) {
     const auto size = std::min(data.size(), k_max_write);

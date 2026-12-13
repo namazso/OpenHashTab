@@ -58,28 +58,26 @@ FONT 8, "MS Shell Dlg", 0, 0, 0x1
 BEGIN
   CONTROL         "",IDC_HASH_LIST,"SysListView32",LVS_REPORT | LVS_ALIGNLEFT | WS_BORDER | WS_TABSTOP,6,6,214,142
 
-  // First row: is sumfile, processing/done, VT button, Settings button
-  // SS_NOPREFIX where the text labels no control: an & in a status text or a file name is no access key
+  // Status row: sumfile label, status text, and summary / VT / settings icon buttons
+  // Use SS_NOPREFIX on dynamic/status labels so '&' in filenames or text is not treated as a mnemonic.
   LTEXT           "",IDC_STATIC_SUMFILE,6,152,98,12,SS_NOPREFIX
   RTEXT           "IDS_PROCESSING",IDC_STATIC_PROCESSING,104,152,62,12,SS_NOPREFIX
   PUSHBUTTON      "IDS_SUMMARY_BTN",IDC_BUTTON_SUMMARY,168,150,16,16,BS_ICON | WS_DISABLED
   PUSHBUTTON      "IDS_VT_BTN",IDC_BUTTON_VT,186,150,16,16,BS_ICON | WS_DISABLED
   PUSHBUTTON      "IDS_SETTINGS_BTN",IDC_BUTTON_SETTINGS,204,150,16,16,BS_ICON | WS_DISABLED
 
-  // Check against label, vertically aligned to the text, not the buttons
+  // "Check against" controls (label aligned to the status text above)
   LTEXT           "IDS_CHECK_AGAINST",IDC_STATIC_CHECK_AGAINST,6,164,162,12
-  // Check against TextEdit
   EDITTEXT        IDC_EDIT_HASH,6,176,214,14,ES_AUTOHSCROLL | WS_DISABLED
-  // Check against result
   LTEXT           "",IDC_STATIC_CHECK_RESULT,6,190,214,12,SS_NOPREFIX
 
-  // Export stuff
+  // Export controls
   LTEXT           "IDS_EXPORT_TO",IDC_STATIC_EXPORT_TO,6,206,214,10
   COMBOBOX        IDC_COMBO_EXPORT,6,218,88,14,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
   PUSHBUTTON      "IDS_EXPORT_COPY",IDC_BUTTON_CLIPBOARD,98,218,64,14,WS_DISABLED
   PUSHBUTTON      "IDS_EXPORT_BTN",IDC_BUTTON_EXPORT,166,218,54,14,WS_DISABLED
 
-  // Progress bar and Cancel button
+  // Progress bar and cancel button
   CONTROL         "",IDC_PROGRESS,"msctls_progress32",WS_BORDER,6,234,156,10
   PUSHBUTTON      "IDS_STOP",IDC_BUTTON_CANCEL,166,232,54,14
 END
@@ -175,8 +173,7 @@ BEGIN
   0
 END
 
-// Icon with the lowest ID value placed first to ensure application icon
-// remains consistent on all systems.
+// Keep the main application icon first (lowest ID) so Explorer picks it consistently.
 IDI_ICON1               ICON                    "icon.ico"
 IDI_ICON_VT             ICON                    "vt.ico"
 IDI_ICON_COG            ICON                    "cog.ico"

@@ -14,7 +14,7 @@
 # You should have received a copy of the GNU General Public License
 # along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 
-# The dll exports nothing of what is tested, so the sources of that are built once more
+# Rebuild the tested units directly since the DLL doesn't export them.
 add_executable(FileListTests
         TestFileList.cpp
         ../FileList.cpp

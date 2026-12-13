@@ -20,7 +20,7 @@
 
 namespace {
   struct KnownAlgorithm {
-    // What a sumfile names it. Those that share a name are told apart by the size of the digest.
+    // Shared names (e.g. K12, BLAKE3) are disambiguated by digest size.
     sumfile::Algorithm name;
     HashAlgorithm::Id id;
   };
@@ -57,7 +57,7 @@ namespace {
     {   sumfile::Algorithm::QuickXor,    HashAlgorithm::QuickXor},
   };
 
-  // Index of the algorithm, -1 if the sumfile names one that we do not have
+  // Returns the matching HashAlgorithm::Id, or -1 if unsupported.
   int FindAlgorithm(sumfile::Algorithm algorithm, size_t size) {
     for (const auto& known : k_algorithms)
       if (known.name == algorithm && HashAlgorithm::All()[known.id].digest_size == size)
@@ -79,7 +79,7 @@ namespace {
 
 FileSumList ParseSumFile(std::span<const uint8_t> data, bool lenient) {
   FileSumList output;
-  // The names, unless the sumfile is UTF-16. Which encoding they are in shows only once all of them are there.
+  // Raw byte filenames for non-UTF-16 files; encoding is decided after scanning all entries.
   std::vector<std::string> names;
   auto utf8 = true;
 
@@ -87,7 +87,7 @@ FileSumList ParseSumFile(std::span<const uint8_t> data, bool lenient) {
     auto algorithm = -1;
     if (entry.algorithm != sumfile::Algorithm::Unknown) {
       algorithm = FindAlgorithm(entry.algorithm, entry.digest.size);
-      // There is nothing to check the hash of an algorithm that we do not have against
+      // Skip entries for algorithms we don't support.
       if (algorithm < 0)
         return;
     }
@@ -104,8 +104,7 @@ FileSumList ParseSumFile(std::span<const uint8_t> data, bool lenient) {
     }
   });
 
-  // A sumfile that is not UTF-8 is in the code page of whoever wrote it, which the one of this system is the
-  // best guess for
+  // Fall back to the system ANSI code page if any filename isn't valid UTF-8.
   for (auto&& [sum, name] : std::views::zip(output, names))
     sum.name = ToWide(name, utf8 ? CP_UTF8 : CP_ACP);
   return output;

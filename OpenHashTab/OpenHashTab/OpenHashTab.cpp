@@ -34,6 +34,7 @@ public:
 
 COpenHashTabModule _AtlModule;
 
+// Explorer shell extension providing the Hashes property sheet tab and context menu item.
 class ATL_NO_VTABLE COpenHashTabShlExt : public CComObjectRootEx<CComSingleThreadModel>
     , public CComCoClass<COpenHashTabShlExt, &CLSID_OpenHashTabShlExt>
     , public IShellExtInit
@@ -106,14 +107,11 @@ class DECLSPEC_UUID("23b5bdd4-7669-42b8-9cdc-beebc8a5baa9") OpenHashTabShlExt;
 
 OBJECT_ENTRY_AUTO(__uuidof(OpenHashTabShlExt), COpenHashTabShlExt)
 
-// COpenHashTabShlExt
-
 HRESULT STDMETHODCALLTYPE COpenHashTabShlExt::Initialize(
   _In_opt_ PCIDLIST_ABSOLUTE,
   _In_opt_ IDataObject* data,
   _In_opt_ HKEY
 ) {
-  // Init the common controls.
   INITCOMMONCONTROLSEX iccex{
     sizeof(INITCOMMONCONTROLSEX),
     ICC_WIN95_CLASSES
@@ -124,49 +122,40 @@ HRESULT STDMETHODCALLTYPE COpenHashTabShlExt::Initialize(
   if (FAILED(SHCreateShellItemArrayFromDataObject(data, IID_PPV_ARGS(&items))))
     return E_INVALIDARG;
 
-  // Determine how many files are involved in this operation.
   DWORD file_count = 0;
   if (FAILED(items->GetCount(&file_count)))
     return E_INVALIDARG;
 
   for (auto i = 0u; i < file_count; i++) {
-    // Get the next filename.
     CComPtr<IShellItem> item;
     CComHeapPtr<wchar_t> file_name;
     if (FAILED(items->GetItemAt(i, &item)) || FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &file_name)))
       continue;
 
-    // Add the filename to our list of files to act on.
     nt::Path path;
     if (NT_SUCCESS(nt::Path::FromWin32(file_name.m_pData, path)))
       _files_raw.push_back(std::move(path));
   }
 
-  // If we found any files we can work with, return S_OK.  Otherwise,
-  // return E_FAIL, so we don't get called again for this right-click
-  // operation.
+  // Return E_FAIL if no filesystem paths were found so Explorer skips this extension.
   return _files_raw.empty() ? E_FAIL : S_OK;
 }
 
 void COpenHashTabShlExt::FinalRelease() {
 }
 
-// IShellPropSheetExt
-
 HRESULT STDMETHODCALLTYPE COpenHashTabShlExt::AddPages(
   _In_ LPFNSVADDPROPSHEETPAGE add_page_proc,
   _In_ LPARAM lparam
 ) {
-  // We shouldn't ever get called with empty files, since Initialize should
-  // return failure. So if we somehow do, just don't add any pages.
+  // Initialize rejects empty selections, so this is just a defensive guard.
   assert(!_files_raw.empty());
   if (_files_raw.empty())
     return S_OK;
 
   const auto tab_name = utl::GetString(IDS_HASHES_TAB);
 
-  // Set up everything but pfnDlgProc, pfnCallback, lParam which will be set by MakePropPage to call members
-  // functions on the page object
+  // MakePropPage fills in pfnDlgProc, pfnCallback, and lParam.
   PROPSHEETPAGEW psp{};
   psp.dwSize = sizeof(PROPSHEETPAGEW);
   psp.dwFlags = PSP_USEREFPARENT | PSP_USETITLE | PSP_USECALLBACK;
@@ -178,8 +167,6 @@ HRESULT STDMETHODCALLTYPE COpenHashTabShlExt::AddPages(
   const auto hpage = wnd::MakePropPage<PropPageCoordinator, MainDialog>(psp, _files_raw);
 
   if (hpage) {
-    // Call the shell's callback function, so it adds the page to
-    // the property sheet.
     if (!add_page_proc(hpage, lparam))
       DestroyPropertySheetPage(hpage);
   }
@@ -195,8 +182,6 @@ HRESULT STDMETHODCALLTYPE COpenHashTabShlExt::ReplacePage(
   return E_NOTIMPL;
 }
 
-// IContextMenu
-
 HRESULT COpenHashTabShlExt::QueryContextMenu(
   _In_ HMENU hmenu,
   _In_ UINT indexMenu,
@@ -204,11 +189,10 @@ HRESULT COpenHashTabShlExt::QueryContextMenu(
   _In_ UINT,
   _In_ UINT uFlags
 ) {
-  // If the flags include CMF_DEFAULTONLY then we shouldn't do anything.
+  // Skip default-action queries (e.g. double-click) and shortcut menus.
   if (uFlags & CMF_DEFAULTONLY)
     return S_OK;
 
-  // If invoked on a shortcut, don't add options - the user probably doesn't want to hash the shortcut
   if (uFlags & CMF_VERBSONLY)
     return S_OK;
 
@@ -235,6 +219,7 @@ HRESULT COpenHashTabShlExt::InvokeCommand(
 ) {
   if (IS_INTRESOURCE(pici->lpVerb) && (UINT)(UINT_PTR)pici->lpVerb == 0) {
     auto files = std::make_unique<std::vector<nt::Path>>(_files_raw);
+    // Hold a module lock and shell process ref until the standalone dialog thread exits.
     _AtlModule.Lock();
     if (!SHCreateThread(&StandaloneDialogThread, files.get(), CTF_COINIT_STA | CTF_PROCESS_REF | CTF_FREELIBANDEXIT, nullptr)) {
       _AtlModule.Unlock();
@@ -255,7 +240,6 @@ HRESULT COpenHashTabShlExt::GetCommandString(
   _Out_writes_bytes_((uType & GCS_UNICODE) ? (cchMax * sizeof(wchar_t)) : cchMax) _When_(!(uType & (GCS_VALIDATEA | GCS_VALIDATEW)), _Null_terminated_) CHAR* pszName,
   _In_ UINT cchMax
 ) {
-  // Check idCmd, it must be 0 since we have only one menu item.
   if (0 != idCmd)
     return E_INVALIDARG;
 
@@ -267,12 +251,10 @@ HRESULT COpenHashTabShlExt::GetCommandString(
   return E_INVALIDARG;
 }
 
-// Used to determine whether the DLL can be unloaded by OLE.
 _Use_decl_annotations_ STDAPI DllCanUnloadNow() {
   return _AtlModule.DllCanUnloadNow();
 }
 
-// Returns a class factory to create an object of the requested type.
 _Use_decl_annotations_ STDAPI DllGetClassObject(
   _In_ REFCLSID rclsid,
   _In_ REFIID riid,
@@ -302,7 +284,6 @@ EXTERN_C constexpr CLSID CLSID_OpenHashTabShlExt = {
   {0x9c, 0xdc, 0xbe, 0xeb, 0xc8, 0xa5, 0xba, 0xa9}
 };
 
-// DLL Entry Point
 EXTERN_C BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved);
 
 EXTERN_C BOOL WINAPI DllMain(HINSTANCE, DWORD reason, LPVOID reserved) {

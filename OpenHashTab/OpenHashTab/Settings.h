@@ -24,14 +24,14 @@ namespace detail {
   std::wstring GetSettingString(const char* name);
 }
 
-// A setting that is stored as a DWORD
+// Registry-backed integer/bool setting stored as a HKCU REG_DWORD.
 template <typename T>
   requires std::integral<T> && (sizeof(T) <= sizeof(DWORD))
 class RegistrySetting {
   const char* _key{};
   T _value{};
 
-  // What is in the registry may be anything, which for a bool is true unless it is 0
+  // Any non-zero REG_DWORD value converts to true for bool settings.
   void Load(T default_value) { _value = static_cast<T>(detail::GetSettingDWORD(_key, static_cast<DWORD>(default_value))); }
 
   void Store() { detail::SetSettingDWORD(_key, static_cast<DWORD>(_value)); }
@@ -83,13 +83,12 @@ struct Settings {
   RegistrySetting<bool> hash_sumfile_too{"HashSumfileToo", false};
   RegistrySetting<bool> sumfile_algorithm_only{"SumfileAlgorithmOnly", true};
 
-  // Following are the color settings. Defaults:
-  //
-  // No hash to compare to  - system colors
-  // Error processing file  - system bg, red text
-  // Hash mismatch          - red bg, white text for all algos
-  // Secure hash matches    - green bg, white text for algo matching
-  // Insecure hash matches  - orange bg, white text for algo matching
+  // Row color settings. Defaults:
+  //   Unknown  - system colors
+  //   Match    - green bg, white text (matching secure algorithm)
+  //   Mismatch - red bg, white text (all algorithms)
+  //   Insecure - orange bg, white text (matching insecure algorithm)
+  //   Error    - system bg, red text
 
   RegistrySetting<bool> unknown_fg_enabled{"UnknownFgEnabled", false};
   RegistrySetting<COLORREF> unknown_fg_color{"UnknownFgColor", RGB(0, 0, 0)};

@@ -21,10 +21,9 @@
 
 using namespace test;
 
-// What the engine relies on of how the system tells that an operation is over. None of this is written down
-// anywhere, so it is checked here, with the calls that the engine makes.
+// Verifies undocumented NT IOCP completion semantics that HashEngine relies on.
 namespace {
-  // What the status and the size of an operation are before the system says anything about them
+  // Sentinel values to verify the kernel leaves IO_STATUS_BLOCK untouched on immediate error.
   constexpr NTSTATUS k_untouched_status = 0x11111111;
   constexpr ULONG_PTR k_untouched_size = 0x22222222;
 
@@ -37,7 +36,6 @@ namespace {
 
     ~Port() { NtClose(handle); }
 
-    // What the port tells of within the time
     std::vector<FILE_IO_COMPLETION_INFORMATION> Take(LONGLONG milliseconds) const {
       std::vector<FILE_IO_COMPLETION_INFORMATION> packets;
       for (;;) {
@@ -48,12 +46,12 @@ namespace {
         if (NtRemoveIoCompletionEx(handle, &packet, 1, &count, &timeout, FALSE) != STATUS_SUCCESS || count == 0)
           return packets;
         packets.push_back(packet);
-        // Anything else would be there by now
+        // Short follow-up timeout to catch unexpected extra packets.
         milliseconds = 50;
       }
     }
 
-    // The port is told about the handle, but not about what is over at once unless that is asked for
+    // Binds handle to IOCP; enables skip-on-success unless also_immediate is true.
     void Bind(HANDLE file, bool also_immediate = false) const {
       IO_STATUS_BLOCK io_status;
       FILE_COMPLETION_INFORMATION completion{handle, reinterpret_cast<PVOID>(static_cast<ULONG_PTR>(1))};
@@ -77,18 +75,13 @@ namespace {
   }
 
   struct Outcome {
-    // What the call returned
     NTSTATUS returned{};
-    // How it ended, and with how much
     NTSTATUS status{};
     ULONG_PTR size{};
-    // Whether the port told of it
     bool told{};
   };
 
-  // Takes note of how an operation that was just started ends. What is checked of each is all that the engine
-  // goes by: the port tells of it if it was not over when the call returned, and of nothing else. If it was over
-  // with an error, nothing is written where the outcome goes.
+  // Engine invariants: IOCP notifies iff STATUS_PENDING; immediate errors leave io_status untouched.
   Outcome Finish(const char* what, const Port& port, NTSTATUS returned, const IO_STATUS_BLOCK& io_status, void* context) {
     Outcome outcome;
     outcome.returned = returned;
@@ -139,8 +132,7 @@ namespace {
     return Finish(what, port, returned, io_status, &io_status);
   }
 
-  // The ways for an operation to end that came up when this was written, which was on build 26100. Another way
-  // is no failure, as the engine takes them all the same, but it is worth knowing about.
+  // Logs deviations from Windows build 26100 (informational; the engine handles both paths).
   void Observed(const char* what, const Outcome& outcome) {
     if (!outcome.told)
       std::printf("Not as it was when the engine was written: %s was over at once\n", what);
@@ -189,7 +181,7 @@ namespace {
     const Port port;
     alignas(8) std::byte buffer[4096];
     {
-      // The way the engine opens what it does not know to be a directory yet
+      // Matches Root::Probe(), which opens without FILE_DIRECTORY_FILE.
       const auto directory = Open(scratch.Path(), FILE_SEQUENTIAL_ONLY);
       port.Bind(directory.get());
 
@@ -201,7 +193,7 @@ namespace {
       EXPECT_STATUS_EQ(outcome.status, STATUS_NO_MORE_FILES) << "query at the end: status";
       Observed("a query at the end of a directory", outcome);
 
-      // Room for an entry, but not for the name that the one has that is asked for
+      // Buffer fits header but not the filename.
       UNICODE_STRING pattern;
       RtlInitUnicodeString(&pattern, L"A file with a name that takes some room.txt");
       outcome = Query("query without room: told of if it was not over", port, directory.get(), buffer, sizeof(FILE_ID_FULL_DIR_INFORMATION), true, FileIdFullDirectoryInformation, &pattern);
@@ -213,13 +205,13 @@ namespace {
 
       const auto unknown = static_cast<FILE_INFORMATION_CLASS>((1u << std::bit_width(static_cast<unsigned>(FileMaximumInformation))) - 1);
       outcome = Query("query for what there is not: not told of", port, directory.get(), buffer, sizeof(buffer), true, unknown);
-      // Which one depends on who turns it down: the kernel, or what is between that and a 32 bit process
+      // Exact error code differs between native kernel and WoW64.
       EXPECT_TRUE(NT_ERROR(outcome.returned)) << "query for what there is not: fails";
     }
     {
       const auto directory = Open(scratch.Path(L"Empty"), FILE_DIRECTORY_FILE);
       port.Bind(directory.get());
-      // It has the entries for itself and the one above
+      // Empty NTFS directories still return "." and ".." entries.
       auto outcome = Query("query of an empty directory: told of if it was not over", port, directory.get(), buffer, sizeof(buffer), true);
       EXPECT_STATUS_EQ(outcome.status, STATUS_SUCCESS) << "query of an empty directory: status";
       outcome = Query("query of an empty directory at the end: told of if it was not over", port, directory.get(), buffer, sizeof(buffer), false);
@@ -235,8 +227,7 @@ namespace {
     return static_cast<DWORD>(NtReadFile(arguments[0], nullptr, nullptr, io_status, io_status, buffer, sizeof(buffer), &position, nullptr));
   }
 
-  // A pipe has what there are no files for at hand: what was written to it is read at once, and what was not is
-  // not read before the test says so
+  // Named pipes let us deterministically trigger both immediate and pending async reads.
   TEST(Port, Pipes) {
     const auto name = L"\\\\.\\pipe\\HashEngineTests-Port-" + std::to_wstring(GetCurrentProcessId());
     const auto make = [&](HANDLE& server, HANDLE& client) {
@@ -267,7 +258,7 @@ namespace {
       CloseHandle(server);
     }
     {
-      // Without having asked for it to not be, which is why the engine has to know whether it could ask
+      // Without skip-on-success, even synchronous completions still post to the IOCP.
       const Port port;
       HANDLE server;
       HANDLE client;
@@ -283,7 +274,7 @@ namespace {
       CloseHandle(server);
     }
     {
-      // Given up on while it is in flight, the port still tells of it
+      // Cancelled in-flight reads must still deliver a STATUS_CANCELLED completion packet.
       const Port port;
       HANDLE server;
       HANDLE client;
@@ -304,7 +295,7 @@ namespace {
       CloseHandle(server);
     }
     {
-      // What a thread started goes on when the thread is gone, as workers come and go
+      // Pending I/O bound to an IOCP survives the issuing thread exiting.
       const Port port;
       HANDLE server;
       HANDLE client;
@@ -329,7 +320,7 @@ namespace {
     }
   }
 
-  // A packet that is only there to wake a worker is told from the others by having no key
+  // Wake packets are identified by a null completion key.
   TEST(Port, Wake) {
     const Port port;
     EXPECT_STATUS_EQ(NtSetIoCompletion(port.handle, nullptr, nullptr, STATUS_SUCCESS, 0), STATUS_SUCCESS) << "posting";

@@ -25,8 +25,7 @@ namespace {
 
   const auto k_algorithms = Algorithms({HashAlgorithm::Md5, HashAlgorithm::Sha256});
 
-  // A file that can not be opened by anyone else until this lets go of it: who tries waits in the open. That is
-  // what an oplock is for, which whoever has it is asked to give up and is waited for.
+  // Holds a level-1 oplock so any concurrent open blocks until Release() breaks it.
   class Held {
     HANDLE _file;
     OVERLAPPED _overlapped{};
@@ -48,10 +47,9 @@ namespace {
     Held(const Held&) = delete;
     Held& operator=(const Held&) = delete;
 
-    // Not every file system has oplocks
     [[nodiscard]] bool IsHeld() const { return _held; }
 
-    // Whether someone waits in an open of it by then
+    // Signals when another open triggers an oplock break.
     [[nodiscard]] bool WaitForOpen(DWORD timeout) const { return WaitForSingleObject(_overlapped.hEvent, timeout) == WAIT_OBJECT_0; }
 
     void Release() {
@@ -61,7 +59,6 @@ namespace {
     }
   };
 
-  // What the threads of the process ran for so far, in milliseconds
   uint64_t ProcessorTime() {
     FILETIME creation;
     FILETIME exit;
@@ -72,8 +69,7 @@ namespace {
     return (ticks(kernel) + ticks(user)) / 10000;
   }
 
-  // An open that takes its time does not hold up anything but the file that it is of: there are threads beyond
-  // those that run at once for that
+  // Spare workers should keep unrelated work moving while opens block.
   void TestBlockedOpen(unsigned concurrency, unsigned blocked) {
     Tune([&](engine::Tuning& tuning) {
       tuning.concurrency = concurrency;
@@ -105,7 +101,6 @@ namespace {
         EXPECT_TRUE(held[i]->WaitForOpen(30000)) << "blocked open: a worker gets to it";
       }
 
-      // With no fewer workers waiting than there are to run at once
       Run other;
       other.Submit(scratch.Path(L"Free"), k_algorithms);
       const auto through = Eventually([&] { return other.Pump(); }, 20000);
@@ -114,7 +109,7 @@ namespace {
       EXPECT_TRUE(!run.Pump() && run.files.empty()) << "blocked open: which still waits";
       EXPECT_LE(ThreadCount(), threads + concurrency + blocked) << "blocked open: with no more threads than there are to be";
 
-      // And nothing runs while there is only the open to wait for
+      // Verify workers don't busy-spin while only blocked opens remain.
       Sleep(100);
       const auto before = ProcessorTime();
       Sleep(500);
@@ -138,8 +133,7 @@ namespace {
     TestBlockedOpen(2, 3);
   }
 
-  // Giving up does not wait for an open that a worker is in. What there is of the session stays until the open
-  // is over, which is when the path is told to have been given up on.
+  // Cancel/Close must not block on a stuck open; cancellation reports once the open returns.
   TEST_F(Workers, GivenUpWhileOpening) {
     Tune([](engine::Tuning& tuning) {
       tuning.concurrency = 1;
@@ -185,8 +179,7 @@ namespace {
     }
   }
 
-  // With no thread and none to be had, what is submitted fails instead of waiting for one. Once there is one
-  // to be had again, things go on.
+  // Failed worker spawns fail queued work with STATUS_NO_MEMORY and recover once spawns succeed.
   TEST_F(Workers, NoThread) {
     const Scratch scratch;
     const auto content = Content(50000, 42);
@@ -196,8 +189,7 @@ namespace {
       return file != run.files.end() && file->second.result.status == STATUS_SUCCESS && HasDigest(file->second.result.digests, HashAlgorithm::Md5, content);
     };
 
-    // One thread at a time, so that it is known which one is made when: the first one is not, with nothing
-    // known about where the path is, or the second one, with that known from the first time
+    // Test failing on the 1st spawn (cold hints) and 2nd spawn (warm hints after worker exit).
     for (const uint32_t failing : {0b01u, 0b10u}) {
       Tune([&](engine::Tuning& tuning) {
         tuning.concurrency = 1;
@@ -228,8 +220,7 @@ namespace {
       EXPECT_TRUE(Eventually([&] { return HandleCount() <= handles; })) << "no thread: nothing open";
     }
 
-    // For as long as there is none to be had, each time anew: nothing waits for one to be made for what was
-    // submitted before
+    // Repeated spawn failures must each fail cleanly without stranding hint waiters.
     Tune([](engine::Tuning& tuning) {
       tuning.concurrency = 1;
       tuning.spare_threads = 0;
@@ -245,7 +236,7 @@ namespace {
     }
     EXPECT_TRUE(WaitForEngineToEnd()) << "no thread for long: the engine ends";
 
-    // Now and then, with several who submit at once
+    // Intermittent spawn failures under concurrent submitters.
     Tune([](engine::Tuning& tuning) {
       tuning.concurrency = 1;
       tuning.spare_threads = 0;

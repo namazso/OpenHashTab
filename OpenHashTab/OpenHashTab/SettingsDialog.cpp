@@ -152,7 +152,7 @@ INT_PTR SettingsDialog::DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam) {
       ListView_SetCheckState(list, item, _settings->algorithms[algorithm.id]);
     }
 
-    // let's hope 40 px padding is good enough
+    // Leave room for the checkbox and padding.
     ListView_SetColumnWidth(list, 0, (intptr_t)width + utl::GetDPIScaledPixels(list, 40));
 
     for (const auto& ctl : s_boxes) {
@@ -164,7 +164,7 @@ INT_PTR SettingsDialog::DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam) {
     UpdateCheckboxAvailability();
 
     _done_setup = true;
-    return FALSE; // do not select default control
+    return FALSE; // Prevent the dialog manager from focusing a default control
   }
 
   case WM_COMMAND: {
@@ -175,6 +175,7 @@ INT_PTR SettingsDialog::DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam) {
       return TRUE;
     }
     if (code == BN_CLICKED && id == IDC_BUTTON_CHECK_FOR_UPDATES) {
+      // Unversioned dev builds have version 0.0.0.
       if constexpr (k_current_version == utl::Version{}) {
         MessageBoxW(
           _hwnd,
@@ -216,6 +217,7 @@ INT_PTR SettingsDialog::DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam) {
   }
 
   case WM_NOTIFY:
+    // Ignore LVN_ITEMCHANGED notifications fired while populating the list in WM_INITDIALOG.
     if (pnmhdr->idFrom == IDC_ALGORITHM_LIST && pnmhdr->code == LVN_ITEMCHANGED && _done_setup) {
       const auto pnmlv = reinterpret_cast<LPNMLISTVIEW>(lParam);
       if (!(pnmlv->uChanged & LVIF_STATE) || !((pnmlv->uOldState ^ pnmlv->uNewState) & LVIS_STATEIMAGEMASK))

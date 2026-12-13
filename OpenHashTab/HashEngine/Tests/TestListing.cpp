@@ -26,7 +26,6 @@ namespace {
 
   const auto k_sha256 = Algorithms({HashAlgorithm::Sha256});
 
-  // The file that was discovered by exactly this path
   const Run::File* At(const Run& run, const nt::Path& path) {
     for (const auto& [item, file] : run.files)
       if (file.discovered.path == path)
@@ -34,7 +33,6 @@ namespace {
     return nullptr;
   }
 
-  // Whether the file at the path was hashed, and to what the content hashes to
   bool Hashed(const Run& run, const nt::Path& path, std::string_view content) {
     const auto file = At(run, path);
     return file && file->finished && file->result.status == STATUS_SUCCESS && file->result.bytes == content.size()
@@ -61,7 +59,7 @@ namespace {
     scratch.MakeFile(L"Next to it\\Not asked for.bin", "x");
 
     Run run;
-    // Not by the name that it has
+    // Wrong casing on purpose to verify canonicalization.
     const auto item = run.Submit(scratch.Path(L"TREE"), k_sha256);
     run.Wait();
     EXPECT_TRUE(run.violations == 0 && run.failed.empty() && run.idles == 1) << "tree: as events are to be";
@@ -77,7 +75,6 @@ namespace {
       EXPECT_FALSE(file.discovered.attributes & FILE_ATTRIBUTE_DIRECTORY) << "tree: no directory";
     }
 
-    // A directory with nothing in it
     Run empty;
     empty.Submit(scratch.Path(L"Tree\\Empty"), k_sha256);
     empty.Wait();
@@ -98,7 +95,7 @@ namespace {
     scratch.MakeFile(L"Other\\Elsewhere.bin", elsewhere);
 
     const auto junction = scratch.MakeLink(L"Tree\\Junction", L"Other", L"/J");
-    // Back to where it is in, which going into would never end
+    // Cycle back to Tree; traversal must not follow it.
     const auto loop = scratch.MakeLink(L"Tree\\Sub\\Loop", L"Tree", L"/J");
     const auto directory_link = scratch.MakeLink(L"Tree\\Directory link", L"Other", L"/D");
     const auto file_link = scratch.MakeLink(L"Tree\\File link.bin", L"Other\\Elsewhere.bin", L"");
@@ -141,7 +138,7 @@ namespace {
     }
 
     if (junction) {
-      // What a junction leads to and that itself are the same files, by other paths
+      // Junction and target resolve to the same file; should only be read once.
       const auto before = engine::GetStatistics();
       Run run;
       run.Submit(scratch.Path(L"Tree\\Junction"), k_sha256);
@@ -169,7 +166,7 @@ namespace {
     }
 
     if (loop) {
-      // Through the loop to where it is in: links are not followed there either
+      // Directly submitted loop junction is entered once, not recursed infinitely.
       Run run;
       run.Submit(scratch.Path(L"Tree\\Sub\\Loop"), k_sha256);
       run.Wait();
@@ -179,7 +176,6 @@ namespace {
     }
   }
 
-  // Paths are told by the names that the file system has, however they were asked for
   TEST_F(Listing, Spellings) {
     const Scratch scratch;
     scratch.MakeDirectory(L"Some Directory");
@@ -194,7 +190,7 @@ namespace {
       EXPECT_TRUE(run.files.size() == 1 && Hashed(run, real, content)) << "other case: hashed";
     }
 
-    // Only where the volume makes short names
+    // Skip if 8.3 short names are disabled on this volume.
     wchar_t short_path[MAX_PATH + 1];
     const auto size = GetShortPathNameW(scratch.Win32(L"Some Directory\\A file with a long name.bin").c_str(), short_path, MAX_PATH + 1);
     nt::Path by_short_names;
@@ -208,7 +204,7 @@ namespace {
     }
 
     {
-      // One file by three ways of writing its path, and once more as part of its directory
+      // Deduplicate multiple path spellings and directory traversal into a single read.
       const auto before = engine::GetStatistics();
       Run run;
       run.Submit(real, k_sha256);
@@ -227,7 +223,7 @@ namespace {
     }
 
     {
-      // The digests stay for what leads to a file after it was hashed
+      // Re-submitting after completion should reuse cached digests without re-reading.
       const auto before = engine::GetStatistics();
       Run run;
       run.Submit(real, k_sha256);
@@ -241,9 +237,9 @@ namespace {
     }
   }
 
-  // What is asked for of a file that is read already may be less, but not more
+  // Dedup applies only when the active/cached file covers all requested algorithms.
   TEST_F(Listing, OtherAlgorithms) {
-    // One after another, so that they come in the order they are submitted in
+    // Serialize streams so submissions run in order.
     Tune([](engine::Tuning& tuning) {
       for (auto& limits : tuning.devices)
         limits.streams = 1;
@@ -295,7 +291,7 @@ namespace {
       const auto item = run.Submit(scratch.Path(L"TREE\\Missing.bin"), k_sha256);
       run.Wait();
       EXPECT_TRUE(run.files.empty() && run.entered.empty() && run.failed.size() == 1 && run.idles == 1) << "missing file: nothing but that";
-      // The names on the way to it are those that there are
+      // Existing prefix components are still canonicalized on failure.
       EXPECT_STATUS_EQ(failed_with(run, scratch.Path(L"Tree\\Missing.bin")), STATUS_OBJECT_NAME_NOT_FOUND) << "missing file: status";
       EXPECT_TRUE(!run.failed.empty() && run.failed.front().origin == item) << "missing file: of what was submitted";
     }
@@ -313,7 +309,6 @@ namespace {
       EXPECT_TRUE(run.files.empty() && run.failed.size() == 1 && !NT_SUCCESS(run.failed.front().status)) << "below a file: fails";
     }
     {
-      // One of several does not keep the others from being hashed
       Run run;
       run.Submit(scratch.Path(L"Tree\\Missing.bin"), k_sha256);
       run.Submit(scratch.Path(L"Tree\\File.bin"), k_sha256);
@@ -322,7 +317,7 @@ namespace {
       EXPECT_TRUE(run.files.size() == 1 && Hashed(run, scratch.Path(L"Tree\\File.bin"), content)) << "missing file among others: the other is hashed";
     }
 
-    // Someone else has the file, and does not share it
+    // Hold exclusive handle so the engine hits a sharing violation.
     const auto in_use = CreateFileW(scratch.Win32(L"Tree\\In use.bin").c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
     EXPECT_NE(in_use, INVALID_HANDLE_VALUE) << "opening a file for nobody else";
     const auto unreadable = scratch.Deny(L"Tree\\Unreadable.bin", L"R");
@@ -358,7 +353,6 @@ namespace {
       EXPECT_EQ(run.files.size(), 5u - locked) << "failures in a tree: all files but those of what may not be listed";
     }
     {
-      // Submitted themselves, they fail as what could not be opened
       Run run;
       run.Submit(scratch.Path(L"Tree\\In use.bin"), k_sha256);
       if (locked)
@@ -370,7 +364,7 @@ namespace {
         EXPECT_STATUS_EQ(failed_with(run, scratch.Path(L"Tree\\Locked")), STATUS_ACCESS_DENIED) << "directory that may not be listed and was submitted: status";
     }
     if (locked) {
-      // What is in a directory that may not be listed can still be opened
+      // A file inside an unlistable directory can still be opened directly by path.
       Run run;
       run.Submit(scratch.Path(L"Tree\\Locked\\Hidden.bin"), k_sha256);
       run.Wait();
@@ -382,7 +376,6 @@ namespace {
     scratch.Allow(L"Tree\\Locked");
   }
 
-  // More files than a listing runs ahead by, in more directories than are good to have open at once
   TEST_F(Listing, Many) {
     constexpr unsigned k_window = 16;
     Tune([](engine::Tuning& tuning) {
@@ -398,7 +391,6 @@ namespace {
     for (auto directory = 0; directory < 60; ++directory) {
       auto in = L"Many\\Directory " + std::to_wstring(directory);
       scratch.MakeDirectory(in);
-      // Some of them below one another
       if (directory % 3 == 2) {
         in += L"\\Below";
         scratch.MakeDirectory(in);
@@ -421,19 +413,19 @@ namespace {
     auto hashed = true;
     for (const auto& [item, file] : run.files) {
       const auto& path = file.discovered.path.String();
-      // What is in a file is how it is called
+      // Each file's content equals its relative path.
       const auto name = path.substr(scratch.Path().String().size() + 1);
       hashed = hashed && names.contains(path) && file.result.status == STATUS_SUCCESS
                && HasDigest(file.result.digests, HashAlgorithm::Sha256, std::string(name.begin(), name.end()));
     }
     EXPECT_TRUE(hashed) << "many: each hashed";
-    // The directories that files wait in, those on the way down to where the listing is, and the files that are read
+    // Bound open handles: held directories + active traversal stack + active files.
     EXPECT_LE(most, handles + k_window + 16) << "many: few are open at once";
   }
 
   TEST_F(Listing, LongPaths) {
     const Scratch scratch;
-    // Far more than MAX_PATH, which is where Win32 stops for a process that did not ask for more
+    // Exceed MAX_PATH to verify long-path NT handling.
     std::wstring deep = L"Top";
     scratch.MakeDirectory(deep);
     for (auto i = 0; i < 20; ++i) {

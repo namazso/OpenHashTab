@@ -23,7 +23,7 @@ using namespace engine;
 using namespace engine::detail;
 
 namespace {
-  // A bit of a mask for each algorithm
+  // Algorithms are tracked in a 32-bit bitmask.
   static_assert(HashAlgorithm::k_count <= 32);
 
   SessionState* MakeState() {
@@ -40,7 +40,7 @@ namespace {
   }
 
   void CancelAll(Critical& critical, SessionState& state) {
-    // What is cancelled may be done with that, and gone from what is gone through
+    // Snapshot roots because Cancel() can erase entries via RootDone().
     std::vector<Ref<Root>> roots;
     roots.reserve(state.roots.size());
     for (const auto& [id, root] : state.roots)
@@ -80,7 +80,7 @@ Session::Session(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
 }
 
 Session::Session(HANDLE event) {
-  // The one that is given may be closed while a worker is about to set it
+  // Duplicate caller's event so they can close their handle immediately.
   HANDLE duplicate = nullptr;
   if (!NT_SUCCESS(NtDuplicateObject(NtCurrentProcess(), event, NtCurrentProcess(), &duplicate, EVENT_MODIFY_STATE, 0, 0)))
     return;
@@ -97,7 +97,7 @@ ItemId Session::Submit(const nt::Path& path, const Request& request) {
   auto& state = *_state;
 
   if (!state.engine || path.IsEmpty()) {
-    // Nothing can come of it. With an engine the lock of that is what the numbers are counted with.
+    // Reject immediately; take engine.lock when available to synchronize next_item/submissions.
     const auto status = state.engine ? STATUS_OBJECT_PATH_SYNTAX_BAD : state.failure;
     const auto fail = [&] {
       const Guard guard{state.queue_lock};
@@ -127,10 +127,9 @@ ItemId Session::Submit(const nt::Path& path, const Request& request) {
   ++state.submissions;
   state.roots.emplace(root->id, root);
   ++state.engine->outstanding;
-  // The opening and listing of it
   root->pending = 1;
 
-  // Before the path is opened, where it is can only be told by where it starts
+  // Route by path root hint until Probe() resolves the actual volume/device.
   auto& hint = state.engine->hints[path.Root().String()];
   if (hint.device) {
     root->phase = Root::Phase::Probe;
@@ -220,7 +219,7 @@ void SessionState::Emit(Critical& critical, Event what) {
   if (closed)
     return;
 
-  // What is hashed of a file is told block by block, which adds up for one who does not fetch as often
+  // Coalesce consecutive BytesHashed events for the same item.
   if (const auto hashed = std::get_if<BytesHashed>(&what); hashed && !events.empty())
     if (const auto last = std::get_if<BytesHashed>(&events.back()); last && last->item == hashed->item) {
       last->bytes += hashed->bytes;
@@ -240,7 +239,7 @@ void SessionState::Tell() {
 }
 
 bool SessionState::Signal() {
-  // A window that takes no more messages is tried again with the next event
+  // If PostMessageW fails (e.g., full queue), leave signalled=false so the next event retries.
   if (window)
     return PostMessageW(window, message, wparam, lparam) != FALSE;
   return NT_SUCCESS(NtSetEvent(event, nullptr));
@@ -257,7 +256,7 @@ SessionQueue* SessionState::QueueOn(Device* device) {
 }
 
 void SessionState::RootDone(Critical& critical, Root* root) {
-  // What it has of the session is not to be the last of it while the lock is held
+  // Defer session ref drop until unlock; ~SessionState acquires engine.lock.
   critical.Keep(std::move(root->session));
   roots.erase(root->id);
   --critical.engine.outstanding;

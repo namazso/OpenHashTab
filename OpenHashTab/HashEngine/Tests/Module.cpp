@@ -21,8 +21,7 @@
 
 #include <memory>
 
-// A module with an engine of its own in it, as the shell extension is one. The tests load it, have it hash, and
-// unload it or end the process while its engine is at work.
+// Test DLL embedding its own HashEngine to test DLL unload and process exit mid-hash.
 namespace {
   struct Hashing {
     HANDLE event{CreateEventW(nullptr, FALSE, FALSE, nullptr)};
@@ -37,14 +36,11 @@ namespace {
 } // namespace
 
 extern "C" {
-// Starts hashing what is at the path, and returns what to wait for and end it with
 __declspec(dllexport) void* HashEngineTestStart(const wchar_t* win32_path);
 
-// Waits until some of a file is hashed, or until there is nothing left to do. How many files were finished
-// without failing by then is returned, or -1 if it took too long.
+// Waits for first BytesHashed (or SessionIdle if until_idle); returns finished count or -1 on timeout.
 __declspec(dllexport) int HashEngineTestWait(void* started, bool until_idle);
 
-// Gives up on what is not hashed yet, which is not waited for
 __declspec(dllexport) void HashEngineTestEnd(void* started);
 }
 

@@ -16,7 +16,7 @@
 #pragma once
 #include <string>
 
-// Digests of the empty input, and of "hello" for those named so
+// Reference digests of "" (and "hello" for *_hello).
 namespace test {
   inline const std::string k_crc32 = "00000000";
   inline const std::string k_crc32_hello = "3610a686";
@@ -40,7 +40,6 @@ namespace test {
     "786a02f742015903c6c6fd852552d272912f4740e15847618a86e217f71f5419"
     "d25e1031afee585313896444934eb04b903a685b1448b755d56f701afe9be2ce";
 
-  // The same digests in the other encodings
   inline const std::string k_sha1_base32 = "3I42H3S6NNFQ2MSVX7XZKYAYSCX5QBYJ";
   inline const std::string k_tth_base32 = "LWPNACQDBZRYXW3VHJVCJ64QBZNGHOHHHZWCLNQ";
   inline const std::string k_md5_base32 = "2QOYZWMPACZAJ2MABGMOZ6CCPY======";

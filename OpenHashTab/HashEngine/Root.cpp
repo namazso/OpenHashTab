@@ -20,32 +20,26 @@
 using namespace engine;
 using namespace engine::detail;
 
-// What a listing came upon
 struct Root::Found {
   std::wstring name;
   bool directory{};
-  // The rest is of a file
   nt::Path path;
   uint64_t size{};
   uint64_t file_id{};
   int64_t creation_time{};
   ULONG attributes{};
-  // To read it with, if it is to be read
   Ref<File> file;
 };
 
-// What opening the path came to
+// Results and pre-allocated state from unlocked Root::Probe().
 struct Root::Probed {
   NTSTATUS status{};
-  // By the names that the file system has
   nt::Path located;
   HANDLE handle{};
   bool skips{};
   Facts facts;
   Volume* volume{};
-  // Whether the content is kept
   bool content{};
-  // What takes memory is made before the lock is taken: for a directory, or for a file
   Ref<Directory> directory;
   std::unique_ptr<std::byte[]> listing;
   Ref<File> file;
@@ -60,8 +54,7 @@ NTSTATUS detail::OpenForReading(HANDLE directory, std::wstring_view name, ULONG 
   unicode_name.MaximumLength = unicode_name.Length;
   unicode_name.Buffer = const_cast<wchar_t*>(name.data());
 
-  // GENERIC_READ has more than reading the data and asking about the file take, which a file may not grant.
-  // Neither is there anything to wait on the handle for.
+  // Request only read+attributes (GENERIC_READ asks for extra rights); omit SYNCHRONIZE for async I/O.
   constexpr ACCESS_MASK access = FILE_READ_DATA | FILE_READ_ATTRIBUTES;
   constexpr ULONG share = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
   OBJECT_ATTRIBUTES attributes{sizeof(attributes), directory, &unicode_name, OBJ_CASE_INSENSITIVE, nullptr, nullptr};
@@ -75,13 +68,13 @@ NTSTATUS detail::OpenForReading(HANDLE directory, std::wstring_view name, ULONG 
 
 NTSTATUS detail::BindToPort(Engine& engine, HANDLE handle, bool& skips) {
   IO_STATUS_BLOCK io_status;
-  // The key tells what completed from the packets that are only there to wake a worker, which have none
+  // Non-null completion key distinguishes I/O completions from null-keyed worker wake packets.
   FILE_COMPLETION_INFORMATION completion{engine.port, &engine};
   const auto status = NtSetInformationFile(handle, &io_status, &completion, sizeof(completion), FileCompletionInformation);
   if (!NT_SUCCESS(status))
     return status;
 
-  // What is over before the call returns is taken note of there and then, without the way through the port
+  // Avoid IOCP round-trips for operations that finish synchronously.
   FILE_IO_COMPLETION_NOTIFICATION_INFORMATION notification{FILE_SKIP_COMPLETION_PORT_ON_SUCCESS | FILE_SKIP_SET_EVENT_ON_HANDLE};
   skips = NT_SUCCESS(NtSetInformationFile(handle, &io_status, &notification, sizeof(notification), FileIoCompletionNotificationInformation));
   return STATUS_SUCCESS;
@@ -98,7 +91,7 @@ NTSTATUS detail::QueryFacts(HANDLE handle, Facts& facts, bool all) {
   if (!all)
     return STATUS_SUCCESS;
 
-  // Not every file system has all of this
+  // Attributes and file IDs are optional; not all filesystems support them.
   FILE_BASIC_INFORMATION basic{};
   if (NT_SUCCESS(NtQueryInformationFile(handle, &io_status, &basic, sizeof(basic), FileBasicInformation))) {
     facts.attributes = basic.FileAttributes;
@@ -111,7 +104,7 @@ NTSTATUS detail::QueryFacts(HANDLE handle, Facts& facts, bool all) {
 }
 
 namespace {
-  // How a file system answers when it is asked for a kind of entries that it does not have
+  // Status codes returned when a filesystem doesn't support FileIdFullDirectoryInformation.
   bool IsUnknownQuery(NTSTATUS status) {
     return status == STATUS_INVALID_INFO_CLASS
            || status == STATUS_NOT_SUPPORTED
@@ -139,8 +132,7 @@ Root::~Root() {
 bool Root::Plan(Critical& critical) {
   auto& engine = critical.engine;
   for (;;) {
-    // What the call before left to be closed. Only once that is, so that nothing of it is open anymore by then,
-    // the opening and listing is over.
+    // Drain pending handle closes before finalizing the root so no handles outlive traversal.
     if (!_closed.empty()) {
       _action = Action::Close;
       return true;
@@ -154,7 +146,7 @@ bool Root::Plan(Critical& critical) {
 
     switch (phase) {
     case Phase::Hint:
-      // Those that only wait for it are moved on by the one that finds out
+      // Non-resolving waiters are resumed by CommitHint().
       if (!resolves)
         return false;
       _action = Action::Hint;
@@ -193,8 +185,7 @@ bool Root::Plan(Critical& critical) {
     if (!holding)
       return false;
     if (waiting >= engine.tuning.discovery_window || held >= engine.tuning.open_directories) {
-      // Each file that waits takes memory and keeps its directory open, and there is no telling how many
-      // there will be
+      // Backpressure listing so pending files and held directory handles stay bounded.
       paused = true;
       device->Leave(critical, this);
       return false;
@@ -213,7 +204,7 @@ bool Root::Plan(Critical& critical) {
       return true;
     }
 
-    // All of it and of what is below it is found. It stays open for the files that are not opened yet.
+    // Keep finished directory open if child files still need relative opens.
     stack.pop_back();
     _directory->left = true;
     _directory->below = {};
@@ -252,7 +243,7 @@ void Root::Commit(Critical& critical) {
   switch (std::exchange(_action, Action::None)) {
   case Action::None:
   case Action::Query:
-    // What came of a query is taken note of where it is over
+    // Query completions are handled in Completed().
     break;
   case Action::Hint:
     CommitHint(critical);
@@ -269,12 +260,10 @@ void Root::Commit(Critical& critical) {
   }
 }
 
-// The device that paths with this root are most likely on is known, so those that waited for it go on
 void Root::CommitHint(Critical& critical) {
   auto& hint = critical.engine.hints[path.Root().String()];
   hint.device = _hinted;
   hint.resolving = false;
-  // This one is among them
   for (const auto& waiter : std::exchange(hint.waiting, {})) {
     waiter->resolves = false;
     waiter->phase = Phase::Probe;
@@ -289,13 +278,12 @@ void Root::CommitHint(Critical& critical) {
   }
 }
 
-// Finds out what the path is of, by opening it
 void Root::Probe(Engine& engine) {
   _probed = std::make_unique<Probed>();
   auto& probed = *_probed;
   probed.located = session->resolver.Locate(path);
 
-  // A link is followed here, as it was asked for itself
+  // Follow symlinks/junctions for directly submitted paths.
   probed.status = OpenForReading(nullptr, probed.located.String(), FILE_SEQUENTIAL_ONLY, probed.handle);
   if (NT_SUCCESS(probed.status))
     probed.status = QueryFacts(probed.handle, probed.facts, true);
@@ -329,7 +317,7 @@ void Root::CommitProbe(Critical& critical) {
     End();
   } else {
     volume = probed->volume;
-    // Not where the start of the path made it look like, as with a path that leads through a junction
+    // Switch device queue if a junction or mount point crossed onto a different device.
     if (volume->device != device) {
       device->Leave(critical, this);
       device = volume->device;
@@ -352,12 +340,11 @@ void Root::CommitProbe(Critical& critical) {
     }
   }
 
-  // Unless something took it over
+  // Close handle if AdoptFile() or directory setup didn't take ownership.
   if (probed->handle)
     _closed.push_back(probed->handle);
 }
 
-// What was submitted is a file, and open
 void Root::AdoptFile(Critical& critical, Probed& probed) {
   auto& engine = critical.engine;
   const auto state = session.Get();
@@ -367,7 +354,6 @@ void Root::AdoptFile(Critical& critical, Probed& probed) {
 
   const auto& file = probed.file;
   if (!file) {
-    // Nothing is asked of it
     state->Emit(critical, FileFinished{id, STATUS_SUCCESS, 0, {}, nullptr});
     device->Leave(critical, this);
     End();
@@ -375,11 +361,9 @@ void Root::AdoptFile(Critical& critical, Probed& probed) {
   }
 
   Item item{id, this, algorithms, probed.content};
-  // What the path is told is one more to be done
   ++pending;
 
-  // Whether it is a file that the session reads already, or has read. One that the file system has no identity
-  // for is still the same if it is submitted by the same path once more.
+  // Deduplicate by (volume, file_id) when reliable, falling back to canonical path.
   const FileKey key{volume, facts.file_id};
   const auto keyed = volume->identifies && IsFileId(facts.file_id);
   Ref<File> known;
@@ -396,7 +380,6 @@ void Root::AdoptFile(Critical& critical, Probed& probed) {
   }
 
   file->owner = this;
-  // What is read for it is another one
   ++pending;
   file->session = state;
   file->algorithms = algorithms;
@@ -410,7 +393,7 @@ void Root::AdoptFile(Critical& critical, Probed& probed) {
   }
   state->items.emplace(id, file);
 
-  // It goes on from where this is, which is that it is open and has a place on the device
+  // Hand off our device slot directly to the already-open File.
   if (holding) {
     device->Hand(this, file.Get());
   } else {
@@ -423,10 +406,8 @@ void Root::AdoptFile(Critical& critical, Probed& probed) {
   End();
 }
 
-// Opens a directory that was found in the one that is listed, to list it next
 void Root::Enter(Engine& engine) {
-  // By its name in the directory above, which is one step instead of all the way down from the root, and gets
-  // to what was listed whatever became of the path in the meantime
+  // Open subdirectory relative to its parent handle.
   const auto parent = std::move(_directory);
   _directory = new Directory;
   _directory->path = parent->path / _name;
@@ -441,7 +422,6 @@ void Root::CommitEnter(Critical& critical) {
   if (!cancelled && NT_SUCCESS(_status)) {
     stack.push_back(directory);
   } else {
-    // Given up on, which what follows sees to, or not to be had
     if (!cancelled)
       Fail(critical, directory->path, _status);
     if (directory->handle)
@@ -451,7 +431,7 @@ void Root::CommitEnter(Critical& critical) {
 }
 
 void Root::Query(Engine& engine) {
-  // For the query, until what came of it is taken note of
+  // Hold ref until Completed() runs.
   Retain();
   const auto skips = _directory->skips;
   const auto status = NtQueryDirectoryFile(
@@ -468,8 +448,7 @@ void Root::Query(Engine& engine) {
     _restart
   );
 
-  // The port tells when it is over: always if it is not yet, and never if it failed before it began. If it is
-  // over already, it depends on what the port was asked to do then.
+  // IOCP notifies on STATUS_PENDING, or on synchronous non-error completion without skip-on-success.
   ++Counts().queries;
   if (status == STATUS_PENDING || (!NT_ERROR(status) && !skips))
     return;
@@ -479,14 +458,13 @@ void Root::Query(Engine& engine) {
 }
 
 void Root::Completed(Engine& engine, NTSTATUS status, ULONG_PTR information) {
-  // Nothing else is at the listing while its query is in flight
+  // Safe unlocked: no other worker steps this Root while a query is in flight.
   const auto directory = stack.back().Get();
   std::vector<Found> found;
   if (NT_SUCCESS(status)) {
     const auto size = std::min<size_t>(information, k_listing_size);
     status = nt::ReadEntries({buffer.get(), size}, with_ids, [&](const nt::Entry& entry) {
-      // A link leads to what is not in the directory that was asked for, and one to a directory may lead back
-      // to a directory that it is in
+      // Skip symlinks and junctions during traversal to avoid cycles and escaping the tree.
       if (entry.IsLink())
         return;
 
@@ -509,8 +487,7 @@ void Root::Completed(Engine& engine, NTSTATUS status, ULONG_PTR information) {
   in_flight = false;
   device->Charge(this, k_operation_cost);
   if (!cancelled && with_ids && IsUnknownQuery(status)) {
-    // The file system has nothing to tell files by but their names, so it is asked for no more than those. This
-    // comes up with the first query, of which there is nothing to keep.
+    // Fall back to FileFullDirectoryInformation when the filesystem lacks file IDs.
     with_ids = false;
     directory->fresh = true;
   } else if (!cancelled) {
@@ -521,12 +498,10 @@ void Root::Completed(Engine& engine, NTSTATUS status, ULONG_PTR information) {
         Discover(critical, directory, one);
     }
 
-    // A directory without even the entries for itself and the one above, as the root of a FAT volume can be,
-    // has no such file instead of no more files
+    // Empty directories without "."/".." (e.g., FAT roots) return STATUS_NO_SUCH_FILE.
     if (status == STATUS_NO_MORE_FILES || status == STATUS_NO_SUCH_FILE) {
       directory->listed = true;
     } else if (!NT_SUCCESS(status)) {
-      // What was found of it so far is kept
       directory->listed = true;
       Fail(critical, directory->path, status);
     }
@@ -535,13 +510,11 @@ void Root::Completed(Engine& engine, NTSTATUS status, ULONG_PTR information) {
   engine.Schedule(critical, this);
 }
 
-// A file was found in a directory
 void Root::Discover(Critical& critical, Directory* directory, Found& one) {
   const auto state = session.Get();
   const auto item_id = state->next_item++;
   state->Emit(critical, FileDiscovered{item_id, id, std::move(one.path), one.size, one.file_id, one.creation_time, one.attributes});
 
-  // Nothing is asked of it
   if (!one.file) {
     state->Emit(critical, FileFinished{item_id, STATUS_SUCCESS, 0, {}, nullptr});
     return;
@@ -550,7 +523,6 @@ void Root::Discover(Critical& critical, Directory* directory, Found& one) {
   Item item{item_id, this, algorithms, false};
   ++pending;
 
-  // Another name of a file that the session reads already, or has read
   const FileKey key{volume, one.file_id};
   const auto keyed = volume->identifies && IsFileId(one.file_id);
   if (keyed)
@@ -580,7 +552,6 @@ void Root::Discover(Critical& critical, Directory* directory, Found& one) {
   device->Enqueue(critical, file.Get());
 }
 
-// Lets another one have the place on the device if it is its turn
 void Root::GiveWay(Critical& critical) {
   if (!holding || !device->ShouldYield(this, critical.engine.tuning.quantum))
     return;
@@ -602,7 +573,7 @@ void Root::Cancel(Critical& critical, NTSTATUS why) {
 
   switch (phase) {
   case Phase::Hint:
-    // The one that finds out for the others goes on with that, and sees this once it is through
+    // Let the resolving root finish its hint lookup; CommitHint() checks cancelled.
     if (!resolves) {
       std::erase_if(engine.hints[path.Root().String()].waiting, [&](const Ref<Root>& root) { return root.Get() == this; });
       Fail(critical, path, why);
@@ -630,7 +601,7 @@ void Root::Cancel(Critical& critical, NTSTATUS why) {
     break;
   }
 
-  // Last, as it may be done with the last of them
+  // Cancel child items last because their Release() can finish the root.
   for (const auto& [item, file] : files)
     file->CancelItem(critical, item, why);
 }
@@ -639,7 +610,7 @@ void Root::Abandon(Critical& critical, NTSTATUS why) {
   if (phase == Phase::Hint) {
     auto& hint = critical.engine.hints[path.Root().String()];
     std::erase_if(hint.waiting, [&](const Ref<Root>& root) { return root.Get() == this; });
-    // Whoever comes next finds out
+    // Clear resolving flag so a future submission can retry hint lookup.
     if (std::exchange(resolves, false))
       hint.resolving = false;
   } else if (phase == Phase::Probe) {
@@ -647,7 +618,7 @@ void Root::Abandon(Critical& critical, NTSTATUS why) {
   } else {
     return;
   }
-  // If it was given up on before, that is what it is told
+  // Preserve an earlier cancellation reason if already cancelled.
   if (!std::exchange(cancelled, true))
     reason = why;
   Fail(critical, path, reason);
@@ -658,7 +629,6 @@ void Root::Fail(Critical& critical, const nt::Path& where, NTSTATUS status) {
   session->Emit(critical, PathFailed{id, where, status});
 }
 
-// Leaves all directories. Those that no file is to be opened in anymore are to be closed.
 void Root::Unwind() {
   for (const auto& directory : stack) {
     directory->left = true;
@@ -670,13 +640,12 @@ void Root::Unwind() {
   stack.clear();
 }
 
-// The opening and listing is over
 void Root::Finish(Critical& critical) {
   phase = Phase::Done;
   Release(critical);
 }
 
-// The same once what is left to be closed is, which what is planned next sees to
+// Defers Release() until Plan() closes any handles in _closed.
 void Root::End() {
   phase = Phase::Done;
   _finishing = true;

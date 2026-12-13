@@ -32,7 +32,7 @@ bool Prepared::Make(uint32_t algorithms, bool keep_content, uint64_t size) {
       ++hashers;
     }
 
-  // The content is the one thing that there may well be no memory for. The file is then hashed without it.
+  // Content capture is best-effort; still hash the file if allocating the buffer fails.
   if (keep_content) {
     try {
       content = std::make_shared<std::vector<uint8_t>>(static_cast<size_t>(size));
@@ -83,7 +83,6 @@ bool File::Plan(Critical& critical) {
   if (retired || closing)
     return false;
 
-  // What the call before left to be closed
   if (_closed || _closed_directory) {
     closing = true;
     _action = Action::Close;
@@ -91,7 +90,7 @@ bool File::Plan(Critical& critical) {
   }
 
   if (dead) {
-    // What is still at it gets here again when it is over
+    // Wait for in-flight read and active strands to finish before tearing down.
     if (in_flight || strands_running != 0)
       return false;
     if (cleared)
@@ -102,7 +101,7 @@ bool File::Plan(Critical& critical) {
     DropBlocks(critical);
     LeaveParent(critical, _closed_directory);
     _closed = std::exchange(handle, nullptr);
-    // Even with nothing to close, so that it ends where everything else does
+    // Always run Action::Close so Commit() drives Retire() through a single path.
     closing = true;
     _action = Action::Close;
     return true;
@@ -116,7 +115,6 @@ bool File::Plan(Critical& critical) {
   }
 
   if (reads_done) {
-    // The hashing of what was read goes on without it
     if (!handle)
       return false;
     _closed = std::exchange(handle, nullptr);
@@ -125,8 +123,6 @@ bool File::Plan(Critical& critical) {
     return true;
   }
 
-  // A read needs a place on the device, room among what is read ahead, and a block. Whichever of them becomes
-  // free gets this to look again.
   if (!holding || in_flight || blocks >= engine.tuning.read_ahead || static_cast<Node<PoolTag>*>(this)->IsLinked())
     return false;
   auto block = std::exchange(granted, nullptr);
@@ -171,19 +167,19 @@ void File::Commit(Critical& critical) {
   switch (std::exchange(_action, Action::None)) {
   case Action::None:
   case Action::Read:
-    // What came of a read is taken note of where it is over
+    // Read completions are handled in Completed().
     break;
   case Action::Open:
     device->Charge(this, k_operation_cost);
     LeaveParent(critical, _closed_directory);
     if (dead) {
-      // What follows ends it
+      // Dead; next Plan() will clean up.
     } else if (!NT_SUCCESS(_status)) {
       Kill(critical, _status);
     } else {
       Opened(critical, _opened, _opened_skips, _opened_size, _prepared);
     }
-    // Unless it was taken over
+    // Close if Opened() didn't take ownership.
     _closed = std::exchange(_opened, nullptr);
     _prepared = {};
     break;
@@ -196,13 +192,11 @@ void File::Commit(Critical& critical) {
   }
 }
 
-// Opens a file that was found in a directory
 void File::Open(Engine& engine) {
-  // By its name in the directory, which is one step instead of all the way down from the root, and gets to what
-  // was listed whatever became of the path in the meantime
+  // Open relative to parent handle to skip path traversal and stay pinned to the listed directory.
   Facts facts;
   _status = OpenForReading(parent->handle, name, FILE_NON_DIRECTORY_FILE | FILE_SEQUENTIAL_ONLY, _opened);
-  // The size that the directory had for it may be an old one
+  // Re-query size; directory entry metadata may be stale.
   if (NT_SUCCESS(_status))
     _status = QueryFacts(_opened, facts, false);
   if (NT_SUCCESS(_status))
@@ -229,15 +223,14 @@ void File::Opened(Critical& critical, HANDLE& opened, bool skips_port, uint64_t 
 }
 
 void File::Read(Engine& engine) {
-  // For the read, until what came of it is taken note of
+  // Hold ref until Completed() runs.
   Retain();
   const auto skips_port = skips;
   LARGE_INTEGER position;
   position.QuadPart = static_cast<LONGLONG>(_read_at);
   const auto status = NtReadFile(handle, nullptr, nullptr, static_cast<Stream*>(this), &io_status, reading->data, _read_length, &position, nullptr);
 
-  // The port tells when it is over: always if it is not yet, and never if it failed before it began. If it is
-  // over already, it depends on what the port was asked to do then.
+  // IOCP notifies on STATUS_PENDING, or on synchronous non-error completion without skip-on-success.
   ++Counts().reads;
   if (status == STATUS_PENDING || (!NT_ERROR(status) && !skips_port))
     return;
@@ -257,8 +250,7 @@ void File::Completed(Engine& engine, NTSTATUS status, ULONG_PTR information) {
     if (dead || !NT_SUCCESS(status) || read == 0) {
       --blocks;
       engine.pool.Give(critical, block);
-      // A file that ends before the size it was opened with is hashed up to where it ends. One that was given
-      // up on is so whatever came of the read, which may still have gone through.
+      // Hash up to actual EOF if the file shrank after open.
       if (!dead) {
         if (status == STATUS_END_OF_FILE || NT_SUCCESS(status))
           EndReads(critical);
@@ -279,8 +271,7 @@ void File::Completed(Engine& engine, NTSTATUS status, ULONG_PTR information) {
       }
     }
 
-    // The hashing of what was read goes on without the handle, which is closed right here. Anything else is for
-    // whoever goes through what the file has to do.
+    // Close the file handle immediately once reading finishes so hashing doesn't hold it open.
     if (reads_done && !dead && !closing && handle) {
       finished_with = std::exchange(handle, nullptr);
       closing = true;
@@ -295,19 +286,18 @@ void File::Completed(Engine& engine, NTSTATUS status, ULONG_PTR information) {
   Critical critical{engine};
   closing = false;
   Retire(critical);
-  // Given up on in the meantime, it has more to give back
+  // Re-schedule teardown if cancelled while closing the handle.
   if (dead)
     engine.Schedule(critical, this);
 }
 
-// What was read is to be hashed
 void File::Append(Critical& critical, Block* block) {
   block->pending = strand_count;
   block->next = nullptr;
   (last ? last->next : first) = block;
   last = block;
 
-  // Those that are behind get to it by themselves
+  // Strands that are already busy or queued will pick up this block as they advance.
   for (auto& strand : std::span{strands.get(), strand_count})
     if (!strand.active && !strand.runnable) {
       strand.block = block;
@@ -315,7 +305,6 @@ void File::Append(Critical& critical, Block* block) {
     }
 }
 
-// Nothing more is read. What has hashed all there is has its digest to make.
 void File::EndReads(Critical& critical) {
   reads_done = true;
   device->Leave(critical, this);
@@ -328,7 +317,6 @@ bool File::IsSmall(const Strand& strand, const Engine& engine) const {
   return !strand.block || strand.block->size <= engine.tuning.inline_size;
 }
 
-// The strand has something to do, for which it waits for a worker
 void File::Runnable(Critical& critical, Strand& strand) {
   auto& engine = critical.engine;
   const auto before = Units();
@@ -347,8 +335,7 @@ void File::Take(Critical& critical, Work& work) {
   auto& engine = critical.engine;
   const auto before = Units();
 
-  // One strand of those that have a lot to hash, for the others to be taken by other workers. Or all of those
-  // that have little, which this worker is through with before another one would have got to them.
+  // Take one large strand (fanning out siblings across workers), or batch all small strands together.
   auto together = false;
   for (auto& strand : std::span{strands.get(), strand_count}) {
     if (!strand.runnable)
@@ -363,7 +350,7 @@ void File::Take(Critical& critical, Work& work) {
     strand.active = true;
     --(little ? runnable_small : runnable_large);
     work.strands[work.count] = &strand;
-    // With the last block comes the digest, so that the strand is not taken up once more for that alone
+    // Finalize digest on the last block to avoid a separate finish pass.
     work.last[work.count] = !strand.block || (reads_done && !strand.block->next);
     ++work.count;
     if (!together)
@@ -374,7 +361,7 @@ void File::Take(Critical& critical, Work& work) {
   work.skip = dead;
   engine.ready -= before - Units();
 
-  // The other files of the session have their turn before it has another
+  // Round-robin across hashable files in the session.
   session->hashable.Remove(this);
   if (runnable_small + runnable_large != 0)
     session->hashable.PushBack(this);
@@ -386,7 +373,6 @@ void File::Hash(const Work& work) {
   const auto file = work.file.Get();
   for (unsigned i = 0; i < work.count; ++i) {
     auto& strand = *work.strands[i];
-    // Not changed by anything else while a worker is at the strand
     const auto block = strand.block;
     if (block && strand.capture) {
       std::memcpy(file->content->data() + strand.position, block->data, block->size);
@@ -405,14 +391,14 @@ void File::Hashed(Critical& critical, const Work& work) {
   for (unsigned i = 0; i < work.count; ++i) {
     auto& strand = *work.strands[i];
     strand.active = false;
-    // The blocks are not given back while one of them is hashed, which is why that waits for this
+    // Leave blocks intact until strands finish; Plan() reclaims them once strands_running hits 0.
     if (dead)
       continue;
 
     if (const auto block = strand.block) {
       strand.block = block->next;
       if (--block->pending == 0) {
-        // By all of them, which is the first block as they go in order
+        // Strands process blocks in order, so the block reaching pending == 0 is always first.
         first = block->next;
         if (!first)
           last = nullptr;
@@ -421,7 +407,6 @@ void File::Hashed(Critical& critical, const Work& work) {
           session->Emit(critical, BytesHashed{item.id, block->size});
         --blocks;
         engine.pool.Give(critical, block);
-        // There is room to read ahead again
         if (!reads_done)
           engine.Schedule(critical, this);
       }
@@ -445,29 +430,27 @@ void File::Hashed(Critical& critical, const Work& work) {
 
 void File::Succeed(Critical& critical) {
   finished = true;
-  // Less than it was opened with, if it ended before that
+  // Trim preallocated buffer if the file ended shorter than its opened size.
   if (content && content->size() > hashed)
     content->resize(static_cast<size_t>(hashed));
 
   for (const auto& item : std::exchange(items, {})) {
     session->items.erase(item.id);
-    // Of what the file was hashed with, each path gets what it asked for
     Digests digests{algorithms, item.algorithms, digest_bytes};
     session->Emit(critical, FileFinished{item.id, STATUS_SUCCESS, hashed, std::move(digests), item.content ? content : nullptr});
     item.origin->Release(critical);
   }
-  // Only those that were told have a use for it
   content.reset();
 }
 
-// Nothing comes of it. The paths that are left are told why. Who calls this has it for the time of the call.
+// Aborts the file and notifies remaining items. Caller must hold a Ref<File>.
 void File::Kill(Critical& critical, NTSTATUS status) {
   if (dead || finished)
     return;
   dead = true;
   auto& engine = critical.engine;
 
-  // Another path that leads to it is to try for itself
+  // Remove from dedup tables so future paths retry independently.
   if (key.volume)
     if (const auto known = session->identities.find(key); known != session->identities.end() && known->second.Get() == this)
       session->identities.erase(known);
@@ -475,7 +458,6 @@ void File::Kill(Critical& critical, NTSTATUS status) {
     if (const auto known = session->paths.find(path_key); known != session->paths.end() && known->second.Get() == this)
       session->paths.erase(known);
 
-  // No worker is to take up what there was to hash
   if (static_cast<Node<HashTag>*>(this)->IsLinked()) {
     engine.ready -= Units();
     for (auto& strand : std::span{strands.get(), strand_count})
@@ -498,14 +480,13 @@ void File::Kill(Critical& critical, NTSTATUS status) {
     item.origin->Release(critical);
   }
 
-  // What it has is given back once nothing is at it anymore
   engine.Schedule(critical, this);
 }
 
 bool File::Attach(Critical& critical, const Item& item) {
   if (dead || (item.algorithms & ~algorithms) != 0)
     return false;
-  // The content is only there if it is kept, and until the paths are told
+  // Can't satisfy a content request if content wasn't captured or was already released.
   if (item.content && (finished || !content))
     return false;
 
@@ -523,7 +504,7 @@ bool File::Attach(Critical& critical, const Item& item) {
 }
 
 void File::CancelItem(Critical& critical, ItemId id, NTSTATUS why) {
-  // What follows may take away all that refers to it
+  // Keep alive across erase and Release().
   const Ref<File> keep{this};
   const auto found = std::ranges::find(items, id, &Item::id);
   if (found == items.end())
@@ -550,7 +531,6 @@ void File::DropBlocks(Critical& critical) {
   blocks = 0;
 }
 
-// The file is not waiting to be opened in its directory anymore
 void File::LeaveParent(Critical& critical, HANDLE& closed_directory) {
   if (!parent)
     return;
@@ -559,13 +539,13 @@ void File::LeaveParent(Critical& critical, HANDLE& closed_directory) {
   const auto& tuning = critical.engine.tuning;
   --directory->waiting;
   --root->waiting;
-  // The last one that the directory was kept open for
+  // Close held directory once its last pending child file leaves.
   if (directory->left && directory->waiting == 0) {
     closed_directory = std::exchange(directory->handle, nullptr);
     --root->held;
   }
 
-  // The listing that found it may have waited for there to be fewer
+  // Resume paused directory traversal once pending counts drop to half the thresholds.
   if (root->paused && root->waiting <= tuning.discovery_window / 2 && root->held <= tuning.open_directories / 2) {
     root->paused = false;
     if (root->phase == Root::Phase::Listing && !root->cancelled)
@@ -573,7 +553,6 @@ void File::LeaveParent(Critical& critical, HANDLE& closed_directory) {
   }
 }
 
-// Once nothing of it is in use anymore, what it was found for is not waiting for it either
 void File::Retire(Critical& critical) {
   if (retired || !(finished || (dead && cleared)) || handle || closing || _closed || _closed_directory || in_flight || strands_running != 0 || blocks != 0)
     return;

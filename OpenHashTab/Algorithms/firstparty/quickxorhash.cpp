@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cstring>
 
+// QuickXorHash shifts each byte by 11 bits mod 160, which repeats every 160 bytes.
+// Fold input into 160 byte lanes here and defer the bit shifts until Finish().
 void QuickXorHash::Update(const void* data, size_t size) {
   auto in = static_cast<const uint8_t*>(data);
 
@@ -19,6 +21,7 @@ void QuickXorHash::Update(const void* data, size_t size) {
   _size += size;
 }
 
+// Scatter each lane to its (i * 11) % 160 bit offset, then XOR the length into the last 8 bytes.
 void QuickXorHash::Finish(uint8_t* out) const {
   constexpr size_t k_shift = 11;
 

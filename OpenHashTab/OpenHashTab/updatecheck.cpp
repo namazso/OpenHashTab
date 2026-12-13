@@ -18,7 +18,7 @@
 #include "https.h"
 #include "json.h"
 
-// Of a tag like v1.2.3, which may go on after the patch number
+// Parses a release tag like "v1.2.3" (ignoring any suffix after the patch number).
 static std::optional<utl::Version> ParseVersion(std::string_view tag) {
   if (tag.starts_with('v'))
     tag.remove_prefix(1);

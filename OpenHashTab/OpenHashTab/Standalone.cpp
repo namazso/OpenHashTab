@@ -34,7 +34,6 @@ int RunStandaloneDialog(std::vector<nt::Path> files, HWND parent, int show_cmd) 
   if (dialog) {
     ShowWindow(dialog, show_cmd);
 
-    // Main message loop:
     while (GetMessageW(&msg, nullptr, 0, 0)) {
       if (!IsDialogMessageW(dialog, &msg)) {
         TranslateMessage(&msg);
@@ -43,7 +42,7 @@ int RunStandaloneDialog(std::vector<nt::Path> files, HWND parent, int show_cmd) 
     }
   }
 
-  // Whatever is still being hashed is given up on, which is not waited for
+  // Drops the runner's reference (also cleans up if dialog creation failed).
   coordinator->Dereference();
 
   return (int)msg.wParam;
@@ -60,8 +59,7 @@ extern "C" int APIENTRY StandaloneEntryW(
 
   auto argc = 0;
   const auto argv = CommandLineToArgvW(lpCmdLine, &argc);
-  // What is relative in the arguments is so to the current directory, so they are resolved while that is still
-  // the one they were given in
+  // Resolve relative paths up front before anything can change the working directory.
   std::vector<nt::Path> files;
   for (const auto arg : std::span{argv, static_cast<size_t>(argc)})
     if (nt::Path path; NT_SUCCESS(nt::Path::FromWin32(arg, path)))
@@ -71,7 +69,7 @@ extern "C" int APIENTRY StandaloneEntryW(
   if (files.empty())
     return 0;
 
-  // TODO: Support per monitor / v2 DPI awareness too
+  // TODO: Support per-monitor v2 DPI awareness.
   SetProcessDPIAware();
 
   INITCOMMONCONTROLSEX iccex{

@@ -5,6 +5,7 @@
 #include <cstring>
 #include <utility>
 
+// RIPEMD-160 with compile-time word schedules and a fully unrolled 80-step compression loop.
 namespace {
   using State = std::array<uint32_t, 5>;
   using Words = std::array<uint32_t, 16>;
@@ -30,6 +31,7 @@ namespace {
 
   constexpr Row k_rho = {7, 4, 13, 1, 10, 6, 15, 3, 12, 0, 9, 5, 2, 14, 11, 8};
 
+  // Generates the 5-round word index schedules for the left (i) and right (9i + 5) lines.
   constexpr std::array<Row, 5> MakeOrders(size_t multiplier, size_t offset) {
     std::array<Row, 5> orders{};
     for (size_t i = 0; i < 16; ++i)
@@ -42,6 +44,7 @@ namespace {
 
   constexpr std::array<std::array<Row, 5>, 2> k_orders = {MakeOrders(1, 0), MakeOrders(9, 5)};
 
+  // Pre-adds round constants to message words; noinline keeps Compress() register pressure down.
   [[clang::noinline]] void Expand(Schedule& w, const uint8_t* block) {
     Words m;
     std::memcpy(m.data(), block, sizeof(m));
@@ -80,6 +83,7 @@ namespace {
     Step(right, 4 - round, w[1][round][r], k_shifts[round][r]);
   }
 
+  // Fully unrolls all 80 dual-line steps so schedules, round functions, and shifts stay constant.
   template <size_t... I>
   void Compress(State& state, const uint8_t* data, size_t blocks, std::index_sequence<I...>) {
     State h = state;

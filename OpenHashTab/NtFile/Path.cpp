@@ -24,12 +24,8 @@
 using namespace nt;
 
 namespace {
-  // The directory of the object manager that has the drives and the other devices of Win32 in it
   constexpr std::wstring_view k_prefix = L"\\??\\";
-
-  // The device that the shares of all servers are under
   constexpr std::wstring_view k_unc = L"UNC";
-
   constexpr std::wstring_view k_win32_verbatim = L"\\\\?\\";
   constexpr std::wstring_view k_win32_device = L"\\\\.\\";
 
@@ -39,7 +35,6 @@ namespace {
            && (device_path.size() == k_unc.size() || device_path[k_unc.size()] == L'\\');
   }
 
-  // Takes the first name off the path, with the backslash after it
   std::wstring_view TakeName(std::wstring_view& path) {
     const auto size = std::min(path.find(L'\\'), path.size());
     const auto name = path.substr(0, size);
@@ -51,10 +46,9 @@ namespace {
     return !name.empty() && name != L"." && name != L"..";
   }
 
-  // The path as Win32 has it once all that is relative in it is resolved. Unlike opening a file by a path, this
-  // works for one of any length without the process or the system having to allow for long paths.
+  // Resolves a Win32 path; RtlGetFullPathName_UEx handles long paths even without long-path opt-in.
   NTSTATUS GetFullPath(std::wstring_view win32, std::wstring& full) {
-    // ntdll takes the path to end at the first of these
+    // Reject embedded NULs since RtlGetFullPathName_UEx takes a null-terminated string.
     if (win32.contains(L'\0'))
       return STATUS_OBJECT_NAME_INVALID;
     if (win32.size() > UNICODE_STRING_MAX_CHARS)
@@ -69,7 +63,7 @@ namespace {
       if (!NT_SUCCESS(status))
         return status;
 
-      // The size is without the terminator if the path fit, and with it if it did not
+      // Returned byte count excludes the NUL terminator on success, includes it on overflow.
       const auto fit = size < capacity;
       buffer.resize(size / sizeof(wchar_t));
       if (fit)
@@ -87,7 +81,7 @@ NTSTATUS Path::FromDevicePath(std::wstring_view device_path, Path& path) {
   Path result;
   result._path = k_prefix;
 
-  // The volume is one name, or three for a share: UNC, the server and the share
+  // Volume root is 1 component (e.g. C:) or 3 for UNC (UNC\server\share).
   const auto unc = IsUnc(device_path);
   for (auto names = unc ? 3 : 1; names && !device_path.empty(); --names) {
     const auto name = TakeName(device_path);
@@ -100,7 +94,7 @@ NTSTATUS Path::FromDevicePath(std::wstring_view device_path, Path& path) {
     return STATUS_OBJECT_NAME_INVALID;
   result._root_size = result._path.size();
 
-  // Paths are compared as they are written, so what is not told apart by its case is written in one
+  // Uppercase "UNC" and drive letters so equivalent roots compare equal.
   if (unc)
     result._path.replace(k_prefix.size(), k_unc.size(), k_unc);
   else if (result._root_size == k_prefix.size() + 3 && result._path[k_prefix.size() + 1] == L':')
@@ -118,7 +112,7 @@ NTSTATUS Path::FromDevicePath(std::wstring_view device_path, Path& path) {
 }
 
 NTSTATUS Path::FromWin32(std::wstring_view win32, Path& path) {
-  // This prefix is how Win32 is told to not touch a path
+  // Pass verbatim \\?\ paths straight through without Win32 normalization.
   if (win32.starts_with(k_win32_verbatim))
     return FromDevicePath(win32.substr(k_win32_verbatim.size()), path);
 
@@ -138,17 +132,15 @@ NTSTATUS Path::Resolve(std::wstring_view name, Path& path) const {
   if (IsEmpty() || name.empty() || name.contains(L'\0'))
     return STATUS_OBJECT_NAME_INVALID;
 
-  // Where the names in it start from
   auto result = *this;
 
-  // What kind of path it is shows in no more than this of it
+  // RtlDetermineDosPathNameType_U only inspects the first 4 characters.
   const std::wstring start{name.substr(0, 4)};
   const auto type = RtlDetermineDosPathNameType_U(start.c_str());
   if (type == RtlPathTypeRooted) {
     result._path.resize(_root_size);
   } else if (type == RtlPathTypeDriveAbsolute || type == RtlPathTypeDriveRelative) {
-    // Win32 has a current directory for each drive. This directory is the one of its drive, and the others are
-    // at their root, as they are for a process that was never elsewhere on them.
+    // For drive-relative paths (e.g. "C:foo"), use *this on the same drive and root on any other.
     const auto on_drive = _root_size == k_prefix.size() + 3
                           && _path[k_prefix.size() + 1] == L':'
                           && _path[k_prefix.size()] == RtlUpcaseUnicodeChar(name[0]);
@@ -170,8 +162,7 @@ NTSTATUS Path::Resolve(std::wstring_view name, Path& path) const {
       result.Append(part);
   }
 
-  // What is left of what Win32 does to a path is dropping dots and blanks at the end of names. It does so for
-  // this form of a path too, but does not take a name like NUL in it for the device.
+  // Route through \\.\ to strip trailing dots/spaces without rewriting DOS device names like NUL.
   return FromWin32(std::wstring{k_win32_device} + result._path.substr(k_prefix.size()), path);
 }
 
@@ -235,7 +226,7 @@ std::optional<std::wstring_view> Path::RelativeTo(const Path& directory) const {
     return std::nullopt;
   if (directory.IsRoot())
     return path.substr(base.size());
-  // Else this may be next to the directory, with a name that the one of the directory is the start of
+  // Require a path separator so sibling prefixes (e.g. "sub" vs "subway") don't match.
   if (path[base.size()] != L'\\')
     return std::nullopt;
   return path.substr(base.size() + 1);

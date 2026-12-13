@@ -26,7 +26,7 @@ add_executable(HashEngineTests
 
 target_link_libraries(HashEngineTests PRIVATE HashEngine phnt GTest::gtest)
 
-# An engine in a module, as the one of the shell extension is, for the tests to load and unload
+# Separate DLL hosting an engine instance to test load/unload behavior.
 add_library(HashEngineTestModule MODULE Module.cpp)
 
 target_link_libraries(HashEngineTestModule PRIVATE HashEngine)

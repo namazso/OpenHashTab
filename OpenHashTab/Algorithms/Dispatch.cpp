@@ -15,7 +15,7 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #include "HashAlgorithm.h"
 
-// Hashers.cpp is built once for each level, and gives the HashAlgorithm::k_count algorithms of it
+// Hashers.cpp is built once per target ISA level, exporting that level's HashAlgorithm table.
 
 #if defined(_M_IX86)
 
@@ -84,6 +84,7 @@ static bool HasAll(uint32_t value, uint32_t mask) {
   return (value & mask) == mask;
 }
 
+// Detects x86-64 microarchitecture level (v1-v4) via CPUID and OS XCR0 support.
 static unsigned GetMicroarchitectureLevel() {
   const auto max_leaf = Cpuid(0).eax;
   const auto max_extended_leaf = Cpuid(0x80000000).eax;

@@ -21,7 +21,7 @@ using namespace sumfile;
 using namespace sumfile::detail;
 
 namespace {
-  // Whether it can be what a property is called. A longer one is a sentence with a colon in it.
+  // Rejects overly long or non-identifier keys (e.g. sentences containing a colon).
   bool IsKey(const Text& text, Range key) {
     if (key.Empty() || key.Size() > 40)
       return false;
@@ -34,7 +34,7 @@ namespace {
   }
 } // namespace
 
-// The line is "SHA256 hash of name:" in English, and ends in a colon in the other languages as well
+// Parses header lines like "SHA256 hash of name:" (localized variants also end with ':').
 void CertUtilGrammar::Announce(const Text& text, Range line) {
   static constexpr std::string_view k_hash_of = "hash of ";
   static constexpr std::string_view k_file = "file ";
@@ -55,7 +55,7 @@ void CertUtilGrammar::Announce(const Text& text, Range line) {
     return;
   }
 
-  // Where the name is depends on the language, but the algorithm is the same word in all of them
+  // Fallback for localized output: extract the algorithm name, leave filename empty.
   for (auto i = body.begin; i < body.end;) {
     auto end = i;
     while (end < body.end && !IsBlank(text[end]) && text[end] != '-')
@@ -74,7 +74,7 @@ Line CertUtilGrammar::Feed(const Text& text, Range line, Out& out) {
   const auto r = Trim(text, line);
   if (r.Empty())
     return Line::Aside;
-  // Either the line that it ends with, or one that says what went wrong
+  // Skip CertUtil status/error lines.
   if (StartsWithNoCase(text, r, "certutil:")) {
     _announced = false;
     return Line::Aside;
@@ -85,7 +85,7 @@ Line CertUtilGrammar::Feed(const Text& text, Range line, Out& out) {
     Digest digest;
     auto name = _name;
     if (!DecodeHex(text, r, digest)) {
-      // Before Windows 10 the bytes are a blank apart, and the name has "file" in front of it
+      // Pre-Windows 10 prints space-separated bytes and prefixes the header name with "file ".
       if (!DecodeHexGroups(text, r, digest))
         return Line::Unfit;
       if (_name_after_file != 0)
@@ -136,7 +136,7 @@ bool PropertiesGrammar::Flush(const Text& text, Out& out) {
 
 Line PropertiesGrammar::Feed(const Text& text, Range line, Out& out) {
   const auto r = Trim(text, line);
-  // A record ends at a blank line, or at a rule like the one HashMyFiles has between two of them
+  // Records end on blank lines or separator rules (HashMyFiles).
   if (r.Empty() || IsRule(text, r)) {
     _last = Last::None;
     return Flush(text, out) ? Line::Aside : Line::Unfit;
@@ -147,9 +147,8 @@ Line PropertiesGrammar::Feed(const Text& text, Range line, Out& out) {
   const auto is_property = colon != r.end && IsKey(text, key);
   const auto kind = is_property ? ClassifyField(text, key) : FieldKind{};
 
-  // Format-List breaks a long value into lines, and indents the ones that continue it to where the value began.
-  // It breaks anywhere, so what continues it may start with blanks of its own. A property that is of use is not
-  // taken for that, as other tools indent the properties themselves.
+  // PowerShell Format-List wraps long values indented to _column.
+  // Skip known property fields so indented key/value formats (e.g. sigcheck) aren't misread as wraps.
   if (kind.field == Field::Other && _last != Last::None && _column != 0 && r.begin - line.begin >= _column) {
     if (_last == Last::Name) {
       _name.end = r.end;
@@ -169,8 +168,7 @@ Line PropertiesGrammar::Feed(const Text& text, Range line, Out& out) {
   _column = value.Empty() ? 0 : value.begin - line.begin;
   _last = Last::Other;
 
-  // A property that the record has already is the first one of the next record. If the record turns out to be
-  // none then, the line is still read, as it is not what is wrong.
+  // A repeated field starts the next record; still parse this line even if flushing the old one fails.
   auto good = true;
   switch (kind.field) {
   case Field::Name:
@@ -195,7 +193,7 @@ Line PropertiesGrammar::Feed(const Text& text, Range line, Out& out) {
     break;
   case Field::Hash:
   case Field::Digest: {
-    // HashMyFiles leaves the ones it was not told to compute empty
+    // HashMyFiles prints empty values for disabled algorithms.
     if (value.Empty())
       break;
     const auto generic = kind.field == Field::Hash;

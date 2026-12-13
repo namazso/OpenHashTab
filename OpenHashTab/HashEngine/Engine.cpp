@@ -24,61 +24,45 @@ using namespace engine;
 using namespace engine::detail;
 
 namespace {
-  // The engine is not a static object: one would be destroyed when the process exits, by which time its threads
-  // were killed wherever they were, with locks held and lists half linked. So it is allocated, there from the
-  // first session until the last one and the last thread are gone, and these have nothing to destroy.
+  // Heap-allocated rather than static so process exit never tears down locks or lists
+  // while terminated worker threads still hold them; lives from first session to last thread.
   constinit Lock s_lock;
   constinit Engine* s_engine = nullptr;
 
-  // These are what was measured to be best with the benchmark, on 32 processors and a volume that neither has to
-  // seek nor says so, with files that the system had in its cache and with files that it did not. Where a number
-  // is of a kind of device that there was none of to measure, that is said.
+  // Defaults tuned on a 32-core machine with cached and uncached files on a non-seeking volume.
   constexpr Tuning k_default_tuning{
-    // From 256 KB to 4 MB it makes no difference. Less takes more calls for the same.
+    // 256 KB-4 MB perform identically; 1 MB keeps syscall overhead low.
     .block_size = 1 << 20,
 #ifdef _WIN64
-    // What the devices of two kinds have in flight and read ahead at once. With less than one of them has, it
-    // is held up: 8 files at once got through 6.2 GB/s with 16 blocks or more, and through 3.6 GB/s with 4.
+    // Covers in-flight + read-ahead across devices (8 files: 6.2 GB/s at >=16 blocks vs 3.6 at 4).
     .blocks = 64,
 #else
-    // Where there are 2 GB for all of the process that this is a guest of. Enough for 8 files at once.
+    // Conservative for 32-bit host processes (2 GB VA space); enough for 8 concurrent files.
     .blocks = 16,
 #endif
-    // One block is hashed while the next one is read. Without that it was 5.5 GB/s instead of 6.2, and with
-    // more it is no more.
+    // Double-buffering overlaps hashing and reading (6.2 vs 5.5 GB/s; >2 gives no gain).
     .read_ahead = 2,
-    // Files of 8 KB got through at 1000 MB/s with all algorithms on one thread, and at 760 MB/s with a thread
-    // for each. It makes no difference for blocks of 1 MB, which there are enough other threads for.
+    // Hash small reads inline on one thread (8 KB files: 1000 MB/s inline vs 760 MB/s fanned out).
     .inline_size = 64 << 10,
-    // One for each processor: large files hash as fast as there are threads for it, all the way up. Files of
-    // 8 KB are through fastest with 16, at 1250 MB/s, and at 1000 MB/s with 8 or with 32. Either is more than a
-    // device delivers that does not have them cached.
+    // 0 = CPU count (capped at k_max_concurrency); large files scale linearly, 8 KB peak at 16-32.
     .concurrency = 0,
-    // As many as a device on the network has in flight, so that a server that does not answer takes none of the
-    // threads that run. No open took long enough here for them to show: files that were not cached took the same
-    // time with 0, 4, 8 and 16. Having them costs 3 % with cached files of 8 KB, as the port lets one go for a
-    // thread that only waits for a lock as well.
+    // Spare threads for blocking opens (matches network stream cap; ~3% cost on cached 8 KB files).
     .spare_threads = 4,
-    // At some 150 MB/s and 10 ms for getting from one file to another, a hard disk still reads for nine tenths
-    // of the time when it is shared like this. Not measured, for want of one.
+    // ~90% disk utilization on a ~150 MB/s HDD with 10 ms seeks (unmeasured).
     .quantum = 64ull << 20,
     .discovery_window = 4096,
     .open_directories = 64,
-    // Listing first or reading first got through a tree of 50000 files in the same time, cached or not. So what
-    // decides is that listing first tells how much there is to hash sooner.
+    // Listing-first has identical total time on 50k-file trees while reporting total work sooner.
     .devices = {{
-      // Rotational: more than one at a time is seeking back and forth
+      // Rotational: avoid concurrent seeks.
       {1, true},
-      // SolidState: what was not cached got through at 76, 137, 256, 368, 440 and 484 MB/s with 1, 2, 4, 8, 16
-      // and 32 small files at once, and large files as fast as they hash from 8 on
+      // SolidState: uncached small files scale 76->440 MB/s (1->16 streams); large saturate by 8.
       {16, true},
-      // Removable: cards and discs are no better at seeking than hard disks
+      // Removable: poor random seek behavior.
       {1, true},
-      // Network: not measured, for want of a server. A few at once are what waiting for answers takes, without
-      // being much to a server that others use as well.
+      // Network: enough pipelining for RTT without overloading shared servers (unmeasured).
       {4, true},
-      // Unknown: may be either of the first two. What it costs one that has to seek is less than what a higher
-      // number would, and it is twice as fast as one at a time for one that does not.
+      // Unknown: compromise between HDD seek penalty and SSD parallelism.
       {2, true},
     }},
     .failing_threads = 0,
@@ -88,14 +72,13 @@ namespace {
 
   constinit Counters s_counters{};
 
-  // One step below what the threads of the process have otherwise. Hashing takes all processors for as long as
-  // it goes on, and what the user does in the meantime, in this process or in another, is to come first.
+  // Keep UI and host process responsive while hashing saturates CPU.
   constexpr LONG k_worker_priority = THREAD_PRIORITY_BELOW_NORMAL;
 
-  // More threads than this are of no use to what is read from one or two devices, and a lot for a guest to have
+  // Upper bound on worker concurrency when running inside a host process.
   constexpr unsigned k_max_concurrency = 32;
 
-  // Taken off the port at once. Few, so that what completed is spread over the workers that wait.
+  // Small batch size spreads completions across waiting workers.
   constexpr ULONG k_packets = 8;
 
   unsigned ProcessorCount() {
@@ -178,7 +161,7 @@ Engine::Engine(HANDLE port, const Tuning& tuning, unsigned concurrency)
 }
 
 Engine::~Engine() {
-  // Only what no thread could be made for is left
+  // Clean up actors stranded when worker creation failed.
   while (const auto actor = steps.PopFront())
     actor->Drop();
   Pool::Free(pool.TakeUnused());
@@ -210,7 +193,7 @@ Critical::~Critical() {
     engine.lock.Release();
   }
   if (lost != 0) {
-    // Whoever settles next posts them again
+    // Let the next Settle() repost any wake packets that failed.
     engine.lock.Acquire();
     engine.wakes -= lost;
     engine.lock.Release();
@@ -232,12 +215,9 @@ void Critical::Keep(Ref<SessionState> session) {
   _keep.push_back(std::move(session));
 }
 
-// Sees to it that there are workers for what there is to do
 void Engine::Settle(Critical& critical) {
-  // A worker that waits on the port is only woken by a packet. There is one for each that has something to do
-  // and may run. Beyond that there is one for the port to hand out when a worker that runs gets to wait in a
-  // call, which only the port knows of. All of them have one when there is nothing left to do, which is when
-  // they leave.
+  // Wake sleepers for runnable work up to concurrency, plus 1 spare for IOCP to admit if a worker
+  // blocks in synchronous I/O. When completely idle, wake all sleepers so they exit.
   const auto idle = outstanding == 0 && ready == 0;
   const auto awake = threads - sleepers;
   const auto room = awake < concurrency ? concurrency - awake : 1;
@@ -245,7 +225,6 @@ void Engine::Settle(Critical& critical) {
   for (; wakes < wanted; ++wakes)
     ++critical._wakes;
 
-  // All that there are have something to do already
   if (ready != 0 && sleepers == 0 && threads < max_threads && !critical._spawn) {
     ++threads;
     critical._spawn = true;
@@ -253,11 +232,8 @@ void Engine::Settle(Critical& critical) {
 }
 
 bool Engine::Spawn() {
-  // The thread runs in this module, which is that of a shell extension and unloaded when nothing of it is in use
-  // anymore. So the thread has a reference to it, from before it is created until it has left the module for
-  // good, which only FreeLibraryAndExitThread can do for it: that has no counterpart in ntdll that is safe to
-  // call from within the module. Neither has CreateThread, which makes a thread that the rest of Win32 knows
-  // about, as these threads end up in it when they post a message.
+  // Pin our DLL until the worker exits so Explorer can safely unload the shell extension.
+  // Needs CreateThread + FreeLibraryAndExitThread (no safe ntdll equivalent; workers call PostMessageW).
   LdrAddRefDll(0, &__ImageBase);
   auto fails = false;
   {
@@ -271,7 +247,7 @@ bool Engine::Spawn() {
     return true;
   }
   {
-    // Not the last one, as who is here has one
+    // Safe: caller still holds a reference.
     const Guard guard{s_lock};
     --_references;
   }
@@ -288,12 +264,10 @@ DWORD WINAPI Engine::ThreadMain(void* parameter) {
   FreeLibraryAndExitThread(reinterpret_cast<HMODULE>(&__ImageBase), 0);
 }
 
-// What a worker does: over and over, it takes note of what completed, does one thing, and looks at the port again
 void Engine::Run() {
   FILE_IO_COMPLETION_INFORMATION packets[k_packets];
   Work work;
-  // Whether the port handed something out when it was last asked. It does that for no more threads than are to
-  // run at once, of which it leaves out those that wait in a call.
+  // True if the last IOCP dequeue returned packets (port-admitted thread).
   auto admitted = false;
   for (;;) {
     auto wait = false;
@@ -302,13 +276,11 @@ void Engine::Run() {
     {
       Critical critical{*this};
       Done(critical, work);
-      // Not with more threads at work than are to run at once, unless the port let this one go nonetheless:
-      // then another one waits for a file to open, in whose place this one runs. Once that one is back, the
-      // port hands nothing out to any of them, and the first to get here waits for the port to let it go.
+      // Stay within concurrency unless IOCP admitted us to replace a blocked worker.
       if (!work && ready != 0 && (admitted || threads - sleepers <= concurrency))
         Take(critical, work);
       if (work) {
-        // The port is only looked at for what completed in the meantime
+        // Non-blocking poll below harvests completions before running work.
       } else if (outstanding == 0 && ready == 0) {
         leave = true;
         if (--threads == 0)
@@ -343,7 +315,7 @@ void Engine::Run() {
         continue;
       const auto stream = static_cast<Stream*>(packet.ApcContext);
       stream->Completed(*this, packet.IoStatusBlock.Status, packet.IoStatusBlock.Information);
-      // What it had for being in flight
+      // Release the in-flight reference acquired before issuing the async I/O.
       stream->Drop();
     }
 
@@ -354,8 +326,7 @@ void Engine::Run() {
   }
 }
 
-// Takes note of what came of what the worker did. If that was a call for something that has another one to make
-// right away, that is what the worker does next.
+// Commit completed work; keep stepping the same actor if it has another immediate step.
 void Engine::Done(Critical& critical, Work& work) {
   if (const auto actor = work.actor.Get()) {
     actor->Commit(critical);
@@ -373,12 +344,12 @@ void Engine::Done(Critical& critical, Work& work) {
 }
 
 void Engine::Take(Critical& critical, Work& work) {
-  // What keeps the devices busy goes before what keeps the processors busy
+  // Prioritize I/O actor steps over CPU hashing to keep devices fed.
   while (const auto actor = steps.PopFront()) {
     --ready;
     actor->scheduled = false;
     Ref<Actor> keep{actor};
-    // What it had for being in the list
+    // Transfer list reference into keep.
     actor->Drop();
     actor->stepping = true;
     if (actor->Plan(critical)) {
@@ -391,7 +362,7 @@ void Engine::Take(Critical& critical, Work& work) {
   }
 
   if (const auto session = hashing.Front()) {
-    // The other sessions have their turn before it has another
+    // Round-robin hashing across sessions.
     hashing.Remove(session);
     session->hashable.Front()->Take(critical, work);
     if (!session->hashable.IsEmpty())
@@ -414,12 +385,11 @@ void Engine::Schedule(Critical&, Actor* actor) {
 
 void Engine::Abandon(NTSTATUS why) {
   Critical critical{*this};
-  // One was made in the meantime after all, which sees to everything
+  // Another thread spawned a worker in the meantime.
   if (threads != 0)
     return;
 
-  // The last worker only left when nothing was outstanding. So no worker ever got to what is outstanding now:
-  // nothing of it is open or in flight, and each path is where it was put when it was submitted.
+  // With zero workers running, no root can have open handles or in-flight I/O.
   for (auto session = sessions.Front(); session; session = sessions.After(session)) {
     std::vector<Ref<Root>> roots;
     for (const auto& [id, root] : session->roots)
@@ -428,7 +398,7 @@ void Engine::Abandon(NTSTATUS why) {
       root->Abandon(critical, why);
   }
 
-  // Nothing is left that a worker would be needed for, which is not tried for again then
+  // Clear queued steps so Settle() won't try spawning again.
   while (const auto actor = steps.PopFront()) {
     --ready;
     actor->scheduled = false;
@@ -454,7 +424,7 @@ Block* Pool::Take(Critical&, File* file, NTSTATUS& status) {
       return block;
     }
     delete block;
-    // Without any block there is none to wait for either
+    // Fail immediately if we couldn't allocate even a single block.
     if (_allocated == 0) {
       status = STATUS_NO_MEMORY;
       return nullptr;

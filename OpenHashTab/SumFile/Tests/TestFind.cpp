@@ -26,7 +26,7 @@ namespace {
   }
 
   TEST(Find, Words) {
-    // 128 bytes, which is the most that a digest can have
+    // 128 bytes (k_max_digest_size)
     const auto longest = k_sha512 + k_blake2b;
     Find("digest", k_sha256, k_sha256);
     Find("upper case", Upper(k_sha256), k_sha256);
@@ -50,7 +50,7 @@ namespace {
   }
 
   TEST(Find, Groups) {
-    // 128 bytes, which is the most that a digest can have
+    // 128 bytes (k_max_digest_size)
     const auto longest = k_sha512 + k_blake2b;
     Find("bytes", Groups(k_md5, 2), k_md5);
     Find("bytes, as gpg has them", Groups(Upper(k_md5).substr(0, 16), 2) + "  " + Groups(Upper(k_md5).substr(16), 2), k_md5);
@@ -91,7 +91,7 @@ namespace {
     Find("colons between more than bytes", "e3b0:c442:98fc:1c14 " + Groups(k_md5, 16, ":"), "d41d8cd98f00b204", "e9800998ecf8427e");
     Find("identifier with dashes", "550e8400-e29b-41d4-a716-446655440000", "550e8400", "446655440000");
 
-    // What is of another size or in the other case is not of the same digest
+    // Groups with different lengths or letter case don't merge.
     Find("digests of two sizes", "a.bin " + k_crc32_hello + " " + k_md5 + " " + k_sha1, k_crc32_hello, k_md5, k_sha1);
     Find("groups of two sizes", "e3b0c442 98fc " + Groups(k_md5, 2) + " d41d8cd9", "e3b0c442", k_md5, "d41d8cd9");
     Find("word of hex digits in front", "de " + k_sha256 + " be " + k_md5, k_sha256, k_md5);

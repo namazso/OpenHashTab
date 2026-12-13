@@ -21,7 +21,7 @@ using namespace sumfile;
 using namespace sumfile::detail;
 
 namespace {
-  // Dashes in at least two groups, which is what is between the titles of a table and its rows
+  // At least two whitespace-separated runs of '-' (table header underline).
   bool IsTableRule(const Text& text, Range line) {
     size_t groups = 0;
     for (auto i = line.begin; i < line.end;) {
@@ -42,7 +42,7 @@ namespace {
     return !range.Empty();
   }
 
-  // Adds the hex digits to those that the digest has already. Too many end up as one more than a digest can have.
+  // Appends hex digits, saturating digits at max + 1 on overflow.
   void AppendHex(const Text& text, Range range, Digest& digest, uint16_t& digits) {
     for (auto i = range.begin; i < range.end; ++i) {
       if (digits < 2 * k_max_digest_size) {
@@ -55,7 +55,7 @@ namespace {
     }
   }
 
-  // Which of the columns has the names, count if none does. One with the path is taken over one without.
+  // Returns the name column index (preferring Path over Name), or count if none.
   template <typename Kind>
   size_t FindNameColumn(size_t count, Kind&& kind) {
     auto name = count;
@@ -76,20 +76,17 @@ namespace {
     return false;
   }
 
-  // The fields of a line of a delimited file
+  // Splits one CSV/TSV line into fields with optional RFC-4180 quoting.
   struct Fields {
     const Text& text;
     Pos pos;
     Pos end;
     uint32_t delimiter;
     bool quotes;
-    // Whether there is another field after the one that was read last
     bool more{true};
-    // About the field that was read last
     bool quoted{};
     bool escaped{};
-    // Set if the line is not one of fields, because of a quote that does not end or has something after it
-    bool bad{};
+    bool bad{}; // malformed quotes
 
     Pos SkipPadding(Pos i) const {
       while (i < end && IsBlank(text[i]) && text[i] != delimiter)
@@ -209,8 +206,7 @@ bool detail::IsTruncated(const Text& text, Range name) {
 }
 
 bool TableGrammar::ReadHeader(const Text& text, Range titles, Range rule) {
-  // A column starts where the dashes under its title do. That is where its values start as well, except for
-  // numbers, which are aligned to the other side and of no interest.
+  // Column offsets come from the dash runs (right-aligned numeric columns are ignored).
   _count = 0;
   std::array<size_t, k_max_columns> dashes{};
   for (auto i = SkipBlanks(text, rule.begin, rule.end); i < rule.end;) {
@@ -224,7 +220,7 @@ bool TableGrammar::ReadHeader(const Text& text, Range titles, Range rule) {
     i = SkipBlanks(text, i, rule.end);
   }
 
-  // PowerShell has as many dashes as the title is long, 7z as the column is wide
+  // PowerShell underlines only the title text; 7z spans the full column width.
   auto as_titles = true;
   for (size_t i = 0; i < _count; ++i) {
     const auto begin = std::min(titles.begin + _columns[i].begin, titles.end);
@@ -235,7 +231,7 @@ bool TableGrammar::ReadHeader(const Text& text, Range titles, Range rule) {
   }
   const auto kind = [this](size_t i) { return _columns[i].kind; };
   _name = FindNameColumn(_count, kind);
-  // Of columns after that of the names there is no telling where they are in a line that goes on
+  // Only enable wrapping when no columns follow the name (wrapped offsets after names are ambiguous).
   _wraps = as_titles && _name + 1 >= _count;
   _has_row = false;
   return HasDigestColumn(_count, kind);
@@ -262,38 +258,35 @@ Line TableGrammar::Continue(const Text& text, Range line) {
       return Line::Unfit;
     made = Line::Part;
   }
-  // A name is broken at blanks where it has them, and they are not kept everywhere. So there is no telling how
-  // its lines go together again, and the row is left without it.
+  // Format-Table -Wrap discards whitespace at line breaks, so drop wrapped filenames.
   if (_name != _count && column_begin(_name) != end)
     _row_name = {};
   return made;
 }
 
 Line TableGrammar::Row(const Text& text, Range line, Out& out) {
-  // A line that goes on with the cells of the row before it has nothing in the first column
+  // Wrapped continuation lines leave the first column blank.
   const auto second = std::min(line.begin + _columns[1].begin, line.end);
   if (_wraps && _has_row && SkipBlanks(text, line.begin, second) == second)
     return Continue(text, line);
 
-  // If the row before turns out to be none, this one is still read, as it is not what is wrong
+  // Still parse this row even if flushing the previous one fails.
   const auto flushed = Flush(out);
   Cells cells;
 
-  // A name can be of any width, and of more bytes than characters. So the columns after it are not where the
-  // header has them, and are taken from the end of the line instead, a word for each.
+  // Columns after the name can shift due to variable/UTF-8 name widths, so peel them from the right.
   const auto end = SkipBlanksBack(text, line.begin, line.end);
   auto right = end;
   for (auto i = _name + 1; i < _count; ++i)
     right = SkipBlanksBack(text, line.begin, TokenBegin(text, line.begin, right));
 
-  // Where the column is, or after the cell before it if that one is wider than its column
+  // Clamp column start past any preceding cell that overflowed its column width.
   auto left = line.begin;
   const auto column_begin = [&](size_t i) { return std::clamp(line.begin + _columns[i].begin, left, right); };
 
   for (size_t i = 0; i < std::min(_name, _count); ++i) {
     const auto limit = i + 1 < _count ? column_begin(i + 1) : right;
     const auto token = SkipBlanks(text, column_begin(i), limit);
-    // Nothing in the column is an empty cell. Otherwise the cell is a word, which may go beyond the column.
     const Range cell{token, token == limit ? limit : TokenEnd(text, token, right)};
     if (!cells.Add(text, _columns[i].kind, i, cell))
       return Line::Unfit;
@@ -321,7 +314,7 @@ Line TableGrammar::Row(const Text& text, Range line, Out& out) {
   _has_row = true;
   if (!flushed)
     return Line::Unfit;
-  // 7z lists folders as well, with nothing where the digest goes
+  // Rows without digests (e.g. 7z folder rows) are valid non-entry lines.
   return cells.count ? Line::Part : Line::Aside;
 }
 
@@ -339,7 +332,7 @@ Line TableGrammar::Feed(const Text& text, Range line, Out& out) {
     _has_previous = true;
     return ++_outside <= k_max_outside ? Line::Aside : Line::Unfit;
   case Stage::Rows:
-    // The tables of PowerShell end at a blank line, and another one may follow
+    // PowerShell tables end on a blank line; another table may follow.
     if (r.Empty()) {
       _stage = Stage::Outside;
       _has_previous = false;
@@ -357,7 +350,7 @@ Line TableGrammar::Feed(const Text& text, Range line, Out& out) {
 }
 
 bool DelimitedGrammar::ReadHeader(const Text& text, Range line) {
-  // The delimiter is the one of these that the header has the most of
+  // Pick whichever candidate delimiter occurs most often outside quotes.
   static constexpr uint32_t k_delimiters[] = {',', ';', '\t', '|'};
   size_t most = 0;
   uint32_t delimiter = 0;
@@ -407,8 +400,7 @@ Line DelimitedGrammar::Row(const Text& text, Range line, Out& out) {
   while (fields.Next(field)) {
     if (column == _count)
       return Line::Unfit;
-    // A name in the last column has what is left of the line if that is not in quotes, so it may have the
-    // delimiter in it. This is what hashdeep counts on.
+    // Unquoted filename in the last column consumes the rest of the line (allows commas in hashdeep).
     if (column + 1 == _count && column == _name && fields.more && !fields.quoted) {
       field = Trim(text, {field.begin, line.end});
       fields.more = false;
@@ -432,16 +424,16 @@ Line DelimitedGrammar::Feed(const Text& text, Range line, Out& out) {
   if (r.Empty())
     return Line::Aside;
   if (StartsWith(text, r, "%%%%")) {
-    // hashdeep starts with "%%%% HASHDEEP-1.0", and has its header in "%%%% size,md5,sha256,filename"
+    // hashdeep banner ("%%%% HASHDEEP-1.0") and column header ("%%%% size,md5,sha256,filename").
     _plain = true;
     r = Trim(text, {r.begin + 4, r.end});
     return StartsWithNoCase(text, r, "hashdeep") || ReadHeader(text, r) ? Line::Aside : Line::Unfit;
   }
-  // "#TYPE ..." of Export-Csv, "## ..." of hashdeep
+  // Export-Csv "#TYPE ..." or hashdeep "## ..." comments.
   if (text[r.begin] == '#')
     return Line::Aside;
   if (_delimiter != 0)
     return Row(text, line, out);
-  // Not without the blanks around it, as a tab there is a delimiter
+  // Pass untrimmed line so leading/trailing tabs still count as delimiters.
   return ReadHeader(text, line) ? Line::Aside : Line::Unfit;
 }

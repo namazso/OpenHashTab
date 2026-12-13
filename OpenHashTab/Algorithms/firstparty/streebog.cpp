@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstring>
 
+// Streebog (GOST R 34.11-2012 / RFC 6986) using compile-time merged LPS lookup tables.
 namespace {
   using Block = std::array<uint64_t, 8>;
 
@@ -349,6 +350,7 @@ namespace {
      }
   };
 
+  // Combines the S-box (S), byte transpose (P), and linear matrix (L) into 8x256 lookup tables.
   constexpr auto k_tables = [] {
     std::array<std::array<uint64_t, 256>, 8> tables{};
     for (size_t column = 0; column < 8; ++column)
@@ -359,6 +361,7 @@ namespace {
     return tables;
   }();
 
+  // Applies X (a ^ b) followed by LPS; vectorization is disabled to avoid slow SIMD gathers.
   [[clang::noinline]] void Lps(Block& out, const Block& a, const Block& b) {
     Block in;
     for (size_t column = 0; column < 8; ++column)
@@ -385,6 +388,7 @@ namespace {
       h[i] ^= state[i] ^ key[i] ^ m[i];
   }
 
+  // 512-bit little-endian addition mod 2^512 for the bit counter and block checksum.
   void Add(Block& sum, const Block& value) {
     uint64_t carry = 0;
     for (size_t i = 0; i < 8; ++i) {
@@ -430,6 +434,7 @@ void Streebog::Update(const void* data, size_t size) {
   _buffered = size;
 }
 
+// Pad with 0x01 and zeros, absorb the final block, then compress the bit count and checksum.
 void Streebog::Finish(uint8_t* out) {
   std::memset(&_buffer[_buffered], 0, _buffer.size() - _buffered);
   _buffer[_buffered] = 1;

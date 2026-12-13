@@ -17,17 +17,17 @@
 #include "utl.h"
 
 namespace wnd {
-  // apparently you can get random WM_USER messages from malfunctioning other apps
+  // Guard against stray WM_USER messages from other windows/shell extensions.
   static constexpr auto k_user_magic_wparam = (WPARAM)0x1c725fcfdcbf5843;
 
   enum UserWindowMessages : UINT {
-    // There is something to take note of about the files that are found and hashed
     WM_USER_HASH_EVENTS = WM_USER,
     WM_USER_VT_FINISHED,
     WM_USER_UPDATE_CHECK_FINISHED,
     WM_USER_EXPORT_FINISHED
   };
 
+  // Runs fn on the Win32 threadpool (falling back inline on failure) and posts message when done.
   template <typename Fn>
   std::future<std::invoke_result_t<Fn>> RunInBackground(HWND hwnd, UINT message, Fn fn) {
     struct Task {
@@ -51,6 +51,7 @@ namespace wnd {
 
 #define MAKE_IDC_MEMBER(hwnd, name) HWND _hwnd_##name = GetDlgItem(hwnd, IDC_##name)
 
+  // Repositions and resizes dialog controls using the template's AFX_DIALOG_LAYOUT resource.
   class WindowLayoutAdapter {
     struct ItemInfo {
       HWND hwnd;
@@ -79,7 +80,7 @@ namespace wnd {
       }
 
       void Adjust(HDWP hdwp, LONG delta_x, LONG delta_y) const {
-        // some elements get angry at negative values
+        // Clamp to non-negative coordinates and sizes.
         const auto x = std::max(0l, original_x + delta_x * scale_x / 100);
         const auto y = std::max(0l, original_y + delta_y * scale_y / 100);
         const auto w = std::max(0l, original_w + delta_x * scale_w / 100);
@@ -101,7 +102,7 @@ namespace wnd {
       GetClientRect(parent, &rect);
       original_w = rect.right - rect.left;
       original_h = rect.bottom - rect.top;
-      // A version of 0, then four values for each control in the order of the template
+      // Resource layout: leading 0 version word, then (x, y, w, h) scale percentages per control.
       const auto layout = utl::GetResource(MAKEINTRESOURCEW(resid), L"AFX_DIALOG_LAYOUT");
       const std::span values{reinterpret_cast<const SHORT*>(layout.data()), layout.size() / sizeof(SHORT)};
       if (values.empty() || values[0] != 0)
@@ -125,11 +126,8 @@ namespace wnd {
     }
   };
 
-  // T should be a class handling a dialog, having implemented these:
-  //   T(HWND hDlg, void* user_param)
-  //     hDlg: the HWND of the dialog, guaranteed to be valid for the lifetime of the object
-  //     user_param: parameter passed to the function creating the dialog
-  //   INT_PTR DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam)
+  // Binds a Win32 DLGPROC to a C++ class with T(HWND, void* init_param) and DlgProc(...).
+  // Allocates T on WM_INITDIALOG and deletes it on WM_NCDESTROY.
   template <typename T>
   INT_PTR CALLBACK DlgProcClassBinder(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lParam) {
     T* p;
@@ -139,11 +137,11 @@ namespace wnd {
     } else {
       p = (T*)GetWindowLongPtrW(hDlg, GWLP_USERDATA);
     }
-    // there are some unimportant messages sent before WM_INITDIALOG
+    // Messages can arrive before WM_INITDIALOG.
     const INT_PTR ret = p ? p->DlgProc(uMsg, wParam, lParam) : (INT_PTR)FALSE;
     if (uMsg == WM_NCDESTROY) {
       delete p;
-      // even if we were to somehow receive messages after WM_NCDESTROY make sure we dont call invalid ptr
+      // Clear user data in case any message arrives after WM_NCDESTROY.
       SetWindowLongPtrW(hDlg, GWLP_USERDATA, 0);
     }
     return ret;
@@ -162,7 +160,7 @@ namespace wnd {
       const auto object = (PropPage*)ppsp->lParam;
       UINT ret = 1;
 
-      // The message may also be PSPCB_SI_INITDIALOG, which is far past these
+      // msg can also be PSPCB_SI_INITDIALOG (outside the 0..2 range).
       static constexpr const char* k_names[] = {"ADDREF", "RELEASE", "CREATE"};
       DebugMsg(
         "{} {} object {} ppsp {}\n",
@@ -190,28 +188,11 @@ namespace wnd {
     }
   } // namespace detail
 
-  // PropPage should have the following functions:
-  //   PropPage(args...)
-  //   AddRef(HWND hwnd, LPPROPSHEETPAGE ppsp);
-  //   Release(HWND hwnd, LPPROPSHEETPAGE ppsp);
-  //   Create(HWND hwnd, LPPROPSHEETPAGE ppsp);
-  //
-  // Dialog should have the functions described in DlgProcClassBinder. Additionally, dialog receives a Coordinator*
-  //   as lParam in it's constructor. A dialog may or may not get created for a property sheet during lifetime.
+  // Creates a property sheet page backed by PropPage (AddRef/Create/Release) and Dialog.
+  // Typical order: ADDREF -> CREATE -> [WM_INITDIALOG .. WM_NCDESTROY] -> RELEASE.
+  // The dialog messages are skipped if the user never opens this tab.
   template <typename PropPage, typename Dialog, typename... Args>
   HPROPSHEETPAGE MakePropPage(PROPSHEETPAGEW psp, Args&&... args) {
-    // Things are generally called in the following order:
-    // name           dlg   when
-    // -----------------------------------------------
-    // ADDREF         no    on opening properties
-    // CREATE         no    on opening properties
-    // *WM_INITDIALOG yes   on first click on sheet
-    // *WM_*          yes   window messages
-    // *WM_NCDESTROY  yes   on closing properties
-    // RELEASE        no    after properties closed
-    //
-    // Ones marked with * won't get called when the user never selects our prop sheet page
-
     const auto object = new PropPage(std::forward<Args>(args)...);
 
     psp.pfnDlgProc = &detail::DlgProc<Dialog>;
@@ -259,32 +240,33 @@ namespace wnd {
         , _message(message)
         , _conditions(conditions) {}
 
-    // What the handler returned, if the message is one for it
     std::optional<INT_PTR> TryRoute(T* c, UINT message, WPARAM wparam, LPARAM lparam) const {
       if (message != _message)
         return std::nullopt;
+      // WM_NOTIFY docs say wParam isn't guaranteed to match idFrom.
       if (message == WM_NOTIFY)
-        wparam = reinterpret_cast<LPNMHDR>(lparam)->idFrom; // this is stupid, but WM_NOTIFY docs say this wParam cannot be trusted
+        wparam = reinterpret_cast<LPNMHDR>(lparam)->idFrom;
       if (_conditions & Match_l && lparam != _lparam)
         return std::nullopt;
       if (_conditions & Match_wl && LOWORD(wparam) != LOWORD(_wparam))
         return std::nullopt;
       if (_conditions & Match_wh && HIWORD(wparam) != HIWORD(_wparam))
         return std::nullopt;
-      if (_conditions & Match_w && wparam != _wparam) // on 64 bit lo+hi doesnt mean exact match
+      // Full WPARAM compare (LOWORD + HIWORD only checks low 32 bits on x64).
+      if (_conditions & Match_w && wparam != _wparam)
         return std::nullopt;
       return (c->*_fn)(message, wparam, lparam);
     }
   };
 
-  // A top level window from the template of a dialog that is a child, like that of a property page
+  // Creates a top-level resizable dialog from a child dialog template (such as a property page).
   inline HWND CreateDialogFromChildDialogResourceParam(
     _In_ LPCWSTR template_name,
     _In_opt_ HWND parent,
     _In_opt_ DLGPROC dialog_func,
     _In_ LPARAM init_param
   ) {
-    // The start of a DLGTEMPLATEEX, which the SDK does not declare
+    // Prefix of DLGTEMPLATEEX (not defined in Windows SDK headers).
     struct DialogTemplateEx {
       WORD dlgVer;
       WORD signature;
@@ -297,7 +279,7 @@ namespace wnd {
     if (resource.empty())
       return nullptr;
 
-    // The styles are changed in a copy, as resources are read only
+    // Patch styles in a writable copy of the read-only resource.
     const auto copy = std::make_unique_for_overwrite<std::byte[]>(resource.size());
     std::ranges::copy(resource, copy.get());
     const auto dialog = reinterpret_cast<DLGTEMPLATE*>(copy.get());

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstring>
 
+// BLAKE2sp (8-lane parallel BLAKE2s) with transposed lane state for SIMD vectorization.
 namespace {
   constexpr size_t k_depth = 2;
 
@@ -35,6 +36,7 @@ namespace {
   template <size_t N>
   using State = std::array<std::array<uint32_t, N>, 8>;
 
+  // XORs the BLAKE2sp parameter block into the IV for leaf (depth 0) or root (depth 1) nodes.
   template <size_t N>
   State<N> MakeState(size_t node_depth) {
     State<N> h;
@@ -65,6 +67,7 @@ namespace {
     b = Rotr(b ^ c, 7);
   }
 
+  // Compresses N lanes in parallel (N = 8 for full stripes, N = 1 for leaf tails and root).
   template <size_t N>
   void Compress(State<N>& h, const uint8_t* blocks, uint64_t counter, bool last_block, bool last_node) {
     using Lanes = uint32_t __attribute__((vector_size(N * sizeof(uint32_t))));
@@ -114,6 +117,8 @@ Blake2sp::Blake2sp()
 void Blake2sp::Update(const void* data, size_t size) {
   auto in = static_cast<const uint8_t*>(data);
 
+  // Only compress a stripe once every lane is guaranteed to have more data following it;
+  // otherwise a lane's block here is its last and must be finalized in Finish().
   while (_buffered + size > _buffer.size() - k_block_size) {
     const size_t take = k_stripe_size - std::min(_buffered, k_stripe_size);
     const uint8_t* stripe = in;
@@ -154,6 +159,7 @@ void Blake2sp::Finish(uint8_t* out) {
     std::memcpy(&digests[lane * k_digest_size], h.data(), k_digest_size);
   }
 
+  // Hash the concatenated leaf digests in the root node (depth 1).
   State<1> root = MakeState<1>(1);
   for (size_t offset = 0; offset < digests.size(); offset += k_block_size) {
     const bool last = offset + k_block_size == digests.size();

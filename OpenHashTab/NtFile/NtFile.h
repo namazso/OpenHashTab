@@ -25,13 +25,10 @@
 #include <string_view>
 #include <type_traits>
 
-// The one type of the native API that is needed to use this. Its headers are kept out of here, as phnt does not
-// compile where _WIN32_WINNT is set to a Windows older than the SDK, which those who use this may do.
+// Keep phnt out of this header: it won't compile if callers set _WIN32_WINNT older than the SDK.
 typedef _Return_type_success_(return >= 0) LONG NTSTATUS;
 
-// Files by the paths and the calls of the kernel. Unlike those of Win32, the paths have one form, no limit of
-// MAX_PATH, and nothing in them is reinterpreted on the way. Paths of other kinds become NT paths where they come
-// in, and Win32 paths again where they are shown.
+// Native NT path and file wrappers, avoiding MAX_PATH limits and Win32 path mangling.
 namespace nt {
   struct HandleCloser {
     static void operator()(HANDLE handle);
@@ -39,18 +36,15 @@ namespace nt {
 
   using Handle = std::unique_ptr<void, HandleCloser>;
 
-  // An absolute path like \??\C:\Windows\notepad.exe or \??\UNC\server\share\file. It starts with a volume and the
-  // backslash of its root directory. The names after that have one backslash between them and none at the end,
-  // and none of them is . or .. either.
-  //
-  // Paths compare as they are written. Those of what exists are the same for the same file once the names in them
-  // are the ones their directories have, see Directory::RealName.
+  // Normalized absolute NT path (e.g. \??\C:\dir\file or \??\UNC\server\share\file): no "." or ".."
+  // components and no trailing backslash except on volume roots. Comparisons are case-sensitive;
+  // use Directory::RealName to match on-disk casing.
   class Path {
     std::wstring _path;
-    // Of the volume and the backslash after it
+    // Length of the volume prefix including the root backslash.
     size_t _root_size{};
 
-    // Takes what is after \??\, which the root directory of a volume may be missing its backslash in
+    // Parses the part after \??\; a volume root may omit its trailing backslash.
     static NTSTATUS FromDevicePath(std::wstring_view device_path, Path& path);
 
     void Append(std::wstring_view name);
@@ -59,37 +53,31 @@ namespace nt {
   public:
     Path() = default;
 
-    // Converts a path the way Win32 would open it: one that is relative is so to the current directory, and
-    // one with the \\?\ prefix is taken as it is.
+    // Converts a Win32 path (relative to CWD, or verbatim if prefixed with \\?\).
     static NTSTATUS FromWin32(std::wstring_view win32, Path& path);
 
-    // The path that a Win32 path stands for with this directory as the current one, which is what a path in a
-    // file is to be relative to. It does not depend on the current directory of the process, and a name like NUL
-    // on a drive is the file of that name instead of the device.
+    // Resolves a Win32 path against this directory instead of the process CWD.
+    // DOS device names like NUL are treated as regular filenames, not devices.
     NTSTATUS Resolve(std::wstring_view name, Path& path) const;
 
-    // For showing, and for the parts of Windows that take no other kind of path
     [[nodiscard]] std::wstring ToWin32() const;
 
     [[nodiscard]] bool IsEmpty() const { return _path.empty(); }
 
-    // Whether this is the root directory of a volume, which has neither a parent nor a name
     [[nodiscard]] bool IsRoot() const { return _path.size() == _root_size; }
 
-    // The root directory of the volume that this is on
     [[nodiscard]] Path Root() const;
 
-    // Of a root this is the root
+    // Returns *this if already at a volume root.
     [[nodiscard]] Path Parent() const;
 
     [[nodiscard]] std::wstring_view Name() const;
 
-    // The path of what the directory at this path has under the name
     [[nodiscard]] Path operator/(std::wstring_view name) const;
 
     Path& operator/=(std::wstring_view name);
 
-    // What is to be appended to the path of the directory to get to this path, if it is below the directory
+    // Returns the suffix under directory, or nullopt if this path is not strictly inside it.
     [[nodiscard]] std::optional<std::wstring_view> RelativeTo(const Path& directory) const;
 
     [[nodiscard]] const std::wstring& String() const { return _path; }
@@ -97,23 +85,20 @@ namespace nt {
     bool operator==(const Path& other) const { return _path == other._path; }
   };
 
-  // What a directory has for one of the files in it
   struct Entry {
     std::wstring_view name;
     ULONG attributes{};
-    // 0 if it is no reparse point
     ULONG reparse_tag{};
     uint64_t size{};
-    // What the file system tells the file by whatever its name is, which is not all of them do
+    // 0 if the filesystem does not provide file IDs.
     uint64_t file_id{};
-    // As a FILETIME
+    // Windows FILETIME.
     int64_t creation_time{};
 
     [[nodiscard]] bool IsDirectory() const { return (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0; }
 
-    // Whether this only stands for something that is elsewhere, like a junction or a symbolic link. The other
-    // reparse points, such as the placeholders of cloud files, are what they look like. One that the file system
-    // does not tell the kind of is taken for a link, as going into a link to a directory may never end.
+    // True for name-surrogate reparse points (junctions, symlinks) rather than cloud placeholders.
+    // Unknown tags (0) are treated as links to avoid infinite recursion on directory cycles.
     [[nodiscard]] bool IsLink() const {
       return (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0 && (reparse_tag == 0 || IsReparseTagNameSurrogate(reparse_tag));
     }
@@ -121,11 +106,9 @@ namespace nt {
 
   using EntryCallback = void(void* context, const Entry& entry);
 
-  // Goes through what a directory returned when it was queried for FileIdFullDirectoryInformation, or for
-  // FileFullDirectoryInformation if it is without ids, as not every file system has the former. Calls back for
-  // every entry but . and .. up to one that is not as it has to be. The entries are written by the file system,
-  // which may be one on the other end of a network, so nothing about them is taken for granted: they are within
-  // the buffer, and their names are ones that a file can have, so that they are safe to open.
+  // Parses a FileIdFullDirectoryInformation (with_ids) or FileFullDirectoryInformation buffer,
+  // invoking callback for each entry except "." and "..". Validates bounds, alignment, and names
+  // since the buffer may come from an untrusted network filesystem.
   NTSTATUS ReadEntries(std::span<const std::byte> buffer, bool with_ids, EntryCallback* callback, void* context);
 
   template <typename Fn>
@@ -139,9 +122,8 @@ namespace nt {
     );
   }
 
-  // A directory that is kept open to be asked for the names that it has for what is in it.
-  //
-  // A directory that can not be opened still stands for its path.
+  // Open directory handle used to look up canonical on-disk filenames.
+  // Still tracks its path even if the handle could not be opened.
   class Directory {
     Path _path;
     Handle _handle;
@@ -149,18 +131,17 @@ namespace nt {
   public:
     explicit Directory(Path path);
 
-    // Opened by the name alone instead of through all the directories above once more, if the parent is open
+    // Opens relative to parent's handle when open, avoiding full path traversal.
     Directory(const Directory& parent, std::wstring_view name);
 
     [[nodiscard]] const Path& GetPath() const { return _path; }
 
     [[nodiscard]] bool IsOpen() const { return _handle != nullptr; }
 
-    // The name that the directory has a file under, for one that may be its short name or in another case. A
-    // name that is not found is returned as it is, which all are if the directory is not open.
+    // Resolves a case-mismatched or 8.3 short name to its on-disk name, or returns name unchanged.
     [[nodiscard]] std::wstring RealName(std::wstring_view name) const;
   };
 
-  // Writes a file, in place of the one that may be there
+  // Creates or overwrites a file with data.
   NTSTATUS WriteFile(const Path& path, std::span<const std::byte> data);
 } // namespace nt

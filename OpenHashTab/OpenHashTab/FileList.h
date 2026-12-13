@@ -19,36 +19,28 @@
 #include <NtFile.h>
 
 struct FileListOptions {
-  // Take what the sumfiles next to a file have for it as its expected hashes
+  // Load expected hashes from sidecar sumfiles (e.g. foo.bin.sha256).
   bool look_for_sumfiles{};
-
-  // List a sumfile as well as the files that it lists
+  // Include the sumfile itself when hashing its listed files.
   bool hash_sumfile_too{};
-
-  // Hash what a sumfile lists with nothing but what the sumfile is of
+  // Use only the sumfile's algorithm instead of all enabled algorithms.
   bool sumfile_algorithm_only{};
 };
 
-// The files to hash for the paths that were asked for, and what came of hashing them: the files among the paths and
-// all that is in the directories among them, or the files that it lists if it is a single sumfile.
-//
-// Finding, reading and hashing them is done by the engine, which this hands the paths to. What it has to tell is
-// taken note of by Process, to be called when the session says that there is something. Nothing here waits.
+// Collects files to hash from input paths or a single sumfile and tracks their results.
+// Drives an async HashEngine session; call Process() when notified to drain events without blocking.
 class FileList {
 public:
   struct ExpectedHash {
     std::vector<uint8_t> hash;
-
-    // Index of the algorithm that the sumfile says the hash is of. If it is -1 the sumfile does not say, and we'll
-    // try to figure out which algorithm the hash belongs to.
+    // Algorithm index specified by the sumfile, or -1 if unspecified (matched by digest length).
     int algorithm{-1};
   };
 
   class File {
     friend class FileList;
 
-    // What the items of a list view have of a file and one of its algorithms: where the index of the algorithm
-    // is in here. It tells both, as that is at as many bytes from the start as the index says.
+    // Each slot stores its own index so &slot encodes both (File*, algorithm) as an LPARAM.
     uint8_t _lparam_idx[HashAlgorithm::k_count];
 
     nt::Path _path;
@@ -77,54 +69,42 @@ public:
       return {CONTAINING_RECORD(lp - *lp, const File, _lparam_idx), *lp};
     }
 
-    // What the file is shown as: its path relative to the base of the list, or its Win32 path if it is not below
-    // that
+    // Path relative to GetBase(), or full Win32 path if outside the base directory.
     const std::wstring& GetDisplayName() const { return _name; }
 
-    // Why there are no hashes, if there are none
     DWORD GetError() const;
 
     uint64_t GetSize() const { return _size; }
 
     FILETIME GetCreationTime() const;
 
-    // Empty for an algorithm that the file was not hashed with
+    // Empty if the file was not hashed with this algorithm.
     std::span<const uint8_t> GetHash(size_t algorithm) const { return _digests[algorithm]; }
 
     const std::vector<ExpectedHash>& GetExpectedHashes() const { return _expected_hashes; }
 
-    // Index of the algorithm whose hash is one of those expected, or one of the states above
+    // Matching algorithm index, or MatchState_None / MatchState_Mismatch.
     int GetMatchState() const { return _match_state; }
   };
 
 private:
-  // What was handed to the engine
   struct Submitted {
     enum class Kind : uint8_t {
-      // A path that was asked for
-      Input,
-      // A file that the sumfile lists
-      Listed,
-      // A sumfile that may have the hashes of a file
-      Sumfile,
-      // Nothing that comes of it is of any concern anymore
-      Dropped,
+      Input,   // User-provided path
+      Listed,  // File referenced by a sumfile
+      Sumfile, // Sidecar sumfile for expected hashes
+      Dropped, // Cancelled/ignored submission
     };
 
     Kind kind{};
-    // Whether the engine told what the path is of
     bool located{};
-    // Of what the sumfile lists: what it has for it
     std::vector<ExpectedHash> expected;
-    // Of a sumfile: the index of what is listed for the file that it is of
+    // Target index in _files for Kind::Sumfile.
     size_t file{};
   };
 
-  // A file that the engine found
   struct Found {
-    // The index of what is listed for it
     size_t file;
-    // The size that it was found with
     uint64_t size;
   };
 
@@ -133,29 +113,26 @@ private:
   engine::Session _session;
   std::vector<engine::Event> _events;
 
-  // What was handed to the engine, by what the engine calls it
   std::unordered_map<engine::ItemId, Submitted> _submitted;
   uint64_t _submissions{};
-  // The files that the engine found and is not through with, by what it calls them. Those that nothing is listed
-  // for are of no concern.
+  // In-flight discovered files keyed by engine ItemId.
   std::unordered_map<engine::ItemId, Found> _items;
 
   std::deque<File> _files;
-  // What is listed, by its path, as a file is listed once however often it comes up
+  // Deduplicates files by canonical path.
   std::unordered_map<std::wstring, size_t> _by_path;
 
-  // For telling which file a sumfile in a directory is of: the files that were found in directories by their
-  // paths in upper case, and the sumfiles that were found before the file they may be of
+  // Uppercase path -> file index and deferred sidecar sumfiles for directory scans.
   std::unordered_map<std::wstring, size_t> _found;
   std::unordered_map<std::wstring, std::vector<nt::Path>> _sumfiles_of;
 
-  // A single path is looked at for being a sumfile before anything is listed for it
+  // Single-input mode buffers the file until Finish checks whether it is a sumfile.
   bool _single{};
   engine::ItemId _single_item{};
   nt::Path _single_path;
   engine::FileDiscovered _single_discovered;
 
-  // Of the paths that were asked for, by the names that the file system has
+  // Resolved input paths used to compute _base.
   std::vector<nt::Path> _inputs;
 
   int _sumfile_type{-2};
@@ -179,7 +156,6 @@ private:
   void Finish();
 
 public:
-  // The session is what tells that there is something for Process to take note of
   FileList(
     std::span<const nt::Path> paths,
     const FileListOptions& options,
@@ -187,31 +163,27 @@ public:
     engine::Session session
   );
 
-  // Takes note of what the engine has to tell. Whether everything is finished is returned, which is when the
-  // files are as they stay.
+  // Drains pending engine events. Returns true once all work has finished.
   bool Process();
 
-  // Gives up on what is not hashed yet, which is then finished as cancelled. Does not wait for that.
+  // Cancels remaining files without waiting for them to finish.
   void Cancel();
 
-  // No more is to come. What there is by then stays as it is.
+  // Stops the session immediately and finalizes results with whatever completed.
   void Close();
 
   bool IsFinished() const { return _finished; }
 
-  // How much of what was found so far is hashed, of the resolution
   unsigned GetProgress(unsigned resolution) const;
 
   const std::deque<File>& GetFiles() const { return _files; }
 
-  // What the files are hashed with, which is more than was asked for if a sumfile is of something else
+  // Effective algorithm selection (may include extras required by a sumfile).
   const HashAlgorithm::Selection& GetAlgorithms() const { return _algorithms; }
 
-  // -2: not sumfile
-  // -1: unknown sumfile
-  // 0+: a sumfile belonging to the algorithm given
+  // -2: not a sumfile, -1: generic sumfile, >= 0: algorithm index from extension.
   int GetSumfileType() const { return _sumfile_type; }
 
-  // The directory that all of the files are in. Empty if there is none, as for files of more than one drive.
+  // Common parent directory of all inputs, or empty if they span multiple roots.
   const nt::Path& GetBase() const { return _base; }
 };

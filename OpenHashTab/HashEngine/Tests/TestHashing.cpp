@@ -28,7 +28,6 @@ namespace {
     return algorithms;
   }
 
-  // The only file of a run, if it is one that was hashed
   const Run::File* Only(const Run& run) {
     EXPECT_EQ(run.files.size(), 1) << "one file";
     EXPECT_EQ(run.violations, 0) << "as events are to be";
@@ -75,7 +74,6 @@ namespace {
     EXPECT_FALSE(file->result.content) << "no content";
   }
 
-  // Files of sizes around those of the blocks they are read in, with all algorithms
   TEST_F(Hashing, Sizes) {
     constexpr size_t k_block = 4096;
     Tune([](engine::Tuning& tuning) {
@@ -199,12 +197,12 @@ namespace {
     EXPECT_EQ(engine::GetStatistics().reads, before.reads) << "nothing asked for: nothing read";
   }
 
-  // A file that changes after it was found in its directory is hashed as it is when it is opened
+  // Verifies a file resized between discovery and open is hashed with its new size.
   TEST_F(Hashing, ChangedSize) {
     Tune([](engine::Tuning& tuning) {
       tuning.block_size = 4096;
       tuning.read_ahead = 1;
-      // One at a time, so that the second file is not opened before the first one is read
+      // Serialize streams so file B isn't opened before file A starts hashing.
       for (auto& limits : tuning.devices)
         limits.streams = 1;
     });
@@ -234,7 +232,6 @@ namespace {
     EXPECT_TRUE(HasDigest(file->result.digests, HashAlgorithm::Sha256, grown)) << "changed size: hashed as it is";
   }
 
-  // A part of a file that someone else has locked can not be read
   TEST_F(Hashing, LockedRange) {
     constexpr size_t k_block = 4096;
     Tune([](engine::Tuning& tuning) {
@@ -270,9 +267,7 @@ namespace {
     CloseHandle(locker);
   }
 
-  // The file system of the pipes answers at once, so asking it is over by the time the call returns. That is the
-  // other way for an operation to end than the one that the files on a disk take here. Nothing is asked of the
-  // pipes themselves, which are not opened then.
+  // Named pipe directory queries complete synchronously, exercising the non-IOCP completion path.
   TEST_F(Hashing, Immediate) {
     nt::Path pipes;
     EXPECT_STATUS_EQ(nt::Path::FromWin32(L"\\\\.\\pipe\\", pipes), STATUS_SUCCESS) << "the path of the pipes";

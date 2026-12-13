@@ -43,7 +43,7 @@ extern "C" {
 
 #include <xxhash.h>
 
-// An algorithm is a class with k_digest_size, Update() and Finish(). The first party ones are that already.
+// Wrappers expose k_digest_size, Update(), and Finish(); first-party hashers already match.
 
 template <std::unsigned_integral T>
 void StoreBigEndian(uint8_t* out, T value) {
@@ -103,6 +103,8 @@ public:
 using Crc32Hash = CrcHash<uint32_t, &Crc32>;
 using Crc64Hash = CrcHash<uint64_t, &Crc64>;
 
+// eD2k hashes 9500 KiB chunks with MD4, then MD4-hashes the chunk digests.
+// ExtraNullVersion appends an empty-chunk MD4 when the size is an exact chunk multiple.
 template <bool ExtraNullVersion>
 class Ed2kHash {
   MD4_CTX current_chunk{};
@@ -279,12 +281,12 @@ public:
   static constexpr size_t k_digest_size = Bits / 8;
 
   Sha3Hash() {
-    // The capacity is twice the size of the digest, and the rate is the rest of the 1600 bits of state
+    // SHA-3 sponge: capacity is 2 * Bits, rate fills the remaining 1600-bit state.
     Keccak_HashInitialize(&ctx, 1600 - 2 * Bits, 2 * Bits, Bits, 0x06);
   }
 
   void Update(const void* data, size_t size) {
-    // The size is taken in bits, which that of a large buffer does not fit in
+    // Keccak_HashUpdate takes a bit length, so chunk large buffers to avoid size_t overflow.
     constexpr auto k_max_size = std::numeric_limits<size_t>::max() / 8;
 
     auto bytes = (const BitSequence*)data;
@@ -339,7 +341,7 @@ constexpr HashAlgorithm Algorithm(
   std::span<const char* const> extensions,
   const char* sumfile_prefix = ""
 ) {
-  // The memory of the state is freed without destroying it
+  // Hasher frees raw state memory without running destructors.
   static_assert(std::is_trivially_destructible_v<T>);
 
   return {
@@ -357,7 +359,7 @@ constexpr HashAlgorithm Algorithm(
   };
 }
 
-// these are what I found with a quick FTP search
+// Widely used sumfile extensions.
 constexpr const char* k_crc32_extensions[] = {"crc32", "sfv"};
 constexpr const char* k_md5_extensions[] = {"md5", "md5sum", "md5sums"};
 constexpr const char* k_ripemd160_extensions[] = {"ripemd160", "ripemd160sum"};
@@ -368,7 +370,7 @@ constexpr const char* k_sha384_extensions[] = {"sha384", "sha384sum", "sha384sum
 constexpr const char* k_sha512_extensions[] = {"sha512", "sha512sum", "sha512sums"};
 constexpr const char* k_sha3_512_extensions[] = {"sha3", "sha3-512", "sha3sum", "sha3sums"};
 
-// i made these up so people don't complain about default filenames
+// Less standard extensions included so each algorithm has a default save extension.
 constexpr const char* k_sha3_224_extensions[] = {"sha3-224"};
 constexpr const char* k_sha3_256_extensions[] = {"sha3-256"};
 constexpr const char* k_sha3_384_extensions[] = {"sha3-384"};
@@ -422,7 +424,7 @@ constexpr HashAlgorithm k_algorithms[] = {
   Algorithm<QuickXorHash>(HashAlgorithm::QuickXor, "QuickXorHash", false, k_quickxorhash_extensions),
 };
 
-// The table is indexed by id
+// Table order must match HashAlgorithm::Id.
 static_assert(std::size(k_algorithms) == HashAlgorithm::k_count);
 static_assert(std::ranges::all_of(k_algorithms, [](const HashAlgorithm& algorithm) {
   return &algorithm == &k_algorithms[algorithm.id] && algorithm.digest_size <= HashAlgorithm::k_max_digest_size;

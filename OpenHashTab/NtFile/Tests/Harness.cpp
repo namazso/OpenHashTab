@@ -23,7 +23,7 @@ using namespace test;
 namespace {
   constexpr std::wstring_view k_verbatim = L"\\\\?\\";
 
-  // Links are removed instead of what they lead to
+  // Removes a directory tree without following reparse points.
   void Remove(const std::wstring& win32) {
     WIN32_FIND_DATAW data;
     const auto find = FindFirstFileW((win32 + L"\\*").c_str(), &data);
@@ -59,8 +59,7 @@ testing::AssertionResult test::StatusEq(const char* got_text, const char* wanted
 }
 
 Scratch::Scratch() {
-  // The directory for temporary files may be given by its short names, which would not be the names that the
-  // file system has for what is made in it
+  // Expand any 8.3 short names in %TEMP% so paths match on-disk names.
   wchar_t temp[MAX_PATH + 1];
   wchar_t temp_long[MAX_PATH + 1];
   if (!GetTempPathW(MAX_PATH + 1, temp) || !GetLongPathNameW(temp, temp_long, MAX_PATH + 1)) {
@@ -106,7 +105,7 @@ void Scratch::MakeFile(std::wstring_view name, std::string_view content) const {
 }
 
 bool Scratch::MakeLink(std::wstring_view name, std::wstring_view target, const wchar_t* kind) const {
-  // mklink is a part of cmd, which takes no \\?\ paths
+  // cmd's mklink does not accept \\?\ paths.
   const auto command = std::wstring{L"mklink "} + kind + L" \"" + _win32 + L'\\' + std::wstring{name}
                        + L"\" \"" + _win32 + L'\\' + std::wstring{target} + L"\" >nul 2>&1";
   return _wsystem(command.c_str()) == 0;

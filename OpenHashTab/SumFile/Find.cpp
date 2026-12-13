@@ -19,8 +19,7 @@ using namespace sumfile;
 using namespace sumfile::detail;
 
 namespace {
-  // Of the shortest digest
-  constexpr size_t k_min_digits = 8;
+  constexpr size_t k_min_digits = 8; // 4 bytes
 
   constexpr bool IsWordChar(uint32_t c) {
     return IsAlnum(c) || c == '_';
@@ -28,8 +27,7 @@ namespace {
 
   struct Word {
     Pos end{};
-    // Hex digits, an even number of them and the letters in one case, so that it may be bytes of a digest
-    bool hex{true};
+    bool hex{true}; // even-length hex digits in uniform case
     bool lower{};
     bool upper{};
   };
@@ -46,8 +44,7 @@ namespace {
     return word;
   }
 
-  // Between two groups of a digest are spaces, or a colon or a dash if the groups are single bytes. Returns the end
-  // of that if it is at i, otherwise i.
+  // Skips a group separator (spaces, or ':'/'-' for single-byte groups); returns i if none.
   Pos SkipGap(const Text& text, Pos i, size_t group_size) {
     auto next = i;
     while (next < text.Size() && text[next] == ' ')
@@ -61,7 +58,7 @@ namespace {
 void sumfile::FindDigests(std::span<const uint8_t> data, Encoding encoding, DigestCallback* callback, void* context) {
   const Text text{data, encoding};
 
-  // The range is groups and what is between them. Nothing is reported if that is more than a digest can be.
+  // Decodes hex digits in range (skipping separators) and invokes callback unless over max size.
   const auto report = [&](Range range) {
     Digest digest;
     size_t digits = 0;
@@ -90,8 +87,7 @@ void sumfile::FindDigests(std::span<const uint8_t> data, Encoding encoding, Dige
       continue;
     }
 
-    // The groups of a digest are of one size and in one case. That mostly tells them from what is next to them:
-    // another digest, or a word that happens to be made of hex digits.
+    // Extend across consecutive hex words of the same size and letter case.
     const auto group_size = first.end - i;
     Range run{i, first.end};
     size_t groups = 1;
@@ -110,8 +106,7 @@ void sumfile::FindDigests(std::span<const uint8_t> data, Encoding encoding, Dige
       upper = upper || word.upper;
     }
 
-    // Only the first word is given up on if the run is too short. One of the others may begin a run of groups
-    // that could not go with it, as the digits in "ab 12 EF 01 23" do.
+    // Advance past only the first word; later digit-only groups might start a valid run (e.g. "ab 12 EF 01 23").
     if (groups * group_size < k_min_digits) {
       i = first.end;
       continue;

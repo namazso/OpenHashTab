@@ -63,7 +63,7 @@ namespace {
     Accept("subresource integrity", "sha256-" + k_sha256_base64 + "\n", Format::Digests, Sum{"", A::Sha256, k_sha256});
     Accept("base32", k_sha1_base32 + "\n", Format::Digests, Sum{"", A::Unknown, k_sha1});
     Accept("base64", k_sha512_base64 + "\n", Format::Digests, Sum{"", A::Unknown, k_sha512});
-    // This is a property just as well, and those come first
+    // Matches both Properties and Digests; Properties has higher priority.
     Accept("algorithm and colon", "sha256:" + k_sha256 + "\n", Format::Properties, Sum{"", A::Sha256, k_sha256});
 
     Reject("word", "hello\n");
@@ -117,7 +117,7 @@ namespace {
       Sum{"b.txt", A::Sha1, k_sha1}
     );
     Accept("without its last line", "SHA256 hash of a.txt:\n" + k_sha256 + "\n", Format::CertUtil, Sum{"a.txt", A::Sha256, k_sha256});
-    // A listing as well, up to an entry at its end that is none
+    // Valid CertUtil; Listing rejects it because the trailing "CertUtil:" entry is incomplete.
     Accept("last line with digits", "a-b:\nd8384acd\nCertUtil: 84acd\n", Format::CertUtil, Sum{"", A::Unknown, "d8384acd"});
     Reject("digest of another algorithm", "MD5 hash of a.txt:\n" + k_sha1 + "\n" + done);
     Reject("no digest", "MD5 hash of a.txt:\n" + done);

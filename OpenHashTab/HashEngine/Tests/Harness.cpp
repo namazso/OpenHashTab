@@ -24,15 +24,13 @@
 using namespace test;
 
 namespace {
-  // What the engine of the tests goes by right now
   engine::Tuning s_tuning = engine::DefaultTuning();
 
-  // Scratch directories made so far, so that each has a name of its own
   unsigned s_scratches;
 
   constexpr std::wstring_view k_verbatim = L"\\\\?\\";
 
-  // Links are removed instead of what they lead to
+  // Deletes directory junctions/symlinks directly without traversing into targets.
   void Remove(const std::wstring& win32) {
     WIN32_FIND_DATAW data;
     const auto find = FindFirstFileW((win32 + L"\\*").c_str(), &data);
@@ -54,7 +52,6 @@ namespace {
     RemoveDirectoryW(win32.c_str());
   }
 
-  // What the tests leave of the engine
   class EngineEnds : public testing::Environment {
     void TearDown() override { EXPECT_TRUE(WaitForEngineToEnd()) << "the engine ends at the end"; }
   };
@@ -82,8 +79,7 @@ testing::AssertionResult test::StatusEq(const char* got_text, const char* wanted
 }
 
 Scratch::Scratch() {
-  // The directory for temporary files may be given by its short names, which would not be the names that the
-  // file system has for what is made in it
+  // Expand short names so scratch paths match canonical filesystem names.
   wchar_t temp[MAX_PATH + 1];
   wchar_t temp_long[MAX_PATH + 1];
   if (!GetTempPathW(MAX_PATH + 1, temp) || !GetLongPathNameW(temp, temp_long, MAX_PATH + 1)) {
@@ -129,7 +125,7 @@ void Scratch::MakeFile(std::wstring_view name, std::string_view content) const {
   EXPECT_NE(file, INVALID_HANDLE_VALUE) << "making a file";
   if (file == INVALID_HANDLE_VALUE)
     return;
-  // A write takes its size in 32 bits
+  // WriteFile takes a 32-bit length.
   for (const auto part : content | std::views::chunk(1 << 30)) {
     const auto size = static_cast<DWORD>(part.size());
     DWORD written = 0;
@@ -142,7 +138,7 @@ void Scratch::MakeFile(std::wstring_view name, std::string_view content) const {
 }
 
 bool Scratch::MakeLink(std::wstring_view name, std::wstring_view target, const wchar_t* kind) const {
-  // mklink is a part of cmd, which takes no \\?\ paths
+  // cmd's mklink does not accept \\?\ paths.
   const auto command = std::wstring{L"mklink "} + kind + L" \"" + _win32 + L'\\' + std::wstring{name}
                        + L"\" \"" + _win32 + L'\\' + std::wstring{target} + L"\" >nul 2>&1";
   return _wsystem(command.c_str()) == 0;
@@ -268,7 +264,7 @@ bool Run::Pump() {
     more = session.Drain(_batch);
     for (const auto& event : _batch) {
       Note(event);
-      // What is submitted on an event is not covered by an idle from before
+      // Ignore stale SessionIdle from before subsequent Submit() calls.
       if (const auto idle = std::get_if<engine::SessionIdle>(&event); idle && idle->submissions == _submissions)
         _idle = true;
       if (on_event)
@@ -305,7 +301,6 @@ void Run::Note(const engine::Event& event) {
       ++violations;
     if (idle->submissions == _submissions) {
       ++idles;
-      // Nothing is left to do then
       if (!AllFinished())
         ++violations;
     }

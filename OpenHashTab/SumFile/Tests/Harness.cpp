@@ -80,7 +80,7 @@ namespace {
       Fail(what, variant, "    wanted " + Describe(wanted) + "    got " + Describe(parsed));
     }
 
-    // Skipping lines is only for input that is nothing without, so it makes no difference for input that is
+    // Lenient mode must produce the same result as strict mode on valid input.
     if (!options.lenient) {
       const auto lenient = Parse(bytes, {.lenient = true, .limits = options.limits});
       if (lenient.result.format != parsed.result.format || lenient.sums != parsed.sums)
@@ -94,7 +94,6 @@ namespace {
       Fail(what, variant, "    wanted nothing\n    got " + Describe(parsed));
   }
 
-  // Calls fn with each of the ways the text can be written in a file
   template <typename Fn>
   void ForEachVariant(std::string_view text, Fn&& fn) {
     const std::string unix{text};

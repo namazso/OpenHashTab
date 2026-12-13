@@ -20,6 +20,7 @@
 
 struct Settings;
 
+// Modal settings dialog; writes changes directly to Settings as controls are toggled.
 class SettingsDialog {
   HWND _hwnd;
 

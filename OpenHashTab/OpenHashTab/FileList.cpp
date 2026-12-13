@@ -18,17 +18,15 @@
 #include "SumFileParser.h"
 
 namespace {
-  // All of a sumfile has to be there at once to read it, so one that is larger is not taken for one
+  // Cap sumfile reads since the whole file is buffered in memory.
   constexpr size_t k_max_sumfile_size = 32 << 20;
 
-  // The extensions of sumfiles are ASCII
   std::wstring Widen(const char* extension) {
     return {extension, extension + strlen(extension)};
   }
 
-  // What the extension of a file says about it, in the terms of FileList::GetSumfileType
+  // Maps a file extension to a FileList::GetSumfileType() value.
   int SumfileTypeByExtension(std::wstring_view name) {
-    // Sumfiles that are not of one algorithm
     static constexpr LPCWSTR k_generic[] = {L"hash", L"sums"};
 
     const auto dot = name.rfind(L'.');
@@ -45,15 +43,14 @@ namespace {
     return -2;
   }
 
-  // For telling the paths of a directory apart the way the file system does, which is not by their case
+  // Case-folds paths for case-insensitive directory matching.
   std::wstring Upper(std::wstring_view path) {
     std::wstring upper{path};
     CharUpperBuffW(upper.data(), static_cast<DWORD>(upper.size()));
     return upper;
   }
 
-  // The directory that all of them are in, if there is one. What is in the root directory of a volume has
-  // nothing above it to be relative to, so that directory stands in for the one it would be in.
+  // Finds the deepest directory containing all inputs, or empty if they span roots.
   nt::Path CommonDirectory(const std::vector<nt::Path>& inputs) {
     nt::Path common;
     for (const auto& input : inputs) {
@@ -77,7 +74,7 @@ FileList::File::File() {
 DWORD FileList::File::GetError() const {
   if (NT_SUCCESS(_status) && _status != STATUS_PENDING)
     return ERROR_SUCCESS;
-  // What was not hashed by the time nothing more was to come was given up on
+  // Still-pending files when the session closes count as cancelled.
   if (_status == STATUS_CANCELLED || _status == STATUS_PENDING)
     return ERROR_CANCELLED;
   return RtlNtStatusToDosError(_status);
@@ -96,13 +93,12 @@ FileList::FileList(
     : _options(options)
     , _algorithms(algorithms)
     , _session(std::move(session)) {
-  // If it is a sumfile, what it lists is hashed instead of it. Its content tells, which comes with its hashes.
+  // Single inputs are buffered up to k_max_sumfile_size to check if they are sumfiles.
   _single = paths.size() == 1;
   for (const auto& path : paths) {
     const auto item = Submit(path, {.algorithms = _algorithms, .content_limit = _single ? k_max_sumfile_size : 0}, {});
     if (_single)
       _single_item = item;
-    // Without a session nothing ever comes of it
     if (item == 0)
       ListFailure(path.ToWin32(), STATUS_INSUFFICIENT_RESOURCES, {});
   }
@@ -119,7 +115,6 @@ engine::ItemId FileList::Submit(const nt::Path& path, const engine::Request& req
   return item;
 }
 
-// What is listed for the path, which is listed now if it was not
 size_t FileList::List(const nt::Path& path) {
   const auto [entry, added] = _by_path.try_emplace(path.String(), _files.size());
   if (added)
@@ -127,7 +122,6 @@ size_t FileList::List(const nt::Path& path) {
   return entry->second;
 }
 
-// What is not the path of a file is listed as it is written, with the reason
 void FileList::ListFailure(std::wstring name, NTSTATUS status, std::vector<ExpectedHash> expected) {
   auto& file = _files.emplace_back();
   file._name = std::move(name);
@@ -139,8 +133,7 @@ bool FileList::Process() {
   if (_finished)
     return true;
 
-  // One lot of them at a time: the session tells again if there are more, and what this is called by has other
-  // things to see to in between
+  // Drain one batch at a time so the caller's message loop stays responsive.
   _session.Drain(_events);
   for (auto& event : _events) {
     if (const auto discovered = std::get_if<engine::FileDiscovered>(&event)) {
@@ -158,7 +151,7 @@ bool FileList::Process() {
         _inputs.push_back(std::move(entered->path));
         _single = false;
       } else if (submitted.kind == Submitted::Kind::Listed) {
-        // A sumfile lists files. What is in a directory that it names is not what it has a hash of.
+        // Sumfiles list files, not directories; cancel traversal and report the error.
         _session.Cancel(entered->item);
         submitted.kind = Submitted::Kind::Dropped;
         auto& file = _files[List(entered->path)];
@@ -166,7 +159,7 @@ bool FileList::Process() {
         std::ranges::move(submitted.expected, std::back_inserter(file._expected_hashes));
       }
     } else if (const auto idle = std::get_if<engine::SessionIdle>(&event)) {
-      // Unless more was handed in since
+      // Ignore stale idle events if new work was submitted since.
       if (idle->submissions == _submissions) {
         Finish();
         break;
@@ -190,7 +183,7 @@ void FileList::OnDiscovered(engine::FileDiscovered& event) {
   if (submitted.kind == Submitted::Kind::Input) {
     if (itself)
       _inputs.push_back(event.path);
-    // Whether it is a file like any other shows when all of it is there
+    // Wait for file contents before deciding whether a single input is a sumfile.
     if (_single) {
       _single_discovered = std::move(event);
       return;
@@ -205,7 +198,7 @@ void FileList::OnDiscovered(engine::FileDiscovered& event) {
     std::ranges::move(std::exchange(submitted.expected, {}), std::back_inserter(file._expected_hashes));
   _items.emplace(event.item, Found{index, event.size});
 
-  // The sumfiles next to a file that a sumfile lists are not looked for, for security
+  // Don't load sidecar sumfiles for paths listed inside another sumfile.
   if (_options.look_for_sumfiles && submitted.kind == Submitted::Kind::Input)
     LookForSumfiles(index, event.path, !itself);
 }
@@ -222,7 +215,7 @@ void FileList::OnFinished(engine::FileFinished& event) {
     if (event.content && !_cancelled && TakeAsSumfile(event))
       return;
 
-    // A file like any other
+    // Not a sumfile; record it as a normal file.
     const auto index = List(_single_discovered.path);
     auto& file = _files[index];
     file._size = event.bytes;
@@ -236,7 +229,7 @@ void FileList::OnFinished(engine::FileFinished& event) {
 
   if (const auto found = _items.find(event.item); found != _items.end()) {
     auto& file = _files[found->second.file];
-    // What was hashed is not the size that the file was found with if it changed, or if it was not hashed to its end
+    // Reconcile progress total if the file size changed or hashing stopped early.
     _bytes_total += event.bytes - found->second.size;
     if (NT_SUCCESS(event.status))
       file._size = event.bytes;
@@ -246,7 +239,7 @@ void FileList::OnFinished(engine::FileFinished& event) {
     return;
   }
 
-  // A sumfile next to a file, all of which is taken for what the file is expected to hash to
+  // Sidecar sumfile finished; attach its parsed hashes to the target file.
   const auto submitted = _submitted.find(event.item);
   if (submitted == _submitted.end() || submitted->second.kind != Submitted::Kind::Sumfile || !event.content)
     return;
@@ -257,38 +250,35 @@ void FileList::OnFinished(engine::FileFinished& event) {
 
 void FileList::OnFailed(engine::PathFailed& event) {
   auto& submitted = _submitted[event.origin];
-  // Most files have no sumfile next to them
+  // Ignore missing sidecar sumfiles and dropped items.
   if (submitted.kind == Submitted::Kind::Sumfile || submitted.kind == Submitted::Kind::Dropped)
     return;
 
-  // What is not there to be opened is still where it was asked for
+  // Record failed input paths so CommonDirectory() still sees them.
   if (submitted.kind == Submitted::Kind::Input && !std::exchange(submitted.located, true)) {
     _inputs.push_back(event.path);
     _single = false;
   }
 
-  // A path that can not be opened, or a directory that can not be listed, is itself listed with the reason
   auto& file = _files[List(event.path)];
   file._status = event.status;
   std::ranges::move(std::exchange(submitted.expected, {}), std::back_inserter(file._expected_hashes));
 }
 
-// Whether the only file that was asked for is a sumfile, in which case the files that it names are hashed
+// Parses a single input as a sumfile and queues its listed files. Returns false if it isn't one.
 bool FileList::TakeAsSumfile(const engine::FileFinished& event) {
   const auto& path = _single_discovered.path;
   const auto extension_type = SumfileTypeByExtension(path.Name());
-  // A file with the extension of a sumfile is taken for one even if there are lines in it that are not of one.
-  // Any other file has to be nothing but a sumfile.
+  // Known sumfile extensions allow non-hash lines; other files must parse strictly.
   auto sums = ParseSumFile(*event.content, extension_type != -2);
 
-  // we disallow no filename when sumfile is main file
+  // Require filenames when opening a sumfile directly.
   const auto has_name = [](const FileSum& sum) { return !sum.name.empty(); };
   if (std::ranges::none_of(sums, has_name))
     return false;
   _sumfile_type = std::max(extension_type, -1);
 
-  // If the sumfile is of a hash format we don't have enabled we want to enable it. A hash that the sumfile names
-  // the algorithm of needs just that one, any other all of those of its size.
+  // Auto-enable algorithms needed by the sumfile (explicit algorithm, or all matching digest sizes).
   HashAlgorithm::Selection algorithm_expected{};
   bool size_expected[HashAlgorithm::k_max_digest_size + 1]{};
   for (const auto& sum : sums) {
@@ -310,7 +300,7 @@ bool FileList::TakeAsSumfile(const engine::FileFinished& event) {
     if (algorithm_expected[algorithm.id] || size_expected[algorithm.digest_size])
       _algorithms[algorithm.id] = true;
 
-  // The names are relative to where the sumfile is. A file that it names more than once is hashed once.
+  // Resolve paths relative to the sumfile's directory and merge duplicate entries.
   const auto directory = path.Parent();
   std::vector<std::pair<nt::Path, std::vector<ExpectedHash>>> listed;
   std::unordered_map<std::wstring, size_t> by_path;
@@ -344,7 +334,7 @@ bool FileList::TakeAsSumfile(const engine::FileFinished& event) {
   return true;
 }
 
-// Looks for the sumfiles of a file, which are next to it under its name with the extension of a sumfile added
+// Looks for sidecar sumfiles (<filename>.<ext>) beside a file.
 void FileList::LookForSumfiles(size_t index, const nt::Path& path, bool found_in_directory) {
   const auto look_at = [&](const nt::Path& sumfile, size_t of) {
     Submit(
@@ -363,7 +353,7 @@ void FileList::LookForSumfiles(size_t index, const nt::Path& path, bool found_in
   };
 
   if (!found_in_directory) {
-    // Asked for itself, nothing is known of what is next to it, so each of them is tried
+    // Standalone file: probe each enabled algorithm's sidecar extension directly.
     for (const auto& algo : HashAlgorithm::All())
       if (_algorithms[algo.id])
         for (const auto ext : algo.extensions)
@@ -371,7 +361,7 @@ void FileList::LookForSumfiles(size_t index, const nt::Path& path, bool found_in
     return;
   }
 
-  // All that is in its directory is found as well, in no order that could be relied on
+  // Directory scan: pair files and sidecar sumfiles regardless of discovery order.
   auto key = Upper(path.String());
   if (const auto waiting = _sumfiles_of.find(key); waiting != _sumfiles_of.end()) {
     for (const auto& sumfile : waiting->second)
@@ -407,7 +397,7 @@ unsigned FileList::GetProgress(unsigned resolution) const {
   return static_cast<unsigned>(std::min<uint64_t>(_bytes_hashed, _bytes_total) * resolution / _bytes_total);
 }
 
-// Nothing more comes, so what the files are shown as and what they match is settled
+// Computes display paths relative to _base and matches computed digests against expected hashes.
 void FileList::Finish() {
   _finished = true;
   _submitted.clear();
@@ -415,7 +405,6 @@ void FileList::Finish() {
   _found.clear();
   _sumfiles_of.clear();
 
-  // What the files are listed as depends on where all of what was asked for is
   _base = CommonDirectory(_inputs);
   for (auto& file : _files) {
     if (!file._path.IsEmpty()) {
@@ -429,7 +418,6 @@ void FileList::Finish() {
       const auto hash = file.GetHash(algorithm.id);
       if (hash.empty())
         continue;
-      // TODO: O(n^2) BABY HERE WE GO
       for (const auto& expected : file._expected_hashes) {
         if (expected.algorithm >= 0 && expected.algorithm != static_cast<int>(algorithm.id))
           continue;
@@ -440,9 +428,9 @@ void FileList::Finish() {
             file._match_state = File::MatchState_Mismatch;
           continue;
         }
-        // secure algorithms trump insecure ones
+        // Prefer secure algorithms over insecure ones when multiple hashes match.
         if (file._match_state < 0 || !HashAlgorithm::All()[static_cast<size_t>(file._match_state)].is_secure)
-          file._match_state = algorithm.id; // TODO: store all matches somehow
+          file._match_state = algorithm.id; // TODO: store all matches
       }
     }
   }

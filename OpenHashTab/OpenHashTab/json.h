@@ -28,9 +28,9 @@ class json_parser : jsonPool_t {
     return &list_pool->_list.emplace_back();
   }
 
-  // The tree points at these, so they may not move as more are added
+  // std::list keeps node addresses stable while tiny-json builds the tree.
   std::list<json_t> _list{};
-  // Parsed in place, which takes it apart
+  // Mutable copy parsed in place by tiny-json.
   std::string _str{};
   const json_t* _root{};
 

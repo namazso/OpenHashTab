@@ -17,9 +17,8 @@
 #include "FileList.h"
 #include "Settings.h"
 
-// What a window of hashes is about: the paths that it is of, the settings, and the files with what they hash to.
-// All of it is used on the thread of the window only. The files are found and hashed elsewhere, and the window is
-// posted a message whenever there is something for Process to take note of.
+// Owns the file list and settings for one hashing window (property page or standalone dialog).
+// UI-thread only; background hashing notifies the window via WM_USER_HASH_EVENTS.
 class Coordinator {
 public:
   static constexpr auto k_progress_resolution = 256u;
@@ -27,10 +26,9 @@ public:
 private:
   std::vector<nt::Path> _files_raw;
   std::optional<FileList> _files;
-  // What there is before they are looked for
   const std::deque<FileList::File> _no_files;
   HWND _window{};
-  // The property page or whoever else made this, and the window while there is one
+  // Refcounted by the owner (property page or standalone runner) and the active dialog.
   unsigned _references{1};
   bool _finished{};
 
@@ -38,39 +36,32 @@ public:
   explicit Coordinator(std::vector<nt::Path> files);
   virtual ~Coordinator() = default;
 
-  // With the last one gone, this is too
   void Reference();
   void Dereference();
 
-  // Turns out the dialog can sometimes be still running at the time we receive a RELEASE, so it has a reference
-  // for as long as it is registered
+  // The dialog holds a reference because PSPCB_RELEASE can arrive while the window is still alive.
   virtual void RegisterWindow(HWND window);
-  // Nothing more is found or hashed after this, and no more messages are posted
+  // Stops hashing, detaches the window, and releases its reference.
   virtual void UnregisterWindow();
 
-  // Starts finding and hashing the files, with enabled_algorithms
   void Start();
 
-  // To be called when the window gets WM_USER_HASH_EVENTS. Returns true once: when all files are finished, which
-  // is when they are to be looked at.
+  // Drains engine events on WM_USER_HASH_EVENTS. Returns true once, when all files finish.
   bool Process();
 
-  // How much of what was found so far is hashed, of k_progress_resolution
   unsigned GetProgress() const;
 
-  // Gives up on the files that are not hashed yet. They are finished nonetheless, as cancelled.
   void Cancel();
 
   const std::deque<FileList::File>& GetFiles() const;
 
   bool IsSumfile() const { return _files && _files->GetSumfileType() != -2; }
 
-  // The directory is empty if the files have none in common
+  // Returns an empty directory if the files share no common root.
   std::pair<nt::Path, std::wstring> GetSumfileDefaultSavePathAndBaseName();
 
   Settings settings;
-  // What the files are hashed with. Once they are finished this is what they were hashed with, which is more if
-  // a sumfile is of something else.
+  // Algorithms to hash with; updated on finish if a sumfile pulled in extra ones.
   HashAlgorithm::Selection enabled_algorithms{};
 };
 

@@ -26,7 +26,7 @@ namespace {
     return text;
   }
 
-  // A row of a table of Get-FileHash, whose columns are as wide as the widest hash needs
+  // Formats one Get-FileHash table row with fixed column widths.
   std::string Row(const std::string& algorithm, const std::string& hash, const std::string& path) {
     return Pad(algorithm, 16) + Pad(hash, 71) + path + "\n";
   }
@@ -168,7 +168,7 @@ namespace {
     RejectBytes("UTF-16 with a zero", ToUtf16(k_md5 + "  a\n", false, true) + "\0\0"s);
     RejectBytes("zeros everywhere", std::string(64, '\0'));
 
-    // A name does not have to be valid UTF-16 to be the name of a file
+    // Windows filenames can contain unpaired UTF-16 surrogates; preserve them verbatim.
     const auto lone = ToUtf16(k_md5 + "  ", false, true) + "\x00\xD8"s + ToUtf16(".txt\n", false, false);
     std::u16string name;
     const auto result = sumfile::Parse({reinterpret_cast<const uint8_t*>(lone.data()), lone.size()}, {}, [&](const sumfile::Entry& entry) {

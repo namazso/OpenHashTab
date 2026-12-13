@@ -65,7 +65,7 @@ static const Exporter* GetSelectedExporter(HWND combo) {
 }
 
 static std::wstring ListView_GetItemTextStr(HWND hwnd, int item, int subitem) {
-  // The longest of what the list shows is a path
+  // Paths are the longest strings shown in the list view.
   static constexpr auto k_size = UNICODE_STRING_MAX_CHARS + 1;
   const auto pbuf = std::make_unique<wchar_t[]>(k_size);
   pbuf[0] = 0;
@@ -78,12 +78,12 @@ static std::pair<const FileList::File*, size_t> TaskAlgPairFromLVIndex(HWND list
   lvitem.mask = LVIF_PARAM;
   lvitem.iItem = index;
   ListView_GetItem(list_view, &lvitem);
-  if (!lvitem.lParam) // TODO: handle virustotal shit better
+  if (!lvitem.lParam) // VirusTotal rows carry a null lParam
     return {nullptr, 0};
   return FileList::File::FromLparam(lvitem.lParam);
 }
 
-// Fn compares two items by their indices
+// Adapter for ListView_SortItemsEx where fn compares two item indices.
 template <typename Fn>
 void ListView_SortItemsTemplate(HWND lv, Fn fn) {
   ListView_SortItemsEx(
@@ -105,6 +105,7 @@ MainDialog::~MainDialog() {
   _prop_page->UnregisterWindow();
 }
 
+// Applies result colors and optional monospace font to the hash column.
 INT_PTR MainDialog::CustomDrawListView(LPARAM lparam) const {
   const auto lplvcd = reinterpret_cast<LPNMLVCUSTOMDRAW>(lparam);
 
@@ -115,8 +116,7 @@ INT_PTR MainDialog::CustomDrawListView(LPARAM lparam) const {
   case CDDS_ITEMPREPAINT:
     return CDRF_NOTIFYSUBITEMDRAW;
 
-  case CDDS_SUBITEM | CDDS_ITEMPREPAINT: //Before a subitem is drawn
-  {
+  case CDDS_SUBITEM | CDDS_ITEMPREPAINT: {
     INT_PTR flags = CDRF_DODEFAULT;
 
     switch (lplvcd->iSubItem) {
@@ -124,7 +124,7 @@ INT_PTR MainDialog::CustomDrawListView(LPARAM lparam) const {
       const auto index = static_cast<int>(lplvcd->nmcd.dwItemSpec);
       const auto [file, hasher] = TaskAlgPairFromLVIndex(_hwnd_HASH_LIST, index);
       if (!file)
-        break; // TODO: handle virustotal shit better
+        break; // Skip VirusTotal rows
 
       if (ColorLine(_prop_page->settings, lplvcd, HashColorTypeForFile(file, hasher)))
         flags |= CDRF_NEWFONT;
@@ -172,7 +172,7 @@ void MainDialog::ListDoubleClick(int item, int subitem) {
   if (item == -1)
     return;
   const auto list = _hwnd_HASH_LIST;
-  // It's possible it will hold an error message
+  // May hold an error message if hashing failed.
   const auto hash = ListView_GetItemTextStr(list, item, ColIndex_Hash);
   if (subitem == ColIndex_Hash) {
     CopyToClipboard(hash);
@@ -250,7 +250,7 @@ void MainDialog::ListSort(ColIndex col, bool desc) {
   if (col == ColIndex_Hash) {
     const auto color = [lv](int index) {
       const auto [file, hasher] = TaskAlgPairFromLVIndex(lv, index);
-      // The items of VirusTotal results have no file
+      // VirusTotal rows have no backing File and sort first.
       return file ? std::to_underlying(HashColorTypeForFile(file, hasher)) : -1;
     };
     ListView_SortItemsTemplate(lv, [color, sign](int idx1, int idx2) { return (color(idx1) - color(idx2)) * sign; });
@@ -369,7 +369,7 @@ INT_PTR MainDialog::OnInitDialog(UINT, WPARAM, LPARAM) {
   _vt_icon = utl::SetIconButton(_hwnd_BUTTON_VT, IDI_ICON_VT);
   _settings_icon = utl::SetIconButton(_hwnd_BUTTON_SETTINGS, IDI_ICON_COG);
 
-  // The icon buttons draw no text, theirs is the name that screen readers announce.
+  // Icon-only buttons still get text for screen readers.
   utl::SetWindowTextStringFromTable(_hwnd_BUTTON_SUMMARY, IDS_SUMMARY_BTN);
   utl::SetWindowTextStringFromTable(_hwnd_BUTTON_VT, IDS_VT_BTN);
   utl::SetWindowTextStringFromTable(_hwnd_BUTTON_SETTINGS, IDS_SETTINGS_BTN);
@@ -401,9 +401,10 @@ INT_PTR MainDialog::OnInitDialog(UINT, WPARAM, LPARAM) {
 
   SetWindowSubclass(_hwnd_EDIT_HASH, &HashEditSubclassProc, 0, reinterpret_cast<DWORD_PTR>(this));
 
+  // Auto-enable algorithms matching any hash currently on the clipboard.
   if (_prop_page->settings.autoenable) {
     const auto clip = utl::GetClipboardText(_hwnd);
-    // just ignore stupid long clibpoard contents
+    // Ignore oversized clipboard contents.
     if (clip.size() < std::numeric_limits<short>::max()) {
       const auto algorithms = HashAlgorithm::All();
       auto& enabled = _prop_page->enabled_algorithms;
@@ -428,7 +429,6 @@ INT_PTR MainDialog::OnInitDialog(UINT, WPARAM, LPARAM) {
     }
   }
 
-  // The files are found and hashed elsewhere from here on. What comes of that is told by messages.
   _prop_page->Start();
 
   return FALSE;
@@ -476,7 +476,7 @@ INT_PTR MainDialog::OnHashEvents(UINT, WPARAM, LPARAM) {
 }
 
 void MainDialog::AllFilesFinished() {
-  // Only now is it known what the files were hashed with, as a sumfile may be of an algorithm that is not enabled
+  // Populate exporters now that any extra sumfile algorithms are known.
   for (const auto& exporter : Exporter::k_exporters)
     if (exporter->IsEnabled(_prop_page->enabled_algorithms)) {
       const auto item = ComboBox_AddString(_hwnd_COMBO_EXPORT, utl::UTF8ToWide(exporter->GetName()).c_str());
@@ -496,8 +496,7 @@ void MainDialog::AllFilesFinished() {
 
   _finished = true;
 
-  // We only enable settings button after processing is done because changing enabled algorithms could result
-  // in much more problems
+  // Keep controls disabled until hashing completes to avoid mid-run algorithm changes.
   Button_Enable(_hwnd_BUTTON_SETTINGS, true);
   Button_Enable(_hwnd_BUTTON_EXPORT, true);
   Button_Enable(_hwnd_BUTTON_CLIPBOARD, true);
@@ -514,12 +513,12 @@ void MainDialog::AllFilesFinished() {
 
   UpdateDefaultStatus();
 
+  // Pre-fill the check box if the clipboard holds a hash.
   const auto clip = utl::GetClipboardText(_hwnd);
-  // just ignore stupid long clipboard contents
   if (clip.size() < std::numeric_limits<short>::max() && !FindHashes(clip).empty()) {
     _pasting = true;
     SetWindowTextW(_hwnd_EDIT_HASH, (clip.c_str()));
-    OnHashEditChanged(0, 0, 0); // fake a change as if the user pasted it
+    OnHashEditChanged(0, 0, 0); // Trigger check/autoformat as if pasted
     _pasting = false;
   }
 
@@ -555,7 +554,7 @@ INT_PTR MainDialog::OnHashListNotify(UINT, WPARAM, LPARAM lparam) {
     const auto plv = (LPNMLISTVIEW)lparam;
     const auto col = (ColIndex)plv->iSubItem;
     if (_last_sort_col != col)
-      _last_sort_asc = false; // when sorting by new column, always start with ascending
+      _last_sort_asc = false; // Start newly clicked columns in ascending order
     _last_sort_col = col;
     _last_sort_asc ^= 1;
     ListSort(col, !_last_sort_asc);
@@ -574,12 +573,13 @@ INT_PTR MainDialog::OnExportClicked(UINT, WPARAM, LPARAM) {
     const auto ext = utl::UTF8ToWide(exporter->GetExtension());
     const auto [directory, basename] = _prop_page->GetSumfileDefaultSavePathAndBaseName();
     const auto name = basename + L"." + ext;
+    // Shift-click saves directly to the default path without showing a dialog.
     const auto is_shift = !!HIBYTE(GetKeyState(VK_SHIFT));
     const auto sumfile_path = is_shift && !directory.IsEmpty()
                                 ? directory / name
                                 : utl::SaveDialog(_hwnd, directory, name.c_str());
     if (!sumfile_path.IsEmpty()) {
-      // Not written here, as where it goes may take its time to answer
+      // Write off the UI thread in case the destination is slow (e.g. a network share).
       Button_Enable(_hwnd_BUTTON_EXPORT, false);
       _export_status = wnd::RunInBackground(
         _hwnd,
@@ -699,8 +699,7 @@ INT_PTR MainDialog::OnSummaryClicked(UINT, WPARAM, LPARAM) {
 }
 
 INT_PTR MainDialog::OnClose(UINT, WPARAM, LPARAM) {
-  // we should never ever receive WM_CLOSE when running as a property sheet, so DestroyWindow is safe here.
-  // The process may end with the window, so what is being exported is written before it goes.
+  // WM_CLOSE only arrives in standalone mode; hide and defer destruction if an export is still writing.
   if (_export_status.valid()) {
     _closing = true;
     ShowWindow(_hwnd, SW_HIDE);
@@ -752,7 +751,6 @@ INT_PTR MainDialog::OnHashEditChanged(UINT, WPARAM, LPARAM) {
 
   SetWindowTextW(_hwnd_STATIC_CHECK_RESULT, text.c_str());
   _check_against_color = color;
-  //RedrawWindow(_hwnd_EDIT_HASH, nullptr, nullptr, 0);
   InvalidateRect(_hwnd_EDIT_HASH, nullptr, FALSE);
 
   return FALSE;

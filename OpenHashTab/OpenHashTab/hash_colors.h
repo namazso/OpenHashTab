@@ -38,6 +38,7 @@ struct HashColorSettingEntry {
   int settings_dlg_group_str;
 };
 
+// Indexed by HashColorType; keep order in sync with the enum above.
 inline constexpr HashColorSettingEntry HASH_COLOR_SETTING_MAP[5] = {
   {   &Settings::error_fg_enabled,
    &Settings::error_fg_color,

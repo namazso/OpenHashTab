@@ -22,7 +22,7 @@ set(INCLUDES
 
 set(DEFINITIONS XKCP_has_KeccakP1600)
 
-# The parallel permutations are optional, the high level code is serial without them.
+# Parallel permutations are optional; XKCP falls back to serial without them.
 if (ALGORITHMS_LEVEL STREQUAL "v4")
     list(APPEND FILES
             ${LIB}/low/KeccakP-1600/AVX512/C/KeccakP-1600-AVX512.c
@@ -72,6 +72,6 @@ endif ()
 
 add_library(XKCP_${ALGORITHMS_LEVEL} OBJECT ${FILES})
 
-# config.h is empty, the definitions configure the library instead.
+# Empty config.h; the library is configured via compile definitions instead.
 target_include_directories(XKCP_${ALGORITHMS_LEVEL} SYSTEM PUBLIC ${INCLUDES} ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(XKCP_${ALGORITHMS_LEVEL} PUBLIC ${DEFINITIONS})

@@ -27,8 +27,8 @@ using namespace test;
 namespace {
   using A = Algorithm;
 
-  // A gigabyte of input of which only the first megabyte is there to be read. Reading any further is a crash,
-  // which is how these tests tell that the parser gives up on input that goes on and on.
+  // 1 GiB reservation with only the first 1 MiB committed; reading past 1 MiB faults,
+  // proving the parser bails out early on pathological input.
   class Endless {
     static constexpr size_t k_size = size_t{1} << 30;
     static constexpr size_t k_committed = size_t{1} << 20;
@@ -36,7 +36,6 @@ namespace {
     uint8_t* _data;
 
   public:
-    // Starts with the head, the rest is the pattern over and over
     Endless(std::string_view head, std::string_view pattern)
         : _data(static_cast<uint8_t*>(VirtualAlloc(nullptr, k_size, MEM_RESERVE, PAGE_NOACCESS))) {
       if (!_data || !VirtualAlloc(_data, k_committed, MEM_COMMIT, PAGE_READWRITE))
@@ -55,7 +54,7 @@ namespace {
     Endless& operator=(const Endless&) = delete;
 
     [[nodiscard]] sumfile::Result Parse(const Options& options = {}) const {
-      // Without the address space for it, as may be in 32 bits, there is nothing to test
+      // Skip if 1 GiB reservation failed (e.g. on 32-bit address space).
       if (!_data)
         return {};
       return sumfile::Parse({_data, k_size}, options, [](const sumfile::Entry&) {});

@@ -18,79 +18,59 @@
 #include <cstddef>
 #include <cstdint>
 
-// The numbers that the engine goes by, and counts of what it did. They are here for the benchmark to measure with
-// and for the tests to get to what takes a device or an amount of data that there is none of at hand. Nothing
-// else has a use for them.
+// Engine tuning knobs and lifetime counters, exposed for benchmarks and tests.
 namespace engine {
-  // What a device is taken for, by what it says about itself
   enum class DeviceKind : uint8_t {
-    // Has to seek, as a hard disk does
     Rotational,
-    // Says that it does not have to
     SolidState,
-    // Has media that can be taken out, like a card reader or an optical drive
     Removable,
-    // Is on another machine
     Network,
-    // Does not say, as most that are virtual
     Unknown,
   };
 
   inline constexpr size_t k_device_kinds = 5;
 
   struct DeviceLimits {
-    // How many files and directories are worked on at once. Each of them has one open, directory query or read in
-    // flight at most, so no more of those are in flight on the device either.
+    // Max concurrent open/list/read streams per device (at most one I/O in flight per stream).
     unsigned streams;
-    // Whether what a session has to list goes before what it has to read
     bool listings_first;
   };
 
   struct Tuning {
-    // A file is read in blocks of this size
     size_t block_size;
-    // No more blocks than this are there for all files of all sessions, which is what stops reading while the
-    // hashing does not keep up
+    // Global read-buffer cap across all sessions; backpressures reading when hashing lags.
     unsigned blocks;
-    // How many blocks of a file may be read and not hashed yet
+    // Max buffered blocks per file.
     unsigned read_ahead;
-    // Up to this size, what was read at once is hashed by all algorithms one after another by one thread, as
-    // getting more threads to it takes longer than the hashing
+    // Blocks up to this size run all algorithms serially on one worker to avoid dispatch overhead.
     size_t inline_size;
-    // How many threads run at once, 0 for one on each processor
+    // IOCP active thread limit (0 = processor count, capped internally).
     unsigned concurrency;
-    // How many threads there are beyond that, to run while others wait for a file to open
+    // Extra workers allowed beyond concurrency to cover threads blocked in synchronous opens.
     unsigned spare_threads;
-    // After reading this much on a device, a file or a directory lets the other sessions on it have their turn
+    // Bytes per device turn before yielding to another waiting session.
     uint64_t quantum;
-    // What was submitted is not listed any further while this many of the files found below it wait to be
-    // opened, or while this many directories are kept open for such files alone. Listing goes on at half of that.
+    // Pause directory traversal above these pending-file / held-directory thresholds; resume at half.
     unsigned discovery_window;
     unsigned open_directories;
-    // By DeviceKind
+    // Indexed by DeviceKind.
     std::array<DeviceLimits, k_device_kinds> devices;
-    // For the tests: of the threads that the engine goes about making, the first is not made if the lowest bit
-    // of this is set, the second if the next one is, and so on. That is as it is without memory for them.
+    // Test fault-injection bitmask: bit N causes the Nth worker spawn to fail.
     uint32_t failing_threads;
   };
 
-  // What the engine goes by unless it is told otherwise
   [[nodiscard]] Tuning DefaultTuning();
 
-  // What the next engine goes by. Not while there is one, as there is while there are sessions or threads of it:
-  // then nothing is set, and false is returned.
+  // Applies to the next Engine instance; returns false if an engine is currently active.
   bool SetTuning(const Tuning& tuning);
 
-  // What was done in the process so far, by all engines there were
+  // Process-wide cumulative counters across all Engine lifetimes.
   struct Statistics {
-    // Files and directories that were opened, or tried to be
     uint64_t opens;
-    // Queries of directories
     uint64_t queries;
     uint64_t reads;
-    // What the reads got
     uint64_t bytes;
-    // Queries and reads that were over by the time the call returned, which the port did not tell of
+    // Queries and reads completed synchronously without posting to the IOCP.
     uint64_t immediate;
   };
 

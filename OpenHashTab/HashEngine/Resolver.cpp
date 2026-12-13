@@ -20,7 +20,7 @@
 using namespace engine::detail;
 
 namespace {
-  // Takes the first name off a relative path, with the backslash after it
+  // Pops the leading path component and trailing backslash.
   std::wstring_view TakeName(std::wstring_view& path) {
     const auto name = path.substr(0, path.find(L'\\'));
     path.remove_prefix(std::min(name.size() + 1, path.size()));
@@ -28,14 +28,11 @@ namespace {
   }
 } // namespace
 
-// The directory at a path that may have short names or names in another case in it. Its own path has the names of
-// the file system instead, as far as they exist. It is only open until the next one is asked for.
+// Resolves canonical component names along path and caches the resulting open directory handle.
 const nt::Directory& Resolver::GetDirectory(const nt::Path& path) {
   if (_directory && (path.String() == _directory_asked || path == _directory->GetPath()))
     return *_directory;
 
-  // Down from the root of the volume by the names that the file system has for the directories. It is only
-  // asked for those that are not known yet, in the directory above, which is opened for that.
   auto real = path.Root();
   auto above = _known.try_emplace({0, real.String()}, Known{_known.size() + 1, {}}).first->second.number;
   std::optional<nt::Directory> directory;
@@ -49,17 +46,14 @@ const nt::Directory& Resolver::GetDirectory(const nt::Path& path) {
     } else {
       if (!directory)
         directory.emplace(real);
-      // A directory that is not open has no names for what is in it, so the rest of the way is gone by the
-      // path as it is. That is one step however far it is, which matters for a path that leads deep into
-      // nothing.
+      // Stop resolving once a component fails to open; keep the remainder verbatim.
       if (!directory->IsOpen())
         break;
 
-      // Written another way, it may be a directory that is known already
+      // Alias queried spelling to the existing interned ID if the canonical name is already cached.
       auto real_name = directory->RealName(name);
       const auto number = _known.try_emplace({above, real_name}, Known{_known.size() + 1, real_name}).first->second.number;
       known = _known.try_emplace({above, name}, Known{number, std::move(real_name)}).first;
-      // Where one name is not known, the next one is most likely not known either
       directory = nt::Directory{*directory, known->second.name};
     }
     real /= known->second.name;
@@ -78,7 +72,7 @@ const nt::Directory& Resolver::GetDirectory(const nt::Path& path) {
 }
 
 nt::Path Resolver::Locate(const nt::Path& path) {
-  // The root directory of a volume is in none, and has no name to ask for
+  // Volume roots have no parent directory to query.
   if (path.IsRoot())
     return path;
   const Guard guard{_lock};

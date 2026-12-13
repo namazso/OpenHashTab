@@ -15,9 +15,8 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #include "Harness.h"
 
-// What the tools print, as it was captured from them. The files they were run on are a.txt and dir\naïve файл.bin,
-// which both are "hello", b c.txt, which is "world", and an empty one in two folders with long names. They were in
-// C:\hashes, which was the current directory.
+// Real tool outputs captured in C:\hashes on: a.txt and dir\naïve файл.bin ("hello"),
+// b c.txt ("world"), and an empty file under two long-named directories.
 
 using namespace test;
 

@@ -25,12 +25,11 @@
 #include <map>
 
 namespace {
-  // Digests of nothing in particular, which no file hashes to
+  // Dummy 64-char hex digest that won't match real content.
   std::string Digest(char digit) {
     return std::string(64, digit);
   }
 
-  // What a file hashes to, as a sumfile has it
   std::string Sha256Of(std::string_view content) {
     const auto& algorithm = HashAlgorithm::All()[HashAlgorithm::Sha256];
     Hasher hasher{algorithm};
@@ -46,14 +45,13 @@ namespace {
     return text;
   }
 
-  // A directory for the files of a test, which is removed with all that is in it at the end
+  // Temporary directory scoped to a single test.
   class Tree {
     std::filesystem::path _root;
 
   public:
     Tree() {
-      // The directory for temporary files may be given by its short names, which would not be the names that
-      // the files are listed by
+      // Expand 8.3 short paths so test expectations match canonical names.
       wchar_t temp[MAX_PATH + 1];
       wchar_t temp_long[MAX_PATH + 1];
       if (!GetTempPathW(MAX_PATH + 1, temp) || !GetLongPathNameW(temp, temp_long, MAX_PATH + 1)) {
@@ -89,13 +87,13 @@ namespace {
       std::ofstream{path, std::ios::binary} << content;
     }
 
-    // Whether it could be made, which takes a privilege for a symbolic link
+    // Returns false if link creation fails (symlinks require elevation or Developer Mode).
     [[nodiscard]] bool Link(std::wstring_view name, std::wstring_view target, const wchar_t* kind) const {
       const auto command = std::wstring{L"mklink "} + kind + L" \"" + Win32(name) + L"\" \"" + Win32(target) + L"\" >nul 2>&1";
       return _wsystem(command.c_str()) == 0;
     }
 
-    // Before the rest is removed, so that this does not get to what the junction leads to
+    // Remove the junction itself before ~Tree() recurses into it.
     void RemoveJunction(std::wstring_view name) const { RemoveDirectoryW(Win32(name).c_str()); }
   };
 
@@ -105,8 +103,7 @@ namespace {
     return algorithms;
   }
 
-  // The files for the paths, once all of them are found and hashed. With something to do when the first of that
-  // comes about, if there is.
+  // Runs a FileList to completion; invokes at_first after the first event arrives.
   template <typename Fn = void (*)(FileList&)>
   std::unique_ptr<FileList> ListFiles(
     const std::vector<nt::Path>& paths,
@@ -139,7 +136,6 @@ namespace {
     return files;
   }
 
-  // Whether the file is listed, and hashed to what a file with this in it hashes to
   bool IsHashed(const Listed& files, const std::wstring& name, std::string_view content = "content") {
     const auto file = files.find(name);
     if (file == files.end() || file->second->GetError() != ERROR_SUCCESS)
@@ -199,7 +195,7 @@ namespace {
     tree.File(L"Dir\\Sub\\Deep\\c.txt");
     tree.File(L"Other\\d.txt");
 
-    // A file, a directory, and files of that directory once more, one of them written in another way
+    // Overlapping inputs, including a case/dot-segment alias of a nested file.
     auto list = ListFiles({tree.Path(L"Dir\\a.txt"), tree.Path(L"Dir\\Sub"), tree.Path(L"Dir\\Sub\\b.txt"), tree.Path(L"DIR\\.\\SUB\\DEEP\\C.TXT")}, {}, Sha256());
     auto files = ByName(*list);
     EXPECT_EQ(list->GetBase().String(), tree.Path(L"Dir").String()) << "several: relative to the directory they are all in";
@@ -270,7 +266,7 @@ namespace {
     EXPECT_TRUE(files.size() == 7 && files.contains(L"sums.sha256") && Error(files, L"sums.sha256") == ERROR_SUCCESS) << "sumfile too: listed with its files";
     EXPECT_EQ(Expected(files, L"sums.sha256"), 0) << "sumfile too: with nothing to match";
 
-    // One of several paths is a file like any other
+    // A sumfile passed alongside other inputs is hashed as a normal file.
     list = ListFiles({tree.Path(L"Dir\\sums.sha256"), tree.Path(L"Dir\\a.txt")}, {}, Sha256());
     files = ByName(*list);
     EXPECT_EQ(list->GetSumfileType(), -2) << "sumfile among others: no sumfile";
@@ -288,7 +284,6 @@ namespace {
     EXPECT_TRUE(files.size() == 1 && IsHashed(files, L"text.sha256", "Neither is this.\n")) << "other file with the name of a sumfile: listed";
   }
 
-  // A sumfile says what its files are to be hashed with
   TEST(FileList, SumfileAlgorithms) {
     const Tree tree;
     tree.File(L"a.txt");
@@ -313,7 +308,7 @@ namespace {
     EXPECT_TRUE(files.size() == 1 && files.begin()->second->GetHash(HashAlgorithm::Md5).empty()) << "algorithm of the sumfile only: hashed with it alone";
     EXPECT_EQ(Match(files, L"a.txt"), HashAlgorithm::Sha256) << "algorithm of the sumfile only: matches";
 
-    // A sumfile of no algorithm in particular: all that have hashes of the size
+    // Generic sumfile: enable all algorithms matching the digest length.
     list = ListFiles({tree.Path(L"sums.sums")}, only, md5);
     EXPECT_EQ(list->GetSumfileType(), -1) << "sumfile of no algorithm";
     auto all_of_size = true;
@@ -322,7 +317,7 @@ namespace {
     EXPECT_TRUE(all_of_size) << "sumfile of no algorithm: hashed with all of the size";
     EXPECT_TRUE(HashAlgorithm::All()[static_cast<size_t>(Match(ByName(*list), L"a.txt"))].is_secure) << "sumfile of no algorithm: matches the best of them";
 
-    // Unless it says what each hash is of
+    // Tagged sumfile: enable only the named algorithm.
     list = ListFiles({tree.Path(L"tagged.sums")}, {}, md5);
     expected[HashAlgorithm::Md5] = true;
     EXPECT_TRUE(list->GetAlgorithms() == expected && Match(ByName(*list), L"a.txt") == HashAlgorithm::Sha256) << "sumfile that names the algorithm";
@@ -394,7 +389,7 @@ namespace {
     }
   }
 
-  // One directory asked for in many ways, which is to be one directory to the file system too
+  // Many case variations of the same directory should deduplicate and not leak handles.
   TEST(FileList, Spellings) {
     const Tree tree;
     tree.File(L"Dir\\Some Directory\\a.txt");
@@ -419,11 +414,10 @@ namespace {
     const auto files = ByName(*list);
     EXPECT_TRUE(files.size() == 2 && IsHashed(files, L"Some Directory\\a.txt") && IsHashed(files, L"Some Directory\\b.txt")) << "spellings: two files";
     EXPECT_TRUE(Expected(files, L"Some Directory\\a.txt") == 2048 && Expected(files, L"Some Directory\\b.txt") == 2048) << "spellings: every line counts";
-    // Nothing is, neither for each way of writing where the files are nor for the files, which are through
+    // Verify no directory or file handles were leaked.
     EXPECT_LT(after, before + 16) << "spellings: no file or directory is left open";
   }
 
-  // Giving up, and going away, while files are found and hashed
   TEST(FileList, Cancel) {
     const Tree tree;
     const std::string content(4 << 20, 'x');
@@ -438,7 +432,7 @@ namespace {
         hashed += file.GetError() == ERROR_SUCCESS && file.GetHash(HashAlgorithm::Sha256).size() == 32;
         cancelled += file.GetError() == ERROR_CANCELLED && file.GetHash(HashAlgorithm::Sha256).empty();
       }
-      // Besides the files there is the directory, of which not all was found
+      // Allow one extra entry for the directory itself if enumeration was interrupted.
       EXPECT_TRUE(list->IsFinished() && hashed + cancelled >= list->GetFiles().size() - 1) << "cancelled: finished";
       EXPECT_TRUE(cancelled != 0 && hashed < 40) << "cancelled: before all were hashed";
     }

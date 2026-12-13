@@ -19,8 +19,7 @@ using namespace sumfile;
 using namespace sumfile::detail;
 
 namespace {
-  // The sizes that the encodings whose digits are also letters are taken for a digest at. They are the ones in
-  // use, as a word is far more likely to have the length of some digest than that of one of these.
+  // Standard digest sizes used for base32/base64 to avoid matching ordinary words.
   constexpr bool IsCommonDigestSize(size_t size) {
     return size == 16 || size == 20 || size == 24 || size == 28 || size == 32 || size == 48 || size == 64;
   }
@@ -29,7 +28,6 @@ namespace {
     return IsBlank(c) || c == ':' || c == '-';
   }
 
-  // Letters and digits of a name in lower case
   struct Key {
     std::array<char, 24> chars{};
     size_t size{};
@@ -37,8 +35,7 @@ namespace {
     [[nodiscard]] std::string_view View() const { return {chars.data(), size}; }
   };
 
-  // False if it is too long for a name, or has anything but letters, digits and the punctuation that names of
-  // algorithms and fields are written with
+  // Strips allowed punctuation and lowercases into key; fails on other chars or overflow.
   bool Normalize(const Text& text, Range range, Key& key) {
     for (auto i = range.begin; i < range.end; ++i) {
       const auto c = text[i];
@@ -284,7 +281,7 @@ bool detail::DecodeBase32(const Text& text, Range range, Digest& digest) {
     ++padding;
   }
   const auto bits = range.Size() * 5;
-  // A digit that completes no byte is not something an encoder leaves behind, nor is padding to anything but 8
+  // Reject trailing orphan symbols, non-8-char padded length, or uncommon digest sizes.
   if (bits % 8 >= 5 || (padding && (range.Size() + padding) % 8) || !IsCommonDigestSize(bits / 8))
     return false;
 
@@ -333,7 +330,7 @@ bool detail::DecodeBase64(const Text& text, Range range, Digest& digest) {
   if (padding && padding != due)
     return false;
   const auto size = count * 6 / 8;
-  // The padding is what tells a short digest from a word, so only where it is none are these taken without
+  // Unpadded base64 is only accepted for >= 32-byte digests so short words aren't misread.
   if (padding ? !(IsCommonDigestSize(size) || size == 4 || size == 8) : !(size == 32 || size == 48 || size == 64))
     return false;
 
@@ -342,7 +339,7 @@ bool detail::DecodeBase64(const Text& text, Range range, Digest& digest) {
   size_t decoded = 0;
   auto standard = false;
   auto url = false;
-  // A rule of dashes is all digits of the other alphabet, but no digest
+  // Require at least one alphanumeric char so a line of dashes isn't decoded as base64url.
   auto plain = false;
   for (auto i = range.begin; i < range.end; ++i) {
     const auto c = text[i];
@@ -379,13 +376,12 @@ bool detail::DecodeBase64(const Text& text, Range range, Digest& digest) {
 }
 
 bool detail::DecodeDigest(const Text& text, Range range, Digest& digest) {
-  // In this order, as the digits of each are digits of the next as well
+  // Try strictest alphabet first (hex subset of base32 subset of base64).
   return DecodeHex(text, range, digest) || DecodeBase32(text, range, digest) || DecodeBase64(text, range, digest);
 }
 
 bool detail::DecodeToken(const Text& text, Range range, Algorithm& algorithm, Digest& digest) {
-  // The name is looked for first, as the digest alone may have the separator in it. A name can have it as well,
-  // as in "sha3-256:", so each one is tried.
+  // Try every separator position since algorithm names can contain separators (e.g. "sha3-256:").
   const auto limit = range.begin + std::min(range.Size(), 20uz);
   for (auto i = range.begin + 2; i < limit; ++i) {
     const auto c = text[i];
@@ -440,7 +436,7 @@ void HexGroups::Append(const Text& text, Range range) {
       digits = 0;
       continue;
     }
-    // Too many is one more than fits, so that it shows in the count
+    // Saturate count at max + 1 to flag overflow without writing past the buffer.
     if (_digits < 2 * k_max_digest_size) {
       auto& byte = _digest.bytes[_digits / 2];
       byte = static_cast<uint8_t>(_digits % 2 ? byte | value : value << 4);
@@ -457,7 +453,7 @@ bool HexGroups::Finish(Digest& digest) const {
   const size_t size = _digits / 2;
   if (_digits % 2 || !IsDigestSize(size))
     return false;
-  // The digits of anything shorter than these, split in two, would be two short digests just as well
+  // Require uniform 2/4/8-digit groups and >= 16 bytes so adjacent short digests/hex names aren't merged.
   if (_groups > 1 && (!_uniform || (_group != 2 && _group != 4 && _group != 8) || size < 16))
     return false;
   digest = _digest;

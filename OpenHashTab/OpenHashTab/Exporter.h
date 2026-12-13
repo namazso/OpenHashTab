@@ -20,6 +20,7 @@
 
 struct Settings;
 
+// Formats hashed file lists into checksum files (per-algorithm sumfiles, .hash, and SFV).
 class Exporter {
 protected:
   ~Exporter() = default;

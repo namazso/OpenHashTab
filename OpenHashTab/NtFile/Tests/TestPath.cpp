@@ -72,14 +72,13 @@ namespace {
     NotWin32("null character after the prefix", L"\\\\?\\C:\\a\0b"sv);
     NotWin32("too long", L"C:\\" + std::wstring(40000, L'a'));
 
-    // Without the current directory changing in between, as nothing here does
     wchar_t current[MAX_PATH + 1];
     if (GetCurrentDirectoryW(MAX_PATH + 1, current)) {
       Win32("relative", L"x\\..\\y\\z.txt", (Make(current) / L"y" / L"z.txt").String());
       Win32("current directory", L".", Make(current).String());
     }
 
-    // What Win32 only opens for a process that asks for long paths
+    // Path well over MAX_PATH (32k chars).
     std::wstring long_win32 = L"C:";
     std::wstring long_nt = L"\\??\\C:";
     for (auto i = 0; i < 2000; ++i) {
@@ -154,16 +153,16 @@ namespace {
     Resolved("from the root", directory, L"\\top\\file", L"\\??\\C:\\top\\file");
     Resolved("from the root with a slash", directory, L"/top/file", L"\\??\\C:\\top\\file");
 
-    // What Win32 does to the names
+    // Win32 trailing dot/space stripping
     Resolved("dots and blanks at the end", directory, L"file. . ", L"\\??\\C:\\base\\dir\\file");
     Resolved("dot at the end of a directory", directory, L"sub./file", L"\\??\\C:\\base\\dir\\sub\\file");
     Resolved("blank at the end of a directory", directory, L"sub /file", L"\\??\\C:\\base\\dir\\sub \\file");
     Resolved("three dots", directory, L".../file", L"\\??\\C:\\base\\dir\\...\\file");
-    // Not the directory above, which only two dots by themselves are
+    // ".. . " collapses to empty rather than navigating up like "..".
     Resolved("dots and blanks alone at the end", directory, L"sub/.. . ", L"\\??\\C:\\base\\dir\\sub");
     Resolved("dots and blanks alone at the end of the root", Make(L"C:\\"), L"..  ", L"\\??\\C:\\");
 
-    // And what it is not to do to them
+    // DOS device names must stay regular filenames.
     Resolved("name of a device", directory, L"nul", L"\\??\\C:\\base\\dir\\nul");
     Resolved("name of a device in a directory", directory, L"sub/aux.c", L"\\??\\C:\\base\\dir\\sub\\aux.c");
     Resolved("name of a device in a full path", directory, L"C:\\other\\NUL", L"\\??\\C:\\other\\NUL");

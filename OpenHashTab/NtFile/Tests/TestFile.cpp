@@ -52,7 +52,6 @@ namespace {
     uint64_t file_id;
   };
 
-  // All that a directory has, by queries of the kind that the entries are read of
   std::map<std::wstring, Listed> List(const nt::Path& path) {
     std::map<std::wstring, Listed> entries;
 
@@ -67,7 +66,6 @@ namespace {
     if (!directory)
       return entries;
 
-    // The kernel hands out as many entries at once as fit
     constexpr ULONG k_size = 64 * 1024;
     const auto buffer = std::make_unique_for_overwrite<std::byte[]>(k_size);
     for (BOOLEAN restart = TRUE;; restart = FALSE) {
@@ -98,9 +96,9 @@ namespace {
     return entries;
   }
 
-  // What a file system could return for a query, true or not
+  // Builder for synthetic FILE_ID_FULL_DIR_INFORMATION buffers (valid or malformed).
   class Returned {
-    // Of the alignment that the entries have
+    // uint64_t guarantees the 8-byte alignment expected by FILE_ID_FULL_DIR_INFORMATION.
     std::vector<uint64_t> _buffer;
     size_t _size{};
     size_t _last{};
@@ -108,7 +106,6 @@ namespace {
   public:
     static constexpr auto k_header_size = offsetof(FILE_ID_FULL_DIR_INFORMATION, FileName);
 
-    // The entry goes behind the one before it, which then leads to it
     FILE_ID_FULL_DIR_INFORMATION& Add(std::wstring_view name, ULONG attributes = FILE_ATTRIBUTE_NORMAL) {
       const auto offset = (_size + 7) / 8 * 8;
       const auto size = k_header_size + name.size() * sizeof(wchar_t);
@@ -136,7 +133,7 @@ namespace {
       return std::as_bytes(std::span{_buffer}).subspan(from, std::min(size, _size - from));
     }
 
-    // What comes of reading it: the names that were called back for with a blank after each, and the status
+    // Returns space-separated entry names followed by the hex NTSTATUS.
     [[nodiscard]] std::wstring Read(size_t from = 0, size_t size = SIZE_MAX) const {
       std::wstring names;
       const auto status = nt::ReadEntries(View(from, size), true, [&](const nt::Entry& entry) {
@@ -158,14 +155,13 @@ namespace {
       file.EndOfFile.QuadPart = 1234;
       file.FileId.QuadPart = 0x1000000000042;
       file.CreationTime.QuadPart = 0x1d0000000000000;
-      // Only of a reparse point is this the tag
+      // Should be ignored since FILE_ATTRIBUTE_REPARSE_POINT is not set.
       file.EaSize = IO_REPARSE_TAG_SYMLINK;
       returned.Add(L"Junction", FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT).EaSize = IO_REPARSE_TAG_MOUNT_POINT;
       returned.Add(L"Cloud", FILE_ATTRIBUTE_REPARSE_POINT).EaSize = IO_REPARSE_TAG_CLOUD_1;
       returned.Add(L"Untold", FILE_ATTRIBUTE_REPARSE_POINT);
       returned.Add(L"Negative").EndOfFile.QuadPart = -1;
 
-      // The names are of the buffer, which outlives this
       std::map<std::wstring_view, nt::Entry> entries;
       const auto status = nt::ReadEntries(returned.View(), true, [&](const nt::Entry& entry) { entries.emplace(entry.name, entry); });
       EXPECT_STATUS_EQ(status, STATUS_SUCCESS) << "entries";
@@ -236,7 +232,7 @@ namespace {
       EXPECT_EQ(bad.Read(), L"C0000033") << "path that leads out";
     }
 
-    // The entries of a file system that has no ids are the same but for that
+    // FILE_FULL_DIR_INFORMATION (no file IDs)
     alignas(FILE_FULL_DIR_INFORMATION) std::byte plain[256]{};
     constexpr auto header_size = offsetof(FILE_FULL_DIR_INFORMATION, FileName);
     const auto first = reinterpret_cast<FILE_FULL_DIR_INFORMATION*>(plain);
@@ -262,7 +258,7 @@ namespace {
     entries.clear();
     EXPECT_STATUS_EQ(nt::ReadEntries(all.first(all.size() - 2), false, [&](const nt::Entry& entry) { entries.push_back(entry); }), STATUS_INFO_LENGTH_MISMATCH) << "without ids: cut off";
     EXPECT_EQ(entries.size(), 1) << "without ids: up to there";
-    // Read as what it is not, the name is where the id would be
+    // Reading a no-ID buffer as with_ids misaligns FileName over FileId and should fail.
     EXPECT_FALSE(NT_SUCCESS(nt::ReadEntries(all, true, [](const nt::Entry&) {}))) << "without ids: not as with";
   }
 
@@ -280,7 +276,6 @@ namespace {
     EXPECT_EQ(sub.GetPath().String(), (scratch.Path() / L"sub").String()) << "path of a directory below";
     EXPECT_EQ(sub.RealName(L"BETA.TXT"), L"Beta.txt") << "name in a directory below";
 
-    // What is not open stands for its path
     const nt::Directory missing{scratch.Path(L"Missing")};
     EXPECT_FALSE(missing.IsOpen()) << "missing directory is not open";
     EXPECT_EQ(missing.RealName(L"x"), L"x") << "name in a missing directory";
@@ -292,7 +287,7 @@ namespace {
     EXPECT_FALSE((nt::Directory{directory, L"Alpha.txt"}.IsOpen())) << "nor by its name";
   }
 
-  // A directory that may not be listed is not opened, but what is in it still can be
+  // Unlistable directories fail to open, but subdirectories inside them remain accessible.
   TEST(File, NotListable) {
     const Scratch scratch;
     scratch.MakeDirectory(L"Locked");
@@ -327,7 +322,7 @@ namespace {
     const nt::Directory directory{scratch.Path()};
     EXPECT_EQ(directory.RealName(L"Alpha.txt"), L"Alpha.txt") << "as it is";
     EXPECT_EQ(directory.RealName(L"ALPHA.TXT"), L"Alpha.txt") << "other case";
-    // Each name is looked for by itself, whatever was looked for before
+    // Repeated lookups on the same Directory must not reuse the first search pattern.
     EXPECT_EQ(directory.RealName(L"BETA.txt"), L"beta.TXT") << "another file";
     EXPECT_EQ(directory.RealName(L"sub"), L"Sub") << "directory";
     EXPECT_EQ(directory.RealName(L"alpha.txt"), L"Alpha.txt") << "first file again";
@@ -340,7 +335,7 @@ namespace {
     EXPECT_EQ(directory.RealName(L"Sub\\x"), L"Sub\\x") << "path";
     EXPECT_EQ(directory.RealName(L"Alpha.txt."), L"Alpha.txt.") << "dot at the end";
 
-    // Only where the volume makes short names
+    // Short-name lookup (only when 8.3 names are enabled on the volume).
     wchar_t short_path[MAX_PATH + 1];
     const auto size = GetShortPathNameW(scratch.Win32(L"A file with a long name.text").c_str(), short_path, MAX_PATH + 1);
     const std::wstring_view short_view{short_path, size <= MAX_PATH ? size : 0};
@@ -384,7 +379,6 @@ namespace {
       EXPECT_TRUE(entries.contains(L"File link.txt") && !entries[L"File link.txt"].directory && entries[L"File link.txt"].link) << "link to a file";
     if (hard_link) {
       EXPECT_TRUE(entries.contains(L"Hard link.txt") && !entries[L"Hard link.txt"].link) << "another name of a file is no link";
-      // Where the file system tells files by more than their names
       if (entries[L"File.txt"].file_id != 0) {
         EXPECT_EQ(entries[L"Hard link.txt"].file_id, entries[L"File.txt"].file_id) << "names of one file have one id";
         EXPECT_NE(entries[L"Sub"].file_id, entries[L"File.txt"].file_id) << "files have ids of their own";
@@ -393,7 +387,7 @@ namespace {
       }
     }
 
-    // More than the kernel hands out at once
+    // Create enough files to span multiple 64 KB directory query batches.
     scratch.MakeDirectory(L"Many");
     constexpr auto k_count = 3000;
     for (auto i = 0; i < k_count; ++i)
@@ -407,7 +401,7 @@ namespace {
   TEST(File, LongPath) {
     const Scratch scratch;
 
-    // Far more than MAX_PATH, which is where Win32 stops for a process that did not ask for more
+    // Build a path well beyond MAX_PATH.
     std::vector<std::wstring> names;
     std::wstring deep;
     for (auto i = 0; i < 20; ++i) {
@@ -422,7 +416,7 @@ namespace {
     EXPECT_TRUE(by_path.IsOpen()) << "directory opened by a long path";
     EXPECT_EQ(by_path.RealName(L"FILE.TXT"), L"File.txt") << "name in a directory opened by a long path";
 
-    // Down from the top by the names in another case, which gets to the path as it is on disk
+    // Walk down with uppercased names to verify RealName recovers the on-disk path.
     auto walked = std::make_unique<nt::Directory>(scratch.Path());
     for (const auto& name : names)
       walked = std::make_unique<nt::Directory>(*walked, walked->RealName(Upper(name)));
@@ -435,7 +429,7 @@ namespace {
     EXPECT_EQ(ReadWin32(scratch.Win32(deep + L"\\Written.txt")), "written") << "written by a long path";
   }
 
-  // From the root of the volume, where a directory has no name to look for
+  // Walk down from the volume root to verify root handles open and enumerate properly.
   TEST(File, Root) {
     const Scratch scratch;
     scratch.MakeFile(L"File.txt", "root");

@@ -34,7 +34,7 @@ namespace {
     return STATUS_SUCCESS;
   }
 
-  // Opens a volume or anything else to ask about it, which takes no right to what is on it
+  // Attribute-only open; works without data read access.
   NTSTATUS OpenToAsk(std::wstring_view path, nt::Handle& handle) {
     UNICODE_STRING name;
     if (const auto status = ToUnicodeString(path, name); !NT_SUCCESS(status))
@@ -47,8 +47,7 @@ namespace {
     return status;
   }
 
-  // What the system calls the volume that a file is on, like \Device\HarddiskVolume3. Empty where it does not
-  // say, which is the case before Windows 8.
+  // Returns NT volume device name (e.g. \Device\HarddiskVolume3); unsupported before Windows 8.
   std::wstring VolumeNameOf(HANDLE handle) {
     alignas(FILE_VOLUME_NAME_INFORMATION) std::byte buffer[sizeof(FILE_VOLUME_NAME_INFORMATION) + 512 * sizeof(wchar_t)];
     IO_STATUS_BLOCK io_status;
@@ -63,13 +62,13 @@ namespace {
     alignas(FILE_FS_VOLUME_INFORMATION) std::byte buffer[sizeof(FILE_FS_VOLUME_INFORMATION) + 64 * sizeof(wchar_t)];
     IO_STATUS_BLOCK io_status;
     const auto status = NtQueryVolumeInformationFile(handle, &io_status, buffer, sizeof(buffer), FileFsVolumeInformation);
-    // The label not fitting is of no concern
+    // Ignore STATUS_BUFFER_OVERFLOW; we only need the serial number, not the full label.
     if (!NT_SUCCESS(status) && status != STATUS_BUFFER_OVERFLOW)
       return 0;
     return reinterpret_cast<const FILE_FS_VOLUME_INFORMATION*>(buffer)->VolumeSerialNumber;
   }
 
-  // The server of a share, with which all its shares have one queue. A share that is a drive has the drive for it.
+  // Groups UNC shares by server name; mapped drives fall back to their drive root.
   std::wstring ServerOf(const std::wstring& root) {
     if (!root.starts_with(k_unc))
       return root;
@@ -78,11 +77,11 @@ namespace {
 
   struct Looked {
     DeviceKind kind{DeviceKind::Unknown};
-    // If it is all on one
+    // Set only if all volume extents reside on a single physical disk.
     std::optional<ULONG> disk;
   };
 
-  // Asks a volume what it is on. Only the volume itself answers, not a file on it.
+  // Queries seek penalty and disk extents; requires a volume handle, not a file handle.
   Looked LookAt(std::wstring_view volume) {
     Looked looked;
     nt::Handle handle;
@@ -96,7 +95,6 @@ namespace {
     if (NT_SUCCESS(status) && io_status.Information >= sizeof(seek))
       looked.kind = seek.IncursSeekPenalty ? DeviceKind::Rotational : DeviceKind::SolidState;
 
-    // Room for a few, of which only whether they are of one disk matters
     alignas(VOLUME_DISK_EXTENTS) std::byte buffer[sizeof(VOLUME_DISK_EXTENTS) + 7 * sizeof(DISK_EXTENT)];
     status = NtDeviceIoControlFile(handle.get(), nullptr, nullptr, nullptr, &io_status, IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS, nullptr, 0, buffer, sizeof(buffer));
     if (NT_SUCCESS(status)) {
@@ -113,7 +111,7 @@ namespace {
 void Device::Enqueue(Critical& critical, Stream* stream, bool first) {
   const auto queue = stream->queue;
   if (!queue->IsLinked()) {
-    // What a session did not ask for while it was away is not owed to it
+    // Fast-forward served bytes so an idle session doesn't starve active ones on return.
     auto least = UINT64_MAX;
     for (auto other = waiting.Front(); other; other = waiting.After(other))
       least = std::min(least, other->served);
@@ -159,12 +157,11 @@ void Device::Charge(Stream* stream, uint64_t bytes) {
 }
 
 bool Device::ShouldYield(const Stream* stream, uint64_t quantum) {
-  // To what its own session has that goes first. That waits only if there is no place left.
+  // Yield to higher-priority stream kind within the same session.
   const auto queue = stream->queue;
   if (stream->kind == StreamKind::File ? limits.listings_first && !queue->listings.IsEmpty() : !limits.listings_first && !queue->files.IsEmpty())
     return true;
 
-  // To another session, once it had its share
   if (stream->slice < quantum)
     return false;
   for (auto other = waiting.Front(); other; other = waiting.After(other))
@@ -197,8 +194,7 @@ void Device::Pump(Critical& critical) {
 }
 
 Device* Engine::ResolveHint(const nt::Path& root) {
-  // The root directory tells where it is as any file on the volume does. Where it may not be opened, the volume
-  // itself is asked, which is the root without the backslash that makes it a directory.
+  // Try the root directory first; strip the trailing backslash to open the volume object if denied.
   nt::Handle handle;
   if (!NT_SUCCESS(OpenToAsk(root.String(), handle))) {
     auto volume = root.String();
@@ -225,9 +221,8 @@ Volume* Engine::FindVolume(HANDLE handle, const nt::Path& path) {
   const auto removable = answered && (information.Characteristics & FILE_REMOVABLE_MEDIA) != 0;
   const auto root = path.Root().String();
 
-  // What is on another machine is told apart by how it is reached, as the name that the system has for it is one
-  // for all of the network. Anything else is by that name. Where the system has none, the root of the path has to
-  // do, with the serial number for a path that leads on to another volume.
+  // Key remote volumes by share root (NT device name is shared across all SMB shares).
+  // Local volumes use the NT volume name, or root + serial if unavailable.
   std::wstring name;
   std::wstring volume_key;
   if (remote) {
@@ -251,7 +246,7 @@ Volume* Engine::FindVolume(HANDLE handle, const nt::Path& path) {
   if (!remote) {
     const auto looked = LookAt(name.empty() ? std::wstring_view{root}.substr(0, root.size() - 1) : std::wstring_view{name});
     kind = removable ? DeviceKind::Removable : looked.kind;
-    // The volumes of a disk seek on the same disk
+    // Volumes on the same physical disk share one Device queue.
     device_key = looked.disk ? L"\\Disk" + std::to_wstring(*looked.disk) : volume_key;
   }
 
@@ -263,7 +258,7 @@ Volume* Engine::FindVolume(HANDLE handle, const nt::Path& path) {
   }
   auto& volume = volumes.try_emplace(volume_key).first->second;
   volume.device = &device->second;
-  // What a server says a file is may be of another volume of it for another file of the share
+  // Remote shares may span multiple server volumes, so file IDs aren't safe for dedup.
   volume.identifies = !remote;
   return &volume;
 }

@@ -14,13 +14,14 @@
 # You should have received a copy of the GNU General Public License
 # along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 
+# Force UTF-8 for rc (see CMake #25012, LLVM #63426)
 # https://gitlab.kitware.com/cmake/cmake/-/issues/25012
 # https://github.com/llvm/llvm-project/issues/63426
 set(CMAKE_RC_FLAGS "-C65001")
 
 include(FetchContent)
 
-# phnt is a part of System Informer that is not released by itself, so this is a commit from master.
+# phnt isn't released standalone, so pin a System Informer commit.
 FetchContent_Declare(
         phnt
         URL https://github.com/winsiderss/systeminformer/archive/25572e34946cda6ec0b58fcfc23278028e51cdba.tar.gz
@@ -49,13 +50,12 @@ set(INSTALL_GTEST OFF)
 
 FetchContent_MakeAvailable(phnt tiny-json googletest)
 
-# Tests register themselves with the constructors of globals
+# GTest registers tests through global constructors.
 target_compile_options(gtest INTERFACE -Wno-global-constructors)
 
 include(GoogleTest)
 
-# Finding the tests means running them, which the build can not do for every processor it builds for, so ctest
-# does it before it runs them
+# Defer test discovery to ctest time so cross-builds don't try to execute target binaries.
 set(CMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE PRE_TEST)
 
 target_compile_definitions(phnt INTERFACE PHNT_VERSION=PHNT_WINDOWS_7)

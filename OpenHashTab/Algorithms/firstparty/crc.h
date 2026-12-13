@@ -7,12 +7,15 @@
 #include <cstring>
 #include <limits>
 
+// Reflected CRC using sparse-multiple XOR folding for large inputs and slicing-by-16 for tails.
 template <std::unsigned_integral T, T Polynomial, size_t... Taps>
 class Crc {
   static constexpr size_t k_stride = 32;
   static constexpr size_t k_degree = std::max({Taps...});
   static constexpr size_t k_window = k_stride * k_degree;
 
+  // Verify x^d + sum(x^(d - Tap)) == 0 (mod Polynomial) in GF(2). Raising to the 256th power
+  // (k_stride = 32 bytes) preserves divisibility, enabling SIMD-friendly bytewise XOR folding.
   static constexpr bool k_taps_cancel = [] {
     T sum = 0;
     T power = T{1} << (std::numeric_limits<T>::digits - 1);
@@ -25,6 +28,7 @@ class Crc {
   }();
   static_assert(k_taps_cancel);
 
+  // Compile-time slicing-by-16 lookup tables.
   static constexpr auto k_tables = [] {
     std::array<std::array<T, 256>, 16> tables{};
     for (size_t i = 0; i < 256; ++i) {
@@ -61,6 +65,7 @@ public:
     auto in = static_cast<const uint8_t*>(data);
     crc = ~crc;
 
+    // Fold full windows down to one window via the sparse polynomial multiple, then slice.
     if (size >= 2 * k_window) {
       alignas(k_stride) std::array<uint8_t, 2 * k_window> history{};
       std::memcpy(history.data(), &crc, sizeof(crc));

@@ -1,3 +1,4 @@
+// Compiles xxHash once per target ISA level with the matching SIMD backend.
 #define XXH_STATIC_LINKING_ONLY
 #define XXH_IMPLEMENTATION
 

@@ -20,17 +20,14 @@
 
 using namespace test;
 
-// The engine is in a module that the shell loads and unloads, in a process that may end at any time. Here a module
-// with an engine in it is unloaded while that is at work, and a process is ended while one is.
+// Tests DLL unload and process exit while worker threads are active.
 namespace {
   constexpr auto k_module = L"HashEngineTestModule.dll";
 
   constexpr size_t k_files = 12;
 
-  // What the process that ends while it hashes ends with
   constexpr DWORD k_ended = 77;
 
-  // The module of the tests, which is next to them
   struct LoadedModule {
     HMODULE handle{LoadLibraryW(k_module)};
     void* (*start)(const wchar_t*){};
@@ -48,7 +45,7 @@ namespace {
     explicit operator bool() const { return start && wait && end; }
   };
 
-  // The threads of an engine each have the module loaded for themselves, so it is only gone once they are
+  // Workers pin the DLL via LdrAddRefDll, so it unloads only after they exit.
   bool IsUnloaded() {
     return GetModuleHandleW(k_module) == nullptr;
   }
@@ -87,7 +84,7 @@ namespace {
           module.end(hashing);
         }
 
-        // With threads of its engine still in it, which leave by themselves
+        // Unload while workers are still active; they exit and release the final DLL ref.
         FreeLibrary(module.handle);
         EXPECT_TRUE(Eventually(IsUnloaded)) << "module: gone once its threads are";
       }
@@ -100,9 +97,8 @@ namespace {
     EXPECT_TRUE(length != 0 && length <= MAX_PATH) << "end: the path of the tests";
 
     for (const auto where : {L"here", L"module"}) {
-      // std::exit destroys the statics of the process while the engine is still at work in it. Where iterators are
-      // debugged they take a lock that is one of them, so there the engine is only ended in a module, whose statics
-      // are destroyed after its threads are gone.
+      // In debug builds (_ITERATOR_DEBUG_LEVEL == 2), std::exit destroys MSVC's global iterator lock
+      // while workers still run; only test the DLL path there.
       if (_ITERATOR_DEBUG_LEVEL == 2 && std::wstring_view{where} == L"here") {
         std::printf("Not tested with iterator debugging: ending a process with the engine in it\n");
         continue;
@@ -117,7 +113,7 @@ namespace {
       if (!started)
         continue;
 
-      // One that waits for a thread that is no more, or for a lock that one of them had, does not end
+      // Hangs if process exit waits on a dead thread or an abandoned lock.
       const auto ended = WaitForSingleObject(process.hProcess, 60000) == WAIT_OBJECT_0;
       EXPECT_TRUE(ended) << "end: the process ends";
       if (!ended)
@@ -142,7 +138,7 @@ int test::EndWhileHashing(std::wstring_view where, const wchar_t* win32_path) {
     if (!NT_SUCCESS(nt::Path::FromWin32(win32_path, path)))
       return 1;
     const auto event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-    // Not closed, as nothing is when a process ends
+    // Intentionally leaked to simulate abrupt process exit.
     const auto session = new engine::Session{event};
     session->Submit(path, {Algorithms({HashAlgorithm::Md5, HashAlgorithm::Sha256}), 0});
     std::vector<engine::Event> events;
@@ -158,6 +154,6 @@ int test::EndWhileHashing(std::wstring_view where, const wchar_t* win32_path) {
     }
   }
 
-  // With workers in the middle of files
+  // Exit abruptly while workers are mid-hash.
   std::exit(static_cast<int>(k_ended));
 }

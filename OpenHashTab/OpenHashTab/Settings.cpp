@@ -19,6 +19,7 @@
 
 static constexpr auto k_reg_path = L"Software\\OpenHashTab";
 
+// Reads a machine-wide policy DWORD from the 64-bit HKLM registry view.
 DWORD detail::GetMachineSettingDWORD(const char* name, DWORD default_value) {
   HKEY key;
   if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, k_reg_path, 0, KEY_QUERY_VALUE | KEY_WOW64_64KEY, &key) != ERROR_SUCCESS)
@@ -73,7 +74,7 @@ std::wstring detail::GetSettingString(const char* name) {
     value.resize(size / sizeof(wchar_t));
     if (RegGetValueW(HKEY_CURRENT_USER, k_reg_path, value_name.c_str(), RRF_RT_REG_SZ, nullptr, value.data(), &size) != ERROR_SUCCESS)
       value.clear();
-    // The size RegGetValueW asked for includes the terminator.
+    // RegGetValueW's byte count includes the null terminator.
     value.resize(wcslen(value.c_str()));
   }
   return value;

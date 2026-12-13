@@ -25,13 +25,13 @@
 #include <string>
 #include <string_view>
 
-// EXPECT_EQ for statuses, which are printed in hex as they are known by
+// Like EXPECT_EQ, but prints NTSTATUS values in hex.
 #define EXPECT_STATUS_EQ(got, wanted) EXPECT_PRED_FORMAT2(::test::StatusEq, got, wanted)
 
 namespace test {
   testing::AssertionResult StatusEq(const char* got_text, const char* wanted_text, NTSTATUS got, NTSTATUS wanted);
 
-  // A directory for the files of a test, which is removed with all that is in it at the end
+  // Temporary test directory cleaned up on destruction.
   class Scratch {
     std::wstring _win32;
 
@@ -42,8 +42,7 @@ namespace test {
     Scratch(const Scratch&) = delete;
     Scratch& operator=(const Scratch&) = delete;
 
-    // The Win32 path of what the name is in the directory, or of the directory if there is no name. It has the
-    // prefix that lets Win32 take a path of any length.
+    // Returns a \\?\-prefixed Win32 path inside the scratch directory (or the directory itself).
     [[nodiscard]] std::wstring Win32(std::wstring_view name = {}) const;
 
     [[nodiscard]] nt::Path Path(std::wstring_view name = {}) const;
@@ -52,7 +51,7 @@ namespace test {
 
     void MakeFile(std::wstring_view name, std::string_view content = {}) const;
 
-    // Whether it could be made, which takes a privilege for a symbolic link
+    // Returns false if link creation fails (symlinks require privilege or Developer Mode).
     [[nodiscard]] bool MakeLink(std::wstring_view name, std::wstring_view target, const wchar_t* kind) const;
   };
 } // namespace test

@@ -34,8 +34,7 @@
 #include <string_view>
 #include <vector>
 
-// Measures how fast the engine gets through files, with the numbers that it goes by set from the command line.
-// This is what those numbers were chosen with.
+// CLI benchmark for measuring HashEngine throughput under custom tuning parameters.
 namespace {
   constexpr auto k_usage = R"(Usage:
   HashEngineBenchmark [options] <path>...
@@ -65,7 +64,6 @@ Options:
     return static_cast<double>(counter.QuadPart) / static_cast<double>(frequency.QuadPart);
   }
 
-  // What all threads of the process ran for so far, in seconds
   double ProcessorTime() {
     FILETIME creation;
     FILETIME exit;
@@ -91,7 +89,7 @@ Options:
         std::printf("Can not make %ls\n", path.c_str());
         return 1;
       }
-      // A write takes its size in 32 bits
+      // WriteFile takes a 32-bit length.
       for (size_t offset = 0; offset < size;) {
         const auto part = static_cast<DWORD>(std::min<size_t>(size - offset, 1 << 30));
         DWORD written = 0;
@@ -107,7 +105,7 @@ Options:
     return 0;
   }
 
-  // Opening a file to read it without the cache makes the system drop what it has of the file there
+  // Opening with FILE_FLAG_NO_BUFFERING asks the OS to drop the file from the system cache.
   void Drop(const std::filesystem::path& path) {
     const auto handle = CreateFileW(
       path.c_str(),
@@ -139,7 +137,7 @@ Options:
 
   struct Result {
     double seconds{};
-    // Until the first file was finished, and until the last one was discovered
+    // Elapsed seconds to first FileFinished and last FileDiscovered.
     double first{};
     double discovered{};
     uint64_t bytes{};
@@ -257,7 +255,6 @@ int wmain(int argc, wchar_t** argv) {
     } else if (argument == L"--runs") {
       runs = std::max<size_t>(static_cast<size_t>(number()), 1);
     } else if (argument == L"--sessions") {
-      // No more than can be waited for at once
       sessions = std::clamp<size_t>(static_cast<size_t>(number()), 1, MAXIMUM_WAIT_OBJECTS);
     } else if (argument == L"--cold") {
       cold = true;

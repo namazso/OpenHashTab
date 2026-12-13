@@ -33,7 +33,7 @@ endfunction()
 
 set(STRINGS_FILE "${CMAKE_CURRENT_SOURCE_DIR}/strings.json")
 
-# The locale that has to have every string. It is the first one in k_locales.
+# Fallback locale (must define every string; always first in k_locales).
 set(DEFAULT_LOCALE "en")
 
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${STRINGS_FILE}")
@@ -57,13 +57,13 @@ foreach (KEY_IDX RANGE ${KEY_MAX})
     math(EXPR LOCALE_MAX "${LOCALE_COUNT} - 1")
     foreach (LOCALE_IDX RANGE ${LOCALE_MAX})
         string(JSON LOCALE MEMBER "${STRINGS}" ${LOCALE_IDX})
-        # Windows language names only have this shape, so anything else would never be picked.
+        # Reject keys that don't match Windows BCP-47 locale names.
         if (NOT "${LOCALE}" MATCHES "^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$")
             message(FATAL_ERROR "${STRINGS_FILE}: ${KEY} has a string for \"${LOCALE}\", which is not a language name like en-US")
         endif ()
 
         string(JSON VALUE GET "${STRINGS}" "${LOCALE}")
-        # An empty string stands for a missing translation.
+        # Empty string means untranslated.
         if (NOT "${VALUE}" STREQUAL "")
             sanitize_string("${VALUE}" VALUE)
             list(APPEND LOCALES "${LOCALE}")

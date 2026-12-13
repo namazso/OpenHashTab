@@ -24,9 +24,9 @@ struct HTTPRequest {
   std::string_view body;
 };
 
-// The body of the reply. Throws a std::runtime_error unless the server answered with HTTP 200. The text of the
-// exception is meant for the user: a translated sentence followed by the details.
+// Sends an HTTPS request and returns the body.
+// Throws std::runtime_error with a user-facing message unless the server returns HTTP 200.
 std::string DoHTTPS(const HTTPRequest& r);
 
-// Throws the same kind of exception, for a reply that is not what the server was expected to send.
+// Throws a user-facing std::runtime_error for an unexpected response payload.
 [[noreturn]] void ThrowBadReply(std::string_view reply);

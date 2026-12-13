@@ -16,21 +16,16 @@
 #pragma once
 #include "Digest.h"
 
-// The formats, each as a state machine that is fed the input a line at a time. Finish, at the end of the input, is
-// false for a record that was left in a state that is no record. What they keep between lines is of a fixed size:
-// positions in the input, and counters.
+// Fixed-size line-by-line state machines for each checksum format.
+// Finish() flushes any trailing record and returns false if it is incomplete or invalid.
 namespace sumfile::detail {
-  // What a format makes of a line
   enum class Line : uint8_t {
-    // It has no place for it. This is also what the line after a record that turned out to be none gets.
-    Unfit,
-    // A blank line, a comment, or anything else that is fine to have but is not of an entry
-    Aside,
-    // It has digits of a digest
-    Part,
+    Unfit, // rejected line (or line following an invalid buffered record)
+    Aside, // valid non-entry line (blank, comment, header, etc.)
+    Part,  // line contributing to a digest entry
   };
 
-  // Takes the entries, counts them, and hands them on if anyone wants them
+  // Counts entries and forwards them to the optional callback up to the entry limit.
   class Out {
     const Text* _text;
     EntryCallback* _callback;
@@ -47,7 +42,6 @@ namespace sumfile::detail {
 
     [[nodiscard]] size_t Count() const { return _count; }
 
-    // Whether there were more entries than the limit. Those are not handed on.
     [[nodiscard]] bool Overflowed() const { return _count > _limit; }
 
     void Emit(Range name, Name::Escape escape, size_t indent, Algorithm algorithm, const Digest& digest);
@@ -57,30 +51,28 @@ namespace sumfile::detail {
     }
   };
 
-  // The most digests that a line or a record may have for a file. 7z h can be asked for ten.
+  // Max digests per file/row (7z h -scrc* outputs 10).
   inline constexpr size_t k_max_digests = 16;
 
   constexpr bool IsTagChar(uint32_t c) {
     return IsAlnum(c) || c == '-' || c == '_' || c == '/' || c == '.';
   }
 
-  // For a line without the blanks around it
+  // Expects a trimmed, non-empty line.
   inline bool IsComment(const Text& text, Range line) {
     return text[line.begin] == '#' || text[line.begin] == ';';
   }
 
-  // Whether the line is one that is drawn to separate things
+  // True for visual separator lines (e.g. "----", "====").
   bool IsRule(const Text& text, Range line);
 
-  // The name without the blanks and the quotes around it
+  // Trims whitespace and one pair of surrounding quotes.
   Range CleanName(const Text& text, Range name);
 
-  // Whether it can be the name of a file on Windows. The formats that take whatever is next to a digest for a
-  // name need this to not take lines of the other formats that are not quite right.
+  // Validates Windows filename characters so loose formats don't swallow malformed lines.
   bool IsFileName(const Text& text, Range name);
 
-  // Whether the name ends in an ellipsis, which is how Format-Table marks that it cut off what did not fit the
-  // width it writes for
+  // True if name ends with "..." or U+2026 (PowerShell Format-Table truncation).
   bool IsTruncated(const Text& text, Range name);
 
   class DigestsGrammar {
@@ -91,7 +83,7 @@ namespace sumfile::detail {
   };
 
   class SumsGrammar {
-    // Algorithms that a comment or a heading gave for the digests of the lines after it, in their order
+    // Algorithm hints from preceding comments or column headings.
     std::array<Algorithm, k_max_digests> _hint{};
     size_t _hints{};
 
@@ -114,7 +106,6 @@ namespace sumfile::detail {
   };
 
   class ListingGrammar {
-    // The entry that the lines after it may still add digits to
     Range _name{};
     Algorithm _algorithm{};
     HexGroups _digits;
@@ -141,10 +132,8 @@ namespace sumfile::detail {
 
   class CertUtilGrammar {
     Range _name{};
-    // Where the name starts if this is the output of Windows 7, which has "file " in front of it. 0 if it can not be.
-    Pos _name_after_file{};
+    Pos _name_after_file{}; // offset past leading "file " for Win7 spaced-byte output, or 0
     Algorithm _algorithm{};
-    // Whether the line before was the one that says which file the digest in this one is of
     bool _announced{};
 
     void Announce(const Text& text, Range line);
@@ -159,8 +148,7 @@ namespace sumfile::detail {
     struct Value {
       Range range;
       Algorithm algorithm;
-      // Of the algorithm that another property names
-      bool generic;
+      bool generic; // uses the record's Algorithm property
       bool wrapped;
     };
 
@@ -174,17 +162,13 @@ namespace sumfile::detail {
     std::array<Value, k_max_digests> _digests{};
     size_t _count{};
     Range _name{};
-    // How much of where the file is the name tells, the property that tells the most is the one taken
-    uint8_t _name_rank{};
+    uint8_t _name_rank{}; // 2 for Path, 1 for Name (higher wins)
     bool _name_wrapped{};
-    // Where the value of the name starts in its line
     size_t _name_column{};
     Algorithm _algorithm{};
     bool _has_algorithm{};
-    // What a line that continues the value of the previous one adds to
     Last _last{};
-    // Where the value of the previous line starts in it, which is how far a line that continues it is indented
-    size_t _column{};
+    size_t _column{}; // value start column for wrapped continuation lines
 
     bool Flush(const Text& text, Out& out);
 
@@ -194,60 +178,46 @@ namespace sumfile::detail {
     bool Finish(const Text& text, Out& out) { return Flush(text, out); }
   };
 
-  // The digests of a row of a table or of a delimited file, and the algorithm that it names for them
+  // Buffered digest cells for one table or delimited row.
   struct Cells {
     std::array<Digest, k_max_digests> digests;
     std::array<Algorithm, k_max_digests> algorithms{};
-    // How many hex digits there are of each so far. More may follow in the lines after the row, so whether they
-    // are a digest shows at the end. 0 for a digest that is not in hex, and so is complete.
-    std::array<uint16_t, k_max_digests> digits{};
-    // The column that each is in
+    std::array<uint16_t, k_max_digests> digits{}; // hex digit counts (0 means already decoded as non-hex)
     std::array<size_t, k_max_digests> columns{};
     size_t count{};
-    // What the column that names the algorithm has
     Algorithm algorithm{};
 
-    // False if the column is one of digests and the cell has none
     bool Add(const Text& text, FieldKind kind, size_t column, Range cell);
 
-    // More of the digest that a cell of the column started. False if it started none, or this is not more of it.
+    // Appends wrapped hex digits to an in-progress cell in column.
     bool Continue(const Text& text, size_t column, Range cell);
 
-    // False if what was put together is no digest, or not one of the algorithm it is said to be of
     bool Emit(Out& out, Range name, Name::Escape escape);
   };
 
   class TableGrammar {
     static constexpr size_t k_max_columns = 24;
-    // Lines that are not part of a table, as 7z has them around its own
-    static constexpr size_t k_max_outside = 40;
+    static constexpr size_t k_max_outside = 40; // max non-table lines (e.g. 7z banner/footer)
 
     enum class Stage : uint8_t {
       Outside,
       Rows,
-      // After the rule that 7z closes its table with, the sums that follow it are not of files
-      Closed,
+      Closed, // past 7z's closing rule; trailing summary lines are ignored
     };
 
     struct Column {
-      // Relative to the begin of the line
-      size_t begin;
+      size_t begin; // offset from line start
       FieldKind kind;
     };
 
     Stage _stage{};
-    // The last line that was not blank, it has the titles if the next one is the rule under them
-    Range _previous{};
+    Range _previous{}; // last non-blank line, candidate header titles
     bool _has_previous{};
     std::array<Column, k_max_columns> _columns{};
     size_t _count{};
-    // Index of the column with the names, _count if there is none
-    size_t _name{};
+    size_t _name{}; // name column index, or _count if absent
     size_t _outside{};
-    // Whether a cell may go on in the lines after its row, as Format-Table -Wrap has it. Those lines have nothing
-    // in the first column, which is what the rows of folders look like in the table of 7z.
-    bool _wraps{};
-    // The row that was read last. It is complete once another one starts.
+    bool _wraps{}; // Format-Table -Wrap mode (blank col 0 means continuation, not a 7z folder)
     Cells _row;
     Range _row_name{};
     bool _has_row{};
@@ -269,10 +239,8 @@ namespace sumfile::detail {
     std::array<FieldKind, k_max_columns> _columns{};
     size_t _count{};
     size_t _name{};
-    // 0 until the header was read
-    uint32_t _delimiter{};
-    // hashdeep quotes nothing, and has the name last so that it can have the delimiter in it
-    bool _plain{};
+    uint32_t _delimiter{}; // 0 until header is parsed
+    bool _plain{};         // hashdeep mode: no quoting, trailing name may contain delimiters
 
     bool ReadHeader(const Text& text, Range line);
     Line Row(const Text& text, Range line, Out& out);

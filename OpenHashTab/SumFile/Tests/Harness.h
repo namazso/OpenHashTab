@@ -29,8 +29,7 @@ namespace test {
   using sumfile::Format;
   using sumfile::Options;
 
-  // The name of a case, and where it is. Made from the name where it is given, so that failures point there
-  // instead of into the harness.
+  // Captures the test case name and caller source location for accurate failure reporting.
   struct What {
     const char* name;
     std::source_location where;
@@ -41,11 +40,9 @@ namespace test {
   };
 
   struct Sum {
-    // In UTF-8, whatever the encoding of the input was
-    std::string name;
+    std::string name; // normalized to UTF-8
     Algorithm algorithm;
-    // In lower case hex
-    std::string digest;
+    std::string digest; // lowercase hex
 
     bool operator==(const Sum&) const = default;
   };
@@ -61,8 +58,7 @@ namespace test {
 
   void AcceptAllBytes(const Options& options, What what, std::string_view bytes, Format format, const std::vector<Sum>& sums);
 
-  // The text is UTF-8 with "\n" at the end of its lines. It is also tried with the other line ends and in the
-  // other encodings, with and without a byte order mark, and has to come out the same in all of them.
+  // Runs a UTF-8 '\n'-delimited test case across all line-ending, BOM, and UTF-16 variants.
   template <std::same_as<Sum>... Sums>
   void Accept(What what, std::string_view text, Format format, const Sums&... sums) {
     AcceptAll({}, what, text, format, {sums...});
@@ -75,7 +71,7 @@ namespace test {
 
   void Reject(What what, std::string_view text, const Options& options = {});
 
-  // The same for input that is to be taken as it is
+  // Same as Accept/Reject, but passes raw bytes as-is without encoding/newline variants.
   template <std::same_as<Sum>... Sums>
   void AcceptBytes(What what, std::string_view bytes, Format format, const Sums&... sums) {
     AcceptAllBytes({}, what, bytes, format, {sums...});
@@ -90,7 +86,7 @@ namespace test {
 
   void FindAll(What what, std::string_view text, const std::vector<std::string>& digests);
 
-  // What FindDigests is to find in the text, in lower case hex. The text is UTF-8 and is also tried as UTF-16.
+  // Verifies FindDigests output (lowercase hex) for UTF-8 and UTF-16 variants of text.
   template <std::convertible_to<std::string>... Digests>
   void Find(What what, std::string_view text, const Digests&... digests) {
     FindAll(what, text, {std::string(digests)...});

@@ -23,6 +23,7 @@
 class Exporter;
 class Coordinator;
 
+// Main hashing UI, hosted either as an Explorer property page or a standalone window.
 class MainDialog {
   static constexpr auto k_status_update_timer_id = (UINT_PTR)0x7c253816f7ef92ea;
 
@@ -68,13 +69,13 @@ class MainDialog {
 
   bool _temporary_status{};
   bool _finished{};
-  // volatile because reentrancy, and clang-tidy doesn't recognize that
+  // Re-entrancy guard during WM_PASTE; volatile prevents optimization across Win32 callbacks.
   volatile bool _pasting{};
   HashColorType _check_against_color{HashColorType::Unknown};
   utl::UniqueBrush _check_against_brush{};
   std::future<vt::Reports> _vt_reports{};
   std::future<NTSTATUS> _export_status{};
-  // Asked to close while that was still being written
+  // Deferred close while a background export is still writing.
   bool _closing{};
   size_t _vt_algorithm{};
 

@@ -25,7 +25,7 @@
 
 int main() {
   static constexpr auto k_passes = 20u;
-  // 4 MB so that it fits in (my) L2 cache
+  // 4 MiB buffer so the input stays cache-resident.
   static constexpr auto k_size = 4ull << 20;
 
   const auto p = (uint64_t*)VirtualAlloc(
@@ -83,7 +83,7 @@ int main() {
       assert(fills_space);
 #endif
 
-      // copy into volatile to ensure Finish isn't optimized away
+      // Copy to volatile storage so the compiler cannot optimize Finish() away.
       volatile uint8_t hash_cpy[HashAlgorithm::k_max_digest_size];
       std::copy_n(std::begin(hash), std::size(hash_cpy), std::begin(hash_cpy));
 
@@ -103,6 +103,7 @@ int main() {
     auto& measurement = measurements[i];
     std::ranges::sort(measurement);
 
+    // Drop the lowest and highest 20% of runs for a trimmed mean.
     static constexpr auto skip = (unsigned)(0.2 * k_passes);
     for (auto j = skip; j < k_passes - skip; ++j) {
       const auto v = measurement[j];
@@ -112,7 +113,7 @@ int main() {
 
     const auto avg = (double(sum) / (k_passes - 2 * skip));
 
-    const auto mbps = (double)(k_size * frequency.QuadPart) / avg / (1ll << 20); // MB/s
+    const auto mbps = (double)(k_size * frequency.QuadPart) / avg / (1ll << 20);
 
     printf("%.7lf MB/s\n", mbps);
   }

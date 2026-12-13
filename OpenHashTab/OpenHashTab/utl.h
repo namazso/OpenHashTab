@@ -21,7 +21,7 @@ inline constexpr bool k_debug_build = true;
 inline constexpr bool k_debug_build = false;
 #endif
 
-// Goes to the debugger in debug builds only, but the format string is checked in every build
+// Logs via OutputDebugStringA in debug builds while still checking format strings in release.
 template <typename... Args>
 void DebugMsg(std::format_string<Args...> format, Args&&... args) {
   if constexpr (k_debug_build)
@@ -46,10 +46,9 @@ namespace utl {
     return str;
   }
 
-  // Bytes as pairs of hex digits, with any number of spaces between the pairs. Empty for anything else.
+  // Parses hex byte pairs (allowing spaces between bytes); returns empty on invalid input.
   template <typename Char>
   std::vector<uint8_t> HashStringToBytes(std::basic_string_view<Char> str) {
-    // -1 for what is no hex digit
     const auto digit = [](Char ch) -> int {
       if (ch >= '0' && ch <= '9')
         return ch - '0';
@@ -77,19 +76,18 @@ namespace utl {
 
   PTP_CALLBACK_ENVIRON GetCallbackEnvironment();
 
-  // Shows the string as an error message, followed by what Windows has to say about the error code.
+  // Shows a localized error dialog with the formatted Win32 error message.
   void ErrorMessageBox(HWND hwnd, UINT string_id, DWORD error);
 
   std::wstring GetString(UINT id);
 
-  // A string that is a std::format format string, with the arguments in place. utl.cpp checks at compile time that
-  // the string takes these arguments in every language.
+  // Formats a localized string resource; argument types are checked at compile time in utl.cpp.
   template <typename... Args>
   std::wstring FormatString(UINT id, const Args&... args) {
     return std::vformat(GetString(id), std::make_wformat_args(args...));
   }
 
-  // The string without the marker of its access key, for places that have no access keys.
+  // Loads a localized string with accelerator mnemonics (e.g. '&' or "(&X)") stripped.
   std::wstring GetPlainString(UINT id);
 
   std::wstring GetWindowTextString(HWND hwnd);
@@ -102,8 +100,7 @@ namespace utl {
 
   std::wstring GetClipboardText(HWND hwnd);
 
-  // Asks where to save a file, starting in the directory if there is one. The path is empty if none was chosen,
-  // which the user was told the reason of unless it was them who cancelled.
+  // Shows a Save dialog starting in directory. Returns empty on cancel or error (after alerting).
   nt::Path SaveDialog(HWND hwnd, const nt::Path& directory, const wchar_t* defname);
 
   std::wstring UTF8ToWide(std::string_view utf8);
@@ -111,7 +108,7 @@ namespace utl {
 
   std::wstring ErrorToString(DWORD error);
 
-  // Empty if there is no such resource
+  // Returns an empty span if the resource is not found.
   std::span<const std::byte> GetResource(LPCWSTR name, LPCWSTR type);
 
   struct GdiObjectDeleter {

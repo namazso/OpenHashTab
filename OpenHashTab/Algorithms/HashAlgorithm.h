@@ -22,7 +22,7 @@
 #include <span>
 
 struct HashAlgorithm {
-  // The index in All()
+  // Index into All().
   enum Id : uint8_t {
     Crc32,
     Crc64,
@@ -58,24 +58,23 @@ struct HashAlgorithm {
   static constexpr size_t k_count = QuickXor + 1;
   static constexpr size_t k_max_digest_size = 64;
 
-  // Indexed by Id
+  // Indexed by Id.
   using Selection = std::array<bool, k_count>;
 
-  // The implementations are those for the CPU this runs on
+  // Returns implementations selected for the current CPU.
   static std::span<const HashAlgorithm, k_count> All();
 
   Id id;
   const char* name;
   size_t digest_size;
   bool is_secure;
-  // What sumfiles of the algorithm are named with. The first one is what they are saved with.
+  // Sumfile extensions for this algorithm; the first is the default when saving.
   std::span<const char* const> extensions;
-  // Goes before each digest in a sumfile
+  // Optional prefix placed before each digest in a sumfile.
   const char* sumfile_prefix;
 
-  // What Hasher runs on: the state is memory of this size and alignment, set up by init. These are functions
-  // rather than a virtual class, as merging a level keeps its functions to itself, but not the deleting
-  // destructors that a vtable refers to.
+  // State layout and callbacks for Hasher. Uses function pointers rather than a virtual class,
+  // since per-ISA merging keeps functions local to each level, unlike vtable deleting destructors.
   size_t state_size;
   size_t state_align;
   void (*init)(void* state);
@@ -83,7 +82,6 @@ struct HashAlgorithm {
   void (*finish)(void* state, uint8_t* out);
 };
 
-// Hashes data that it is given piece by piece
 class Hasher {
   struct Free {
     static void operator()(void* state) { _aligned_free(state); }
@@ -93,7 +91,7 @@ class Hasher {
   std::unique_ptr<void, Free> _state;
 
 public:
-  // Not usable, the same as one that there was no memory for
+  // Constructs an empty hasher (same state as allocation failure).
   Hasher() = default;
 
   explicit Hasher(const HashAlgorithm& algorithm)
@@ -107,6 +105,6 @@ public:
 
   void Update(const void* data, size_t size) { _algorithm->update(_state.get(), data, size); }
 
-  // Writes HashAlgorithm::digest_size bytes. To be called once, as the last thing.
+  // Finalizes the digest into out (HashAlgorithm::digest_size bytes). Call once.
   void Finish(uint8_t* out) { _algorithm->finish(_state.get(), out); }
 };

@@ -14,6 +14,7 @@
 # You should have received a copy of the GNU General Public License
 # along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 
+# Reject per-ISA objects with static initializers, which would run before CPU dispatch.
 execute_process(
         COMMAND "${LLVM_READOBJ}" --sections "${OBJECT}"
         OUTPUT_VARIABLE SECTIONS

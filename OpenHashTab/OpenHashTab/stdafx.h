@@ -15,7 +15,7 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
-// Beware: Most of these macros and include ordering are figured out via trying until it compiles.
+// Precompiled header. Keep Windows/NT/ATL include order intact to avoid macro conflicts.
 
 #ifndef STRICT
 #define STRICT
@@ -23,7 +23,7 @@
 
 #define NOMINMAX
 
-// thanks, microsoft
+// Avoid clash with Windows SDK's Unknown identifier.
 #define Unknown Unknown_FROM_WINDOWS
 
 #include <WinSDKVer.h>
@@ -43,7 +43,7 @@
 // ATL
 #define _ATL_APARTMENT_THREADED
 #define _ATL_NO_AUTOMATIC_NAMESPACE
-#define _ATL_CSTRING_EXPLICIT_CONSTRUCTORS // some CString constructors will be explicit
+#define _ATL_CSTRING_EXPLICIT_CONSTRUCTORS
 #define ATL_NO_ASSERT_ON_DESTROY_NONEXISTENT_WINDOW
 
 #include "resource.h"
@@ -100,6 +100,7 @@ EXTERN_C const IID LIBID_OpenHashTabLib;
 EXTERN_C const IID IID_IOpenHashTabShlExt;
 EXTERN_C const IID CLSID_OpenHashTabShlExt;
 
+// Redefine CONTAINING_RECORD to preserve cv-qualifiers via std::add_pointer_t.
 #undef CONTAINING_RECORD
 #define CONTAINING_RECORD(address, type, field) \
   ((std::add_pointer_t<type>)((ULONG_PTR)(address) - offsetof(type, field)))

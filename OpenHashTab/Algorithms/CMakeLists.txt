@@ -39,14 +39,14 @@ add_subdirectory(BoringSSL)
 
 include(FetchContent)
 
-# Only the sources are fetched, the components build them once per level.
+# Fetch sources once; each component builds them per ISA level.
 FetchContent_Declare(
         blake3
         URL https://github.com/BLAKE3-team/BLAKE3/archive/refs/tags/1.8.9.tar.gz
         URL_HASH SHA256=e5c4e4cc0cf38530aa34ed9db3579e0bcfb8a130029f724196a7e8ec9be69748
 )
 
-# XKCP does not make releases, so this is a commit from master.
+# XKCP doesn't publish releases, so pin a commit.
 FetchContent_Declare(
         xkcp
         URL https://github.com/XKCP/XKCP/archive/d789b57c26dd7d5f628f7527c2bd006bc33b6a93.tar.gz
@@ -120,6 +120,8 @@ foreach (ALGORITHMS_LEVEL IN LISTS LEVELS)
 
     file(GENERATE OUTPUT "${RESPONSE_FILE}" CONTENT "\"$<JOIN:${OBJECTS},\"\n\">\"\n")
 
+    # Link each ISA level into one isolated object exporting only its entry point,
+    # keeping higher-ISA instructions from leaking across levels.
     add_custom_command(
             OUTPUT "${BITCODE}"
             COMMAND "${CMAKE_LINKER}"

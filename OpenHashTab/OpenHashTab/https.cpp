@@ -26,6 +26,7 @@ namespace {
 
   using InternetHandle = std::unique_ptr<void, InternetCloser>;
 
+  // WinHTTP enables TLS 1.2 by default starting with Windows 8.1 (6.3).
   bool IsTls12EnabledByDefault() {
     RTL_OSVERSIONINFOW version{};
     version.dwOSVersionInfoSize = sizeof(version);
@@ -34,6 +35,7 @@ namespace {
   }
 
   InternetHandle OpenSession(const wchar_t* user_agent) {
+    // Prefer automatic proxy (Win 8.1+) and fall back to default proxy on older Windows.
     static constexpr DWORD access_types[] = {WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY};
     for (const auto access_type : access_types) {
       InternetHandle session{WinHttpOpen(
@@ -63,7 +65,7 @@ namespace {
     return std::runtime_error{utl::WideToUTF8(std::format(L"{}\r\n\r\n{}", utl::GetString(string_id), details))};
   }
 
-  // For a call that just failed. The number tells which one it was.
+  // Throws a user-facing error from GetLastError(); location identifies which WinHTTP step failed.
   [[noreturn]] void ThrowNetworkError(DWORD location) {
     const auto error = GetLastError();
     throw UserError(IDS_NET_FAILED, std::format(L"{} (0x{:08X}, {})", utl::ErrorToString(error), error, location));

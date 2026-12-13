@@ -19,21 +19,19 @@
 #include <cstdlib>
 #include <string>
 
-// A libFuzzer target. Besides whatever the sanitizers find, it stops at a result that does not hold what the
-// parser promises of it. It takes other options than the rest and so is not part of the build, but is built in
-// this folder with
+// Standalone libFuzzer target (not part of the normal build) that checks parser invariants.
+// Build from this directory with:
 //
 //   clang-cl /std:c++23preview /EHsc /O1 /MT -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=undefined
 //     /D_DISABLE_STRING_ANNOTATION /D_DISABLE_VECTOR_ANNOTATION /I.. ..\*.cpp Fuzz.cpp
 //
-// The two definitions are for the standard library to match the fuzzer, which is built without them.
+// The two _DISABLE_*_ANNOTATION defines match the prebuilt fuzzer runtime's STL ABI.
 namespace {
   [[noreturn]] void Fail(const char* what) {
     std::fprintf(stderr, "sumfile: %s\n", what);
     std::abort();
   }
 
-  // What came out of a run, to compare runs by
   struct Outcome {
     sumfile::Status status{};
     sumfile::Format format{};
@@ -93,7 +91,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
   if (strict.status == sumfile::Status::Ok && strict != lenient)
     Fail("another result for skipping lines of input that has none to skip");
 
-  // The limits are far away for input of the size a fuzzer comes up with, so these bring them near
+  // Use small, input-derived limits so fuzzing actually exercises limit enforcement.
   const sumfile::Limits limits{.max_line_length = 16 + size % 64, .max_gap = 32 + size % 128, .max_entries = 1 + size % 4};
   Run(input, {.lenient = false, .limits = limits});
   Run(input, {.lenient = true, .limits = limits});
@@ -105,7 +103,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
         Fail("a digest of no size in text");
       digits += 2 * digest.size;
     });
-    // A digit is found at most twice: in the digest of its word, and in the one that the word is a group of
+    // Each input digit can appear at most twice: once in a grouped digest and once as a standalone word.
     if (digits > 2 * size)
       Fail("more digests than the text has digits for");
   }

@@ -16,17 +16,15 @@
 #pragma once
 
 struct FileSum {
-  // Empty if the sumfile does not say which file the hash is of
+  // Empty if the line had no filename.
   std::wstring name;
   std::vector<uint8_t> hash;
-  // Index of the algorithm that the sumfile says the hash is of, -1 if it does not say
+  // Algorithm index from the sumfile, or -1 if unspecified.
   int algorithm{-1};
 };
 
 using FileSumList = std::vector<FileSum>;
 
-// What the content of a file has if it is a sumfile, which is nothing if it is not one
-//
-// A lenient reading skips the lines it can make nothing of, which is for files that are known to be sumfiles by
-// their name. Otherwise such a line means that the file is something else.
+// Parses checksum file bytes into entries; returns empty if the file is not a valid sumfile.
+// Lenient mode (for known sumfile extensions) skips unrecognized lines instead of failing.
 FileSumList ParseSumFile(std::span<const uint8_t> data, bool lenient);

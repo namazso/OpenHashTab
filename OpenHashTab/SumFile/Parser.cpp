@@ -44,8 +44,7 @@ namespace {
     return (c < 0x20 && !IsBlank(c)) || c == 0x7F;
   }
 
-  // UTF-16 shows in its byte order mark or, as what the formats are made of is ASCII, in most of every other
-  // byte being zero. There are no zeros in text of bytes.
+  // Detects UTF-16 via BOM or alternating NUL bytes in ASCII text; rejects NULs in 8-bit input.
   bool DetectEncoding(std::span<const uint8_t> data, Encoding& encoding) {
     if (data.size() >= 2 && data[0] == 0xFF && data[1] == 0xFE) {
       encoding = Encoding::Utf16LE;
@@ -67,9 +66,7 @@ namespace {
     return true;
   }
 
-  // What may be around the text of a file that is signed: the armor of a PGP message signed in clear text and
-  // the signature that follows it, or the signature that signify puts in front. Any other armor is left out as
-  // well, like a key that comes with the signature.
+  // Strips PGP clearsign/armor wrappers and signify headers around checksum text.
   class Envelope {
     enum class State : uint8_t {
       Text,
@@ -82,12 +79,11 @@ namespace {
     bool _signed{};
 
   public:
-    // False for a line that is not part of the text. Takes the escape off a line of signed text that has one.
+    // Returns false for envelope lines; removes PGP dash-escaping ("- ") from signed body lines.
     bool Filter(const Text& text, Range& line) {
       const auto r = Trim(text, line);
       switch (_state) {
       case State::Headers:
-        // "Hash: SHA256" and the like, up to a blank line
         if (r.Empty())
           _state = State::Text;
         return false;
@@ -103,17 +99,16 @@ namespace {
       }
 
       if (StartsWith(text, r, "-----BEGIN ") && EndsWith(text, r, "-----")) {
-        // Only this one has text after it, the others what is base64 up to their end
+        // Only SIGNED MESSAGE has body text; other armor blocks are skipped until END.
         _signed = EndsWith(text, r, " SIGNED MESSAGE-----");
         _state = _signed ? State::Headers : State::Armor;
         return false;
       }
-      // The line after this comment is the signature
+      // signify header: skip this comment and the signature line after it.
       if (StartsWith(text, r, "untrusted comment:")) {
         _state = State::SkipLine;
         return false;
       }
-      // A line of signed text that starts with a dash has this in front of it
       if (_signed && StartsWith(text, line, "- "))
         line.begin += 2;
       return true;
@@ -161,18 +156,15 @@ namespace {
 
   struct Tally {
     size_t entries{};
-    // Lines that were part of an entry, and lines that there was no place for
     size_t parts{};
     size_t unfit{};
-    // Whether the format made it to the end of the input
     bool alive{};
     bool overflowed{};
   };
 
   using Tallies = std::array<Tally, k_format_count>;
 
-  // One pass over the input, with each of the given formats reading it for itself. A format is out once it gets
-  // a line it has no place for, unless those are to be skipped, or once it goes over one of the limits.
+  // Feeds each line to all active formats in the bitmask, dropping any that reject a line or exceed limits.
   Tallies Run(const Text& text, const Options& options, unsigned formats, EntryCallback* callback, void* context) {
     struct Candidate {
       Out out;
@@ -199,7 +191,7 @@ namespace {
         const auto c = text[end];
         if (c == '\n' || c == '\r')
           break;
-        // DOS has this at the end of a text file
+        // Allow trailing DOS EOF (^Z).
         if (c == 0x1A && end + 1 == size)
           break;
         if (IsControl(c) || end - pos == options.limits.max_line_length)
@@ -215,7 +207,7 @@ namespace {
       const auto length = next - pos;
       pos = next;
 
-      // The byte order mark, which a file that was appended to another has in the middle of the input as well
+      // Strip BOM at line start (handles concatenated files).
       if (text.IsWide() ? !line.Empty() && text[line.begin] == 0xFEFF : StartsWith(text, line, "\xEF\xBB\xBF"))
         line.begin += text.IsWide() ? 1 : 3;
 
@@ -255,11 +247,11 @@ namespace {
     return tallies;
   }
 
-  // The bytes that percent escapes stand for are UTF-8
   void AppendEscaped(std::string& out, std::string_view bytes) {
     out += bytes;
   }
 
+  // Decodes percent-escaped UTF-8 bytes into UTF-16.
   void AppendEscaped(std::u16string& out, std::string_view bytes) {
     for (size_t i = 0; i < bytes.size();) {
       const auto lead = static_cast<uint8_t>(bytes[i]);
@@ -275,7 +267,7 @@ namespace {
         valid = (trail & 0xC0) == 0x80;
         c = c << 6 | (trail & 0x3F);
       }
-      // Those that could be shorter, the surrogates, and what is beyond the last code point
+      // Reject overlong encodings, surrogates, and out-of-range code points.
       if (length == 3)
         valid = valid && c >= 0x800 && (c < 0xD800 || c > 0xDFFF);
       if (length == 4)
@@ -342,8 +334,7 @@ namespace {
         }
         if (!escaped.empty()) {
           AppendEscaped(out, escaped);
-          // The loop moves on by the one that was not looked at yet
-          --i;
+          --i; // compensate for loop increment
           continue;
         }
         break;
@@ -370,13 +361,11 @@ Result sumfile::Parse(std::span<const uint8_t> data, const Options& options, Ent
     return result;
   const Text text{data, result.encoding};
 
-  // Every format reads the input for itself, and nothing is kept of what they find but counts. The format of the
-  // input is the one that made the most lines part of an entry: counting the entries instead would favor a format
-  // of a line each over one whose entries take several. It then reads the input again to hand its entries out.
+  // Pass 1: score all formats without emitting. Rank by entry lines (not entry count) so
+  // multi-line formats aren't penalized against single-line ones. Pass 2 emits the winner.
   const auto tallies = Run(text, options, (1u << k_format_count) - 1, nullptr, nullptr);
   const auto better = [](const Tally& a, const Tally& b) {
-    // One that had a place for every line comes first, so that skipping lines is only what is done for input
-    // that is nothing without
+    // Always prefer an exact match (no skipped lines) over a lenient one.
     if ((a.unfit == 0) != (b.unfit == 0))
       return a.unfit == 0;
     return a.parts != b.parts ? a.parts > b.parts : a.unfit < b.unfit;
@@ -385,7 +374,7 @@ Result sumfile::Parse(std::span<const uint8_t> data, const Options& options, Ent
   auto format = Format::None;
   for (const auto candidate : k_formats) {
     const auto& tally = tallies[Index(candidate)];
-    // With that many entries it is the format of the input, and not for another one to make something else of
+    // If any format hit max_entries, report overflow rather than falling back to another format.
     if (tally.overflowed) {
       result.status = Status::TooManyEntries;
       return result;

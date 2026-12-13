@@ -19,18 +19,18 @@
 
 namespace {
   struct Locale {
-    // A Windows language name, like "en-US" or the neutral "en"
+    // Windows BCP-47 tag (e.g. "en-US" or "en").
     const wchar_t* name;
-    // Returns nullptr for a string the locale does not have
+    // Returns nullptr if the string is missing in this locale.
     const wchar_t* (*string)(UINT id);
   };
 
-// k_locales, generated from ../Localization/strings.json. The first one is en, which has every string.
+// Generated from ../Localization/strings.json; k_locales[0] is English (complete fallback).
 #include <Localization.inc>
 
   using LocaleList = std::array<const Locale*, std::size(k_locales)>;
 
-  // Not a constant expression unless the string is a format string for the arguments in every locale that has it
+  // Fails compilation if any translation's format string doesn't match Args.
   template <typename... Args>
   consteval bool IsFormatStringFor(UINT id) {
     for (const auto& locale : k_locales)
@@ -39,18 +39,15 @@ namespace {
     return true;
   }
 
-  // The strings that utl::FormatString is called with, and what with. A translation that does not take the
-  // arguments fails the build here rather than throwing when it is shown.
+  // Validate all format strings passed to utl::FormatString across every locale.
   static_assert(IsFormatStringFor<std::wstring, unsigned>(IDS_SUMMARY_LINE));
   static_assert(IsFormatStringFor<uint16_t, uint16_t, uint16_t>(IDS_UPDATE_AVAILABLE));
 } // namespace
 
-// The language names to look for strings under, best first.
 static std::vector<std::wstring> PreferredLanguages() {
   std::vector<std::wstring> languages;
 
-  // Windows puts the parents of each language it lists right after it, so do the same for the override. The
-  // chain normally ends at the invariant locale, whose name is empty, but a custom locale may loop instead.
+  // Walk parent locales for LanguageOverride just like MUI does, guarding against custom-locale cycles.
   auto name = detail::GetSettingString("LanguageOverride");
   while (!name.empty() && !std::ranges::contains(languages, name)) {
     languages.push_back(name);
@@ -60,7 +57,7 @@ static std::vector<std::wstring> PreferredLanguages() {
     name = parent;
   }
 
-  // With both fallback flags this is the list the resource loader goes through, neutral languages included.
+  // Match the Windows resource loader's full fallback chain, including neutral languages.
   constexpr DWORD flags = MUI_LANGUAGE_NAME | MUI_MERGE_USER_FALLBACK | MUI_MERGE_SYSTEM_FALLBACK;
   ULONG count = 0;
   ULONG size = 0;
@@ -74,8 +71,7 @@ static std::vector<std::wstring> PreferredLanguages() {
   return languages;
 }
 
-// The locales to take strings from, best first. Only names Windows asks for are matched, the way the resource
-// loader does it: a regional variant gets the strings of its neutral language, never those of another region.
+// Build the fallback locale list in preference order, ending with English.
 static LocaleList PickLocales() {
   LocaleList picked{};
   auto end = picked.begin();
@@ -93,6 +89,7 @@ static LocaleList PickLocales() {
   return picked;
 }
 
+// Pin this DLL while threadpool callbacks run so COM doesn't unload it underneath them.
 PTP_CALLBACK_ENVIRON utl::GetCallbackEnvironment() {
   static TP_CALLBACK_ENVIRON environment = [] {
     TP_CALLBACK_ENVIRON library_environment;
@@ -110,7 +107,6 @@ void utl::ErrorMessageBox(HWND hwnd, UINT string_id, DWORD error) {
 
 std::wstring utl::GetString(UINT id) {
   static const auto locales = PickLocales();
-  // Unused entries at the end of the list are null.
   for (const auto locale : locales)
     if (locale)
       if (const auto text = locale->string(id))
@@ -120,7 +116,7 @@ std::wstring utl::GetString(UINT id) {
 
 std::wstring utl::GetPlainString(UINT id) {
   auto text = GetString(id);
-  // Besides the &, this drops the "(&X)" that East Asian translations append for the access key.
+  // Strips both '&' markers and East Asian "(&X)" access-key suffixes.
   SHStripMneumonicW(text.data());
   text.resize(wcslen(text.c_str()));
   return text;
@@ -129,12 +125,11 @@ std::wstring utl::GetPlainString(UINT id) {
 std::wstring utl::GetWindowTextString(HWND hwnd) {
   SetLastError(0);
   const auto len = GetWindowTextLengthW(hwnd);
-  // if text is 0 long, GetWindowTextLength returns 0, same as when error happened
+  // GetWindowTextLengthW returns 0 both for empty text and on error.
   if (len == 0 && GetLastError() != 0)
     return {};
   std::wstring text;
-  // GetWindowTextLength may return more than the actual length, which GetWindowText returns. The size that
-  // GetWindowText is given includes the terminator.
+  // GetWindowTextLengthW is an upper bound; size includes the null terminator.
   text.resize_and_overwrite(static_cast<size_t>(len) + 1, [hwnd](wchar_t* buffer, size_t size) {
     return GetWindowTextW(hwnd, buffer, static_cast<int>(size));
   });
@@ -222,12 +217,10 @@ std::wstring utl::GetClipboardText(HWND hwnd) {
 }
 
 nt::Path utl::SaveDialog(HWND hwnd, const nt::Path& directory, const wchar_t* defname) {
-  // No path that a file can be opened by is longer
   static constexpr auto k_size = UNICODE_STRING_MAX_CHARS + 1;
   const auto name = std::make_unique<wchar_t[]>(k_size);
   wcsncpy_s(name.get(), k_size, defname, _TRUNCATE);
 
-  // The dialog is a part of Win32, so it takes paths of that and gives one back
   const auto initial_directory = directory.ToWin32();
 
   OPENFILENAME of{};
@@ -239,12 +232,12 @@ nt::Path utl::SaveDialog(HWND hwnd, const nt::Path& directory, const wchar_t* de
   of.Flags = OFN_EXPLORER | OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR;
   if (!GetSaveFileNameW(&of)) {
     const auto error = CommDlgExtendedError();
-    // if error is 0 the user just cancelled the action
+    // CommDlgExtendedError() == 0 means the user cancelled.
     if (error)
       ErrorMessageBox(hwnd, IDS_SAVE_FAILED, error);
     return {};
   }
-  // Compiler keeps crying about it even though it's impossible
+  // Keep static analysis happy about null termination.
   name[k_size - 1] = 0;
 
   nt::Path path;
@@ -255,7 +248,7 @@ nt::Path utl::SaveDialog(HWND hwnd, const nt::Path& directory, const wchar_t* de
 
 std::wstring utl::UTF8ToWide(std::string_view utf8) {
   const auto utf8_size = static_cast<int>(utf8.size());
-  // 0 for nothing to convert as well, which the function takes for an error
+  // MultiByteToWideChar returns 0 for empty input as well as errors.
   const auto size = MultiByteToWideChar(CP_UTF8, 0, utf8.data(), utf8_size, nullptr, 0);
   std::wstring wide;
   if (size > 0)
@@ -267,7 +260,7 @@ std::wstring utl::UTF8ToWide(std::string_view utf8) {
 
 std::string utl::WideToUTF8(std::wstring_view wide) {
   const auto wide_size = static_cast<int>(wide.size());
-  // 0 for nothing to convert as well, which the function takes for an error
+  // WideCharToMultiByte returns 0 for empty input as well as errors.
   const auto size = WideCharToMultiByte(CP_UTF8, 0, wide.data(), wide_size, nullptr, 0, nullptr, nullptr);
   std::string utf8;
   if (size > 0)

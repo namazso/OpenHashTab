@@ -21,7 +21,7 @@ using namespace sumfile;
 using namespace sumfile::detail;
 
 namespace {
-  // Whether the escapes of an escaped line are the ones md5sum writes
+  // Validates md5sum backslash escapes (\\, \n, \r).
   bool HasValidEscapes(const Text& text, Range name) {
     for (auto i = name.begin; i < name.end; ++i) {
       if (text[i] != '\\')
@@ -42,7 +42,7 @@ namespace {
     return !token.Empty();
   }
 
-  // What may follow the algorithm in a comment that says what the digests after it are of
+  // Words allowed after an algorithm name in a hint comment (e.g. "# SHA512 HASH").
   bool IsDigestWord(const Text& text, Range word) {
     static constexpr std::string_view k_words[] = {"hash", "hashes", "sum", "sums", "checksum", "checksums", "digest", "digests"};
     return std::ranges::any_of(k_words, [&](std::string_view w) { return EqualsNoCase(text, word, w); });
@@ -96,7 +96,7 @@ bool detail::IsRule(const Text& text, Range line) {
 
 Range detail::CleanName(const Text& text, Range name) {
   name = Trim(text, name);
-  // No file has a quote in its name on Windows, so these are around the name and not part of it
+  // Strip one pair of quotes (quotes aren't valid in Windows filenames).
   if (name.Size() >= 2 && text[name.begin] == '"' && text[name.end - 1] == '"') {
     ++name.begin;
     --name.end;
@@ -109,7 +109,7 @@ bool detail::IsFileName(const Text& text, Range name) {
     const auto c = text[i];
     if (c == '<' || c == '>' || c == '"' || c == '|' || c == '?' || c == '*')
       return false;
-    // Only after the letter of a drive
+    // Allow ':' only as a drive letter prefix.
     if (c == ':' && (i != name.begin + 1 || !IsAlpha(text[name.begin])))
       return false;
   }
@@ -133,10 +133,10 @@ void SumsGrammar::ReadHint(const Text& text, Range comment) {
   const auto body = Trim(text, {comment.begin + (text[comment.begin] == '/' ? 2 : 1), comment.end});
   auto name = body;
   if (const auto end = Find(text, body, '#'); corz && end != body.end) {
-    // corz checksum has a line like "#md5#name#2010.07.28@13.45:52" in front of each of its hashes
+    // corz checksum format: "#md5#name#2010.07.28@13.45:52"
     name.end = end;
   } else {
-    // "# SHA512 HASH" is how the digests of the Gentoo releases are told apart
+    // Gentoo-style comment header: "# SHA512 HASH"
     name.end = TokenEnd(text, body.begin, body.end);
     const auto rest = Trim(text, {name.end, body.end});
     if (!rest.Empty() && !IsDigestWord(text, rest))
@@ -148,7 +148,7 @@ void SumsGrammar::ReadHint(const Text& text, Range comment) {
   }
 }
 
-// "SHA256 (name) = digest" of the BSD tools and "SHA256(name)= digest" of openssl
+// BSD ("SHA256 (name) = digest") and OpenSSL ("SHA256(name)= digest") tagged lines.
 bool SumsGrammar::Tagged(const Text& text, Range line, bool escaped, Out& out) {
   auto i = line.begin;
   while (i < line.end && IsTagChar(text[i]))
@@ -158,7 +158,7 @@ bool SumsGrammar::Tagged(const Text& text, Range line, bool escaped, Out& out) {
   if (tag.Empty() || tag.Size() > 32 || i == line.end || text[i] != '(')
     return false;
 
-  // The name may have parentheses in it, so it goes up to the last one that closes
+  // Match the last ')' since filenames can contain parentheses.
   const auto name_begin = i + 1;
   auto close = line.end;
   while (close > name_begin && text[close - 1] != ')')
@@ -171,13 +171,13 @@ bool SumsGrammar::Tagged(const Text& text, Range line, bool escaped, Out& out) {
     return false;
   const Range value{SkipBlanks(text, i + 1, line.end), line.end};
   Digest digest;
-  // openssl dgst -c has a colon between the bytes
+  // HexGroups handles colon-separated bytes from openssl dgst -c.
   if (!DecodeDigest(text, value, digest) && !DecodeHexGroups(text, value, digest))
     return false;
 
   auto algorithm = FindAlgorithm(text, tag);
   if (algorithm == Algorithm::Unknown && tag.Size() > 3 && EqualsNoCase(text, {tag.end - 3, tag.end}, "_le")) {
-    // xxhsum --little-endian has the bytes of its digests the other way around, and says so
+    // xxhsum --little-endian appends "_LE" and prints bytes reversed.
     algorithm = FindAlgorithm(text, {tag.begin, tag.end - 3});
     if (algorithm != Algorithm::Xxh32 && algorithm != Algorithm::Xxh64 && algorithm != Algorithm::Xxh3_64 && algorithm != Algorithm::Xxh3_128)
       algorithm = Algorithm::Unknown;
@@ -187,21 +187,20 @@ bool SumsGrammar::Tagged(const Text& text, Range line, bool escaped, Out& out) {
   auto name = CleanName(text, {name_begin, close - 1});
   if (!Fits(algorithm, digest) || name.Empty() || (escaped && !HasValidEscapes(text, name)))
     return false;
-  // What md5sum and openssl call their standard input
+  // Clear synthetic stdin names ("-" for coreutils, "stdin" for openssl).
   if (EqualsNoCase(text, name, "-") || (text[tag.end] == '(' && EqualsNoCase(text, name, "stdin")))
     name = {};
   out.Emit(name, escaped ? Name::Escape::Backslash : Name::Escape::None, 0, algorithm, digest);
   return true;
 }
 
-// "digest  name" and "digest *name" of md5sum, "digest name" of md5 -r and fciv
+// Untagged lines: "digest  name" / "digest *name" (md5sum) or "digest name" (md5 -r, fciv).
 bool SumsGrammar::Untagged(const Text& text, Range line, bool escaped, Out& out) {
   std::array<Digest, k_max_digests> digests;
   std::array<Algorithm, k_max_digests> algorithms{};
   auto i = TokenEnd(text, line.begin, line.end);
 
-  // md5deep -z has the size of the file in front. That may look like a short digest, but not with a long one
-  // and then a name after it. A table of Get-FileHash without its header has the algorithm there.
+  // Handle optional leading file size (md5deep -z) or algorithm (Get-FileHash -HideTableHeaders).
   auto leading = Algorithm::Unknown;
   if (const auto named = FindAlgorithm(text, {line.begin, i}); named != Algorithm::Unknown || IsNumber(text, {line.begin, i})) {
     const auto next = SkipBlanks(text, i, line.end);
@@ -219,8 +218,7 @@ bool SumsGrammar::Untagged(const Text& text, Range line, bool escaped, Out& out)
     algorithms[0] = leading;
   size_t count = 1;
 
-  // fciv -both has a digest of each algorithm in front of the name, a blank apart. A name could start like that
-  // as well, but hardly with as many digits as the digests that are told apart by their size.
+  // Consume additional space-separated >= 16-byte digests (e.g. fciv -both, rhash --simple).
   while (count < k_max_digests && i + 1 < line.end && !IsBlank(text[i + 1])) {
     const auto end = TokenEnd(text, i + 1, line.end);
     if (end == line.end || !DecodeToken(text, {i + 1, end}, algorithms[count], digests[count]) || digests[count].size < 16)
@@ -229,8 +227,7 @@ bool SumsGrammar::Untagged(const Text& text, Range line, bool escaped, Out& out)
     i = end;
   }
 
-  // md5sum has a blank and then either another one or an asterisk, the others just a blank. More of them are
-  // taken for padding rather than for a name that starts with blanks.
+  // Skip separator whitespace (treated as padding) and optional binary-mode '*'.
   auto name_begin = SkipBlanks(text, i, line.end);
   if (name_begin == i || name_begin == line.end)
     return false;
@@ -238,7 +235,7 @@ bool SumsGrammar::Untagged(const Text& text, Range line, bool escaped, Out& out)
   if (text[name_begin] == '*') {
     ++name_begin;
   } else if (text[name_begin] == '?') {
-    // ExactFile names the algorithm of anything but MD5 like this: "digest ?SHA256*name"
+    // ExactFile tags non-MD5 algorithms as "digest ?SHA256*name".
     const Range mark{name_begin + 1, std::min(line.end, name_begin + 26)};
     if (const auto star = Find(text, mark, '*'); star != mark.end) {
       marked = FindAlgorithm(text, {mark.begin, star});
@@ -251,7 +248,7 @@ bool SumsGrammar::Untagged(const Text& text, Range line, bool escaped, Out& out)
   auto name = CleanName(text, {name_begin, line.end});
   if (name.Empty() || (escaped && !HasValidEscapes(text, name)))
     return false;
-  // This is what md5sum calls its standard input. The table without its header still has its names cut off.
+  // Clear stdin ("-") and truncated paths from headerless Get-FileHash tables.
   if ((name.Size() == 1 && text[name.begin] == '-') || (leading != Algorithm::Unknown && IsTruncated(text, name)))
     name = {};
 
@@ -266,7 +263,7 @@ bool SumsGrammar::Untagged(const Text& text, Range line, bool escaped, Out& out)
   return true;
 }
 
-// A line of nothing but algorithms, like the one fciv -both has above its two columns of digests
+// Algorithm-only heading lines (e.g. fciv -both column titles) and separator rules.
 bool SumsGrammar::Heading(const Text& text, Range line) {
   if (IsRule(text, line))
     return true;
@@ -293,7 +290,7 @@ Line SumsGrammar::Feed(const Text& text, Range line, Out& out) {
     ReadHint(text, r);
     return Line::Aside;
   }
-  // md5sum starts the line with a backslash if it had to escape something in the name
+  // Leading '\' marks an escaped filename in md5sum output.
   const auto escaped = text[r.begin] == '\\';
   if (escaped)
     ++r.begin;
@@ -304,13 +301,11 @@ Line SumsGrammar::Feed(const Text& text, Range line, Out& out) {
 
 Line SfvGrammar::Feed(const Text& text, Range line, Out& out) {
   const auto r = Trim(text, line);
-  // SFV has a semicolon in front of its comments. A number sign is taken for the same, but only with a blank
-  // after it, as it may also be what a name like "#1.mp3" starts with.
+  // ';' starts SFV comments; '#' is a comment only if followed by whitespace (not "#1.mp3").
   if (r.Empty() || text[r.begin] == ';' || (text[r.begin] == '#' && (r.Size() == 1 || IsBlank(text[r.begin + 1]))))
     return Line::Aside;
-  // The name may have blanks in it, so the line is read from its end. rhash has a digest of each algorithm
-  // there. A name may end in what could be a short digest as well, so those are only taken for one next to a
-  // digest of a size that tells it is one.
+  // Parse trailing digests right-to-left so spaces in the filename stay intact.
+  // Allow multiple digests (rhash), but don't chain two short (< 16-byte) tokens.
   std::array<Digest, k_max_digests> digests;
   std::array<Algorithm, k_max_digests> algorithms{};
   size_t count = 0;
@@ -325,7 +320,7 @@ Line SfvGrammar::Feed(const Text& text, Range line, Out& out) {
     end = SkipBlanksBack(text, r.begin, token);
   }
   const auto name = CleanName(text, {r.begin, end});
-  // A digest after an equals sign is how the tagged lines of sums end
+  // Reject "name = digest" so tagged Sums lines aren't matched as SFV.
   if (count == 0 || !IsFileName(text, name) || text[name.end - 1] == '=')
     return Line::Unfit;
   while (count-- != 0)
@@ -346,19 +341,19 @@ bool ListingGrammar::Close(Out& out) {
 
 Line ListingGrammar::Feed(const Text& text, Range line, Out& out) {
   const auto r = Trim(text, line);
-  // gpg breaks a long digest into lines. After a long name, the digest is in lines of its own altogether.
+  // Continuation lines for wrapped gpg digests (or digests following a long filename).
   if (_open && IsHexGroups(text, r)) {
     _digits.Append(text, r);
     return Line::Part;
   }
-  // If what was before the line turns out to be no entry, the line is still read, as it is not what is wrong
+  // Still open the new entry even if closing the previous one fails.
   const auto closed = Close(out);
   const auto made = r.Empty() || IsComment(text, r) ? Line::Aside : Open(text, r);
   return closed ? made : Line::Unfit;
 }
 
 Line ListingGrammar::Open(const Text& text, Range r) {
-  // The name can have a colon in it, so the line is read from its end: digits in groups, and the colon in front
+  // Parse right-to-left so colons in paths (e.g. "C:\...") stay part of the filename.
   auto digits = r.end;
   while (digits > r.begin && (IsHex(text[digits - 1]) || IsBlank(text[digits - 1])))
     --digits;
@@ -367,7 +362,7 @@ Line ListingGrammar::Open(const Text& text, Range r) {
   auto name_end = digits - 1;
   auto algorithm = Algorithm::Unknown;
   if (text[name_end] == '=') {
-    // gpg --print-mds has the algorithm in between: "name:    MD5 = ..."
+    // gpg --print-mds format: "name:    MD5 = ..."
     const auto tag_end = SkipBlanksBack(text, r.begin, name_end);
     auto tag_begin = tag_end;
     while (tag_begin > r.begin && IsTagChar(text[tag_begin - 1]))
@@ -381,7 +376,7 @@ Line ListingGrammar::Open(const Text& text, Range r) {
   if (text[name_end] != ':')
     return Line::Unfit;
   const auto name = CleanName(text, {r.begin, name_end});
-  // What is named like a property is one, and not a file
+  // Leave known property keys (e.g. "SHA256:") to PropertiesGrammar.
   if (!IsFileName(text, name) || ClassifyField(text, name).field != Field::Other)
     return Line::Unfit;
 
@@ -393,7 +388,7 @@ Line ListingGrammar::Open(const Text& text, Range r) {
   return digits == r.end ? Line::Aside : Line::Part;
 }
 
-// ed2k://|file|name|size|hash|/, with more fields like h=<AICH> after the hash
+// ed2k://|file|name|size|hash|/ with optional trailing fields like h=<AICH>.
 bool LinksGrammar::Ed2k(const Text& text, Range link, Out& out) {
   const auto name_end = Find(text, link, '|');
   const auto size_end = name_end == link.end ? link.end : Find(text, {name_end + 1, link.end}, '|');
@@ -420,7 +415,7 @@ bool LinksGrammar::Ed2k(const Text& text, Range link, Out& out) {
   return true;
 }
 
-// magnet:?dn=name&xt=urn:kind:digest, with any number of xt, and other parameters
+// magnet:?dn=name&xt=urn:kind:digest (supports multiple xt/xt.N params).
 bool LinksGrammar::Magnet(const Text& text, Range link, Out& out) {
   std::array<Digest, k_max_digests> digests;
   std::array<Algorithm, k_max_digests> algorithms{};
@@ -444,10 +439,9 @@ bool LinksGrammar::Magnet(const Text& text, Range link, Out& out) {
       name = value;
       continue;
     }
-    // More than one is told apart by a number, as in xt.1
     if (!StartsWithNoCase(text, key, "xt") || !StartsWithNoCase(text, value, "urn:"))
       continue;
-    // The kind may have a colon of its own, as tree:tiger has, so the digest is what is after the last one
+    // Split on the last ':' since URN kinds can contain colons (e.g. "tree:tiger").
     auto colon = value.end;
     while (colon > value.begin + 4 && text[colon - 1] != ':')
       --colon;
@@ -456,14 +450,14 @@ bool LinksGrammar::Magnet(const Text& text, Range link, Out& out) {
     const Range kind{value.begin + 4, colon - 1};
     const Range digits{colon, value.end};
     if (EqualsNoCase(text, kind, "bitprint")) {
-      // SHA-1 and Tiger tree hash with a dot in between
+      // Bitprint format: "<SHA-1>.<TTH>"
       const auto dot = Find(text, digits, '.');
       if (dot == digits.end || !add(Algorithm::Sha1, {digits.begin, dot}) || !add(Algorithm::Tth, {dot + 1, digits.end}))
         return false;
       continue;
     }
     const auto algorithm = EqualsNoCase(text, kind, "tree:tiger") ? Algorithm::Tth : FindAlgorithm(text, kind);
-    // That of a torrent is not of the file
+    // Ignore BTIH (hashes torrent metadata, not the file).
     if (algorithm != Algorithm::Unknown && algorithm != Algorithm::Btih && !add(algorithm, digits))
       return false;
   }

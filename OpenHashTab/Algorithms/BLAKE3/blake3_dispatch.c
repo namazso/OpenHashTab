@@ -8,6 +8,7 @@
 #include <immintrin.h>
 #endif
 
+// Compile-time BLAKE3 dispatch; runtime CPU selection happens in Dispatch.cpp.
 void blake3_compress_in_place(uint32_t cv[8], const uint8_t block[BLAKE3_BLOCK_LEN], uint8_t block_len, uint64_t counter, uint8_t flags) {
 #if defined(__AVX512VL__) && defined(__AVX512F__)
   blake3_compress_in_place_avx512(cv, block, block_len, counter, flags);
@@ -55,7 +56,7 @@ void blake3_hash_many(const uint8_t* const* inputs, size_t num_inputs, size_t bl
 #endif
 }
 
-// The dynamically detected SIMD degree of the current platform.
+// Parallel SIMD lane count for this compile-time target.
 size_t blake3_simd_degree(void) {
 #if defined(__AVX512VL__) && defined(__AVX512F__)
   return 16;

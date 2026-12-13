@@ -17,6 +17,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <Windows.h>
 
+// Thin EXE wrapper that forwards straight to the DLL's standalone entry point.
 extern "C" __declspec(dllimport) int APIENTRY StandaloneEntryW(
   _In_opt_ HWND hWnd,
   _In_ HINSTANCE hRunDLLInstance,
