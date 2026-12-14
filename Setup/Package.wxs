@@ -82,6 +82,7 @@
         </StandardDirectory>
 
         <Feature Id="ShExt" AllowAbsent="no" AllowAdvertise="no" Title="$(var.ProductName)"
+            Description="Core files needed by all other features."
             Level="1">
             <Component Id="ShExt32" Directory="INSTALLDIR32" Bitness="always32">
                 <File Id="OpenHashTab32.dll" Source="$(var.BuildDirectory32)\OpenHashTab32.dll">
@@ -123,7 +124,9 @@
         </Feature>
 
         <Feature Id="FileTypes" InstallDefault="local" AllowAdvertise="no"
-            Title="Associate with known checksum file formats" Level="1">
+            Title="Associate with known checksum file formats"
+            Description="Opens checksum files (.sha256, .md5, .sfv, etc.) in $(var.ProductName)."
+            Level="1">
             <Component Id="FileTypes" Directory="INSTALLDIR">
                 <?define Description = "SFV File"?>
                 <?define ContentType = "application/x-sfv"?>
@@ -290,7 +293,9 @@
         </Feature>
 
         <Feature Id="PropSheet" InstallDefault="local" AllowAdvertise="no"
-            Title="Add Property Sheet Page" Level="1">
+            Title="Add Property Sheet Page"
+            Description="Adds a hashes tab to file and folder Properties."
+            Level="1">
             <Component Id="PropSheet" Directory="INSTALLDIR"
                 Guid="fc351dfa-326e-495c-b86c-38aa820a6490">
                 <RegistryKey ForceCreateOnInstall="yes" ForceDeleteOnUninstall="yes" Root="HKCR"
@@ -299,7 +304,9 @@
         </Feature>
 
         <Feature Id="ContextMenu" InstallDefault="local" AllowAdvertise="no"
-            Title="Add Context Menu" Level="1">
+            Title="Add Context Menu"
+            Description="Adds a right-click menu option to view file and folder hashes."
+            Level="1">
             <Component Id="ContextMenu" Directory="INSTALLDIR"
                 Guid="93c15a80-e087-4f29-bc07-b0d45099da79">
                 <RegistryKey ForceCreateOnInstall="yes" ForceDeleteOnUninstall="yes" Root="HKCR"
@@ -307,7 +314,9 @@
             </Component>
         </Feature>
 
-        <Feature Id="Pdb" Title="Debug symbols" AllowAdvertise="no" Level="2">
+        <Feature Id="Pdb" Title="Debug symbols" AllowAdvertise="no"
+            Description="Files for troubleshooting crashes. Most users don't need these."
+            Level="2">
             <File Id="OpenHashTab32.pdb" Directory="INSTALLDIR32" Bitness="always32"
                 Source="$(var.BuildDirectory32)\OpenHashTab32.pdb" />
             <?if $(sys.BUILDARCH) != x86?>
