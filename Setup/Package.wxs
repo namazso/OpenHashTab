@@ -53,7 +53,7 @@
 
         <MediaTemplate EmbedCab="yes" />
 
-        <Icon Id="icon.ico" SourceFile="$(sys.SOURCEFILEDIR)..\OpenHashTab\OpenHashTab\icon.ico" />
+        <Icon Id="icon.ico" SourceFile="$(sys.SOURCEFILEDIR)..\OpenHashTab\OpenHashTab\icons\icon.ico" />
         <Property Id="ARPPRODUCTICON" Value="icon.ico" />
 
         <WixVariable Id="WixUILicenseRtf" Value="$(sys.SOURCEFILEDIR)InstallerLicense.rtf" />

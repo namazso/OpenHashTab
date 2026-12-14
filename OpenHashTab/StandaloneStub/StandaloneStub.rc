@@ -19,7 +19,7 @@
 #include "verrsrc.h"
 #include "winuser.rh"
 
-1 ICON "..\\OpenHashTab\\icon.ico"
+1 ICON "..\\OpenHashTab\\icons\\icon.ico"
 
 CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "StandaloneStub.manifest"
 

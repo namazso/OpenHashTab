@@ -48,7 +48,7 @@ std::wstring utl::GetWindowTextString(HWND hwnd) {
 }
 
 static long FloorIconSize(long size) {
-  static constexpr long icon_sizes[] = {256, 192, 128, 96, 64, 48, 40, 32, 24, 16};
+  static constexpr long icon_sizes[] = {256, 192, 128, 96, 64, 48, 40, 32, 24, 20, 16};
   for (auto v : icon_sizes)
     if (size >= v) {
       size = v;

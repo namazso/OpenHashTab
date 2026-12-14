@@ -62,9 +62,9 @@ BEGIN
   // Use SS_NOPREFIX on dynamic/status labels so '&' in filenames or text is not treated as a mnemonic.
   LTEXT           "",IDC_STATIC_SUMFILE,6,152,98,12,SS_NOPREFIX
   RTEXT           "IDS_PROCESSING",IDC_STATIC_PROCESSING,104,152,62,12,SS_NOPREFIX
-  PUSHBUTTON      "IDS_SUMMARY_BTN",IDC_BUTTON_SUMMARY,168,150,16,16,BS_ICON | WS_DISABLED
-  PUSHBUTTON      "IDS_VT_BTN",IDC_BUTTON_VT,186,150,16,16,BS_ICON | WS_DISABLED
-  PUSHBUTTON      "IDS_SETTINGS_BTN",IDC_BUTTON_SETTINGS,204,150,16,16,BS_ICON | WS_DISABLED
+  PUSHBUTTON      "IDS_SUMMARY_BTN",IDC_BUTTON_SUMMARY,168,151,16,15,BS_ICON | WS_DISABLED
+  PUSHBUTTON      "IDS_VT_BTN",IDC_BUTTON_VT,186,151,16,15,BS_ICON | WS_DISABLED
+  PUSHBUTTON      "IDS_SETTINGS_BTN",IDC_BUTTON_SETTINGS,204,151,16,15,BS_ICON | WS_DISABLED
 
   // "Check against" controls (label aligned to the status text above)
   LTEXT           "IDS_CHECK_AGAINST",IDC_STATIC_CHECK_AGAINST,6,164,162,12
@@ -145,10 +145,10 @@ BEGIN
 END
 
 // Keep the main application icon first (lowest ID) so Explorer picks it consistently.
-IDI_ICON1               ICON                    "icon.ico"
-IDI_ICON_VT             ICON                    "vt.ico"
-IDI_ICON_COG            ICON                    "cog.ico"
-IDI_ICON_SUM            ICON                    "sum.ico"
+IDI_ICON1               ICON                    "icons/icon.ico"
+IDI_ICON_VT             ICON                    "icons/vt.ico"
+IDI_ICON_COG            ICON                    "icons/cog.ico"
+IDI_ICON_SUM            ICON                    "icons/sum.ico"
 
 ISOLATIONAWARE_MANIFEST_RESOURCE_ID RT_MANIFEST "OpenHashTab.manifest"
 
