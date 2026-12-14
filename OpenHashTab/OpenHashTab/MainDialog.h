@@ -20,7 +20,7 @@
 #include "virustotal.h"
 #include "wnd.h"
 
-#include <Exporter.h>
+#include <Export.h>
 #include <FileList.h>
 
 // Main hashing UI, hosted either as an Explorer property page or a standalone window.
@@ -84,6 +84,9 @@ class MainDialog {
   MAKE_IDC_MEMBER(_hwnd, BUTTON_VT);
   MAKE_IDC_MEMBER(_hwnd, BUTTON_SUMMARY);
 
+  // Mirrors the items in COMBO_EXPORT.
+  std::vector<ExportFormat> _export_formats;
+
   std::vector<Row> _rows;
   // Keyed by file index.
   std::unordered_map<uint32_t, VirusTotalCells> _vt_cells;
@@ -112,7 +115,9 @@ class MainDialog {
   INT_PTR CustomDrawListView(LPARAM lparam) const;
   static LRESULT CALLBACK HashEditSubclassProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam, UINT_PTR id, DWORD_PTR ref);
 
-  std::string GetSumfileAsString(const Exporter* exporter, bool for_clipboard);
+  // nullopt until hashing finishes.
+  std::optional<ExportFormat> GetSelectedExportFormat() const;
+  std::string GetSumfileAsString(const ExportFormat& format, bool for_clipboard);
   // Default filename stem for exported sumfiles.
   std::wstring ExportBaseName() const;
   void CopyToClipboard(std::wstring_view text);

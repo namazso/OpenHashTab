@@ -69,13 +69,6 @@ static ExportOptions GetExportOptions(const Settings& settings, bool for_clipboa
   };
 }
 
-static const Exporter* GetSelectedExporter(HWND combo) {
-  const auto sel = ComboBox_GetCurSel(combo);
-  if (sel == CB_ERR)
-    return nullptr;
-  return reinterpret_cast<const Exporter*>(ComboBox_GetItemData(combo, sel));
-}
-
 // Avoids the extra semicolon in the ListView_SetItemState macro (item == -1 applies to all).
 static void SetItemState(HWND list, int item, UINT state, UINT mask) {
   LVITEMW lvitem{};
@@ -287,7 +280,7 @@ void MainDialog::ListDoubleClick(int item, int subitem) {
   // Copy just the hash if that column was clicked; otherwise copy a full sumfile line.
   const auto& row = _rows[static_cast<size_t>(item)];
   if (row.kind == Row::Kind::Hash && subitem != ColIndex_Hash)
-    CopyToClipboard(UTF8ToWide(Exporter::GetSumfileLine(GetExportOptions(_settings, true), RowFile(row), row.algorithm)));
+    CopyToClipboard(UTF8ToWide(ExportLine(GetExportOptions(_settings, true), RowFile(row), row.algorithm)));
   else
     CopyToClipboard(RowText(row, ColIndex_Hash));
 }
@@ -350,8 +343,15 @@ void MainDialog::ListPopupMenu(POINT pt) {
     CopyToClipboard(RowText(row, selection == IDM_COPY_HASH ? ColIndex_Hash : ColIndex_Filename));
 }
 
-std::string MainDialog::GetSumfileAsString(const Exporter* exporter, bool for_clipboard) {
-  return exporter->GetExportString(GetExportOptions(_settings, for_clipboard), _files.GetFiles());
+std::optional<ExportFormat> MainDialog::GetSelectedExportFormat() const {
+  const auto selected = ComboBox_GetCurSel(_hwnd_COMBO_EXPORT);
+  if (selected < 0 || static_cast<size_t>(selected) >= _export_formats.size())
+    return std::nullopt;
+  return _export_formats[static_cast<size_t>(selected)];
+}
+
+std::string MainDialog::GetSumfileAsString(const ExportFormat& format, bool for_clipboard) {
+  return Export(format, GetExportOptions(_settings, for_clipboard), _files.GetFiles());
 }
 
 std::wstring MainDialog::ExportBaseName() const {
@@ -516,12 +516,10 @@ INT_PTR MainDialog::OnHashEvents(UINT, WPARAM, LPARAM) {
 }
 
 void MainDialog::AllFilesFinished() {
-  // Populate exporters now that any extra sumfile algorithms are known.
-  for (const auto& exporter : Exporter::k_exporters)
-    if (exporter->IsEnabled(_files.GetAlgorithms())) {
-      const auto item = ComboBox_AddString(_hwnd_COMBO_EXPORT, UTF8ToWide(exporter->GetName()).c_str());
-      ComboBox_SetItemData(_hwnd_COMBO_EXPORT, item, exporter);
-    }
+  // Populate the export formats now that any extra sumfile algorithms are known.
+  _export_formats = GetExportFormats(_files.GetAlgorithms());
+  for (const auto& format : _export_formats)
+    ComboBox_AddString(_hwnd_COMBO_EXPORT, UTF8ToWide(format.GetName()).c_str());
 
   ComboBox_SetCurSel(_hwnd_COMBO_EXPORT, 0);
 
@@ -622,9 +620,9 @@ INT_PTR MainDialog::OnHashListNotify(UINT, WPARAM, LPARAM lparam) {
 }
 
 INT_PTR MainDialog::OnExportClicked(UINT, WPARAM, LPARAM) {
-  const auto exporter = GetSelectedExporter(_hwnd_COMBO_EXPORT);
-  if (exporter && !_files.GetFiles().empty()) {
-    const auto ext = UTF8ToWide(exporter->GetExtension());
+  const auto format = GetSelectedExportFormat();
+  if (format && !_files.GetFiles().empty()) {
+    const auto ext = UTF8ToWide(format->GetExtension());
     // Empty if the files share no common root.
     const auto& directory = _files.GetBase();
     const auto name = ExportBaseName() + L"." + ext;
@@ -639,7 +637,7 @@ INT_PTR MainDialog::OnExportClicked(UINT, WPARAM, LPARAM) {
       _export_status = wnd::RunInBackground(
         _hwnd,
         wnd::WM_APP_EXPORT_FINISHED,
-        [path = sumfile_path, content = GetSumfileAsString(exporter, false)] {
+        [path = sumfile_path, content = GetSumfileAsString(*format, false)] {
           return nt::WriteFile(path, std::as_bytes(std::span{content}));
         }
       );
@@ -860,11 +858,9 @@ INT_PTR MainDialog::OnEditColor(UINT, WPARAM wparam, LPARAM lparam) {
 }
 
 INT_PTR MainDialog::OnClipboardClicked(UINT, WPARAM, LPARAM) {
-  const auto exporter = GetSelectedExporter(_hwnd_COMBO_EXPORT);
-  if (!_files.GetFiles().empty() && exporter) {
-    const auto str = GetSumfileAsString(exporter, true);
-    CopyToClipboard(UTF8ToWide(str));
-  }
+  const auto format = GetSelectedExportFormat();
+  if (format && !_files.GetFiles().empty())
+    CopyToClipboard(UTF8ToWide(GetSumfileAsString(*format, true)));
 
   return FALSE;
 }

@@ -18,11 +18,12 @@
 
 #include <HashAlgorithm.h>
 
-#include <array>
+#include <cstdint>
 #include <ctime>
 #include <optional>
 #include <span>
 #include <string>
+#include <vector>
 
 struct ExportOptions {
   bool uppercase{};
@@ -39,23 +40,29 @@ struct ExportOptions {
   std::optional<time_t> banner_date;
 };
 
-// Formats hashed file lists into checksum files (per-algorithm sumfiles, .hash, and SFV).
-class Exporter {
-protected:
-  ~Exporter() = default;
+struct ExportFormat {
+  enum class Kind : uint8_t {
+    Sums,    // Single-algorithm sumfile (md5sum/sha256sum style)
+    DotHash, // All algorithms in corz .hash format
+    Sfv,     // SFV (filename followed by CRC32)
+  };
 
-  constexpr Exporter() = default;
+  Kind kind{};
+  // Only used for Kind::Sums.
+  HashAlgorithm::Id algorithm{};
 
-public:
-  [[nodiscard]] virtual const char* GetName() const = 0;
-  [[nodiscard]] virtual const char* GetExtension() const = 0;
-  virtual bool IsEnabled(const HashAlgorithm::Selection& algorithms) const = 0;
-  // Formats all hashed files sorted by name.
-  virtual std::string GetExportString(const ExportOptions& options, std::span<const FileList::File> files) const = 0;
+  [[nodiscard]] const char* GetName() const;
+  // Default file extension (without leading dot).
+  [[nodiscard]] const char* GetExtension() const;
 
-  static constexpr auto k_count = HashAlgorithm::k_count + 2;
-  static const std::array<const Exporter*, k_count> k_exporters;
-
-  // Formats a single sumfile line for the given file and algorithm (no trailing newline).
-  static std::string GetSumfileLine(const ExportOptions& options, const FileList::File& file, HashAlgorithm::Id algorithm);
+  bool operator==(const ExportFormat&) const = default;
 };
+
+// Returns available export formats for the given algorithms, in display order.
+[[nodiscard]] std::vector<ExportFormat> GetExportFormats(const HashAlgorithm::Selection& algorithms);
+
+// Formats all hashed files sorted by name.
+[[nodiscard]] std::string Export(const ExportFormat& format, const ExportOptions& options, std::span<const FileList::File> files);
+
+// Formats a single sumfile line (no trailing newline).
+[[nodiscard]] std::string ExportLine(const ExportOptions& options, const FileList::File& file, HashAlgorithm::Id algorithm);

@@ -17,7 +17,7 @@
 add_executable(CoreTests
         Harness.cpp
         TestAlgorithmSelection.cpp
-        TestExporter.cpp
+        TestExport.cpp
         TestFileList.cpp
         TestVerify.cpp
         )
