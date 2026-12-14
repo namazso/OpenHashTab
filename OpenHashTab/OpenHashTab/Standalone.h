@@ -15,7 +15,8 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
-int RunStandaloneDialog(std::vector<nt::Path> files, HWND parent, int show_cmd);
+// Runs the hash dialog as a standalone window until closed.
+int RunStandaloneDialog(const std::vector<nt::Path>& paths, HWND parent, int show_cmd);
 
 // rundll32 OpenHashTab.dll,StandaloneEntry <args>
 extern "C" int APIENTRY StandaloneEntryW(

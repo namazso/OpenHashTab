@@ -15,18 +15,22 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #include "Standalone.h"
 
-#include "Coordinator.h"
 #include "MainDialog.h"
 #include "utl.h"
 
-int RunStandaloneDialog(std::vector<nt::Path> files, HWND parent, int show_cmd) {
-  const auto coordinator = new StandaloneCoordinator(std::move(files));
+static INT_PTR CALLBACK StandaloneDlgProc(HWND dialog, UINT msg, WPARAM wparam, LPARAM lparam) {
+  const auto result = wnd::DlgProcClassBinder<MainDialog>(dialog, msg, wparam, lparam);
+  if (msg == WM_NCDESTROY)
+    PostQuitMessage(0);
+  return result;
+}
 
+int RunStandaloneDialog(const std::vector<nt::Path>& paths, HWND parent, int show_cmd) {
   const auto dialog = wnd::CreateDialogFromChildDialogResourceParam(
     MAKEINTRESOURCEW(IDD_OPENHASHTAB_PROPPAGE),
     parent,
-    &wnd::DlgProcClassBinder<MainDialog>,
-    reinterpret_cast<LPARAM>(coordinator)
+    &StandaloneDlgProc,
+    reinterpret_cast<LPARAM>(&paths)
   );
 
   MSG msg{};
@@ -41,9 +45,6 @@ int RunStandaloneDialog(std::vector<nt::Path> files, HWND parent, int show_cmd) 
       }
     }
   }
-
-  // Drops the runner's reference (also cleans up if dialog creation failed).
-  coordinator->Dereference();
 
   return (int)msg.wParam;
 }
@@ -78,5 +79,5 @@ extern "C" int APIENTRY StandaloneEntryW(
   };
   InitCommonControlsEx(&iccex);
 
-  return RunStandaloneDialog(std::move(files), hWnd, nShowCmd);
+  return RunStandaloneDialog(files, hWnd, nShowCmd);
 }

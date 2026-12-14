@@ -14,7 +14,6 @@
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 
-#include "Coordinator.h"
 #include "MainDialog.h"
 #include "Standalone.h"
 #include "utl.h"
@@ -147,6 +146,24 @@ HRESULT STDMETHODCALLTYPE COpenHashTabShlExt::Initialize(
 void COpenHashTabShlExt::FinalRelease() {
 }
 
+// Heap-allocated copy of input paths owned by the property page (can outlive the shell extension).
+using PagePaths = std::vector<nt::Path>;
+
+static UINT CALLBACK PropPageCallback(HWND, UINT msg, LPPROPSHEETPAGEW page) {
+  // Always fires on page teardown, even if the user never opened the tab.
+  if (msg == PSPCB_RELEASE)
+    delete reinterpret_cast<PagePaths*>(page->lParam);
+  // Allow page creation (PSPCB_CREATE).
+  return 1;
+}
+
+static INT_PTR CALLBACK PropPageDlgProc(HWND dialog, UINT msg, WPARAM wparam, LPARAM lparam) {
+  // Unwrap lParam from PROPSHEETPAGEW on WM_INITDIALOG.
+  if (msg == WM_INITDIALOG)
+    lparam = reinterpret_cast<const PROPSHEETPAGEW*>(lparam)->lParam;
+  return wnd::DlgProcClassBinder<MainDialog>(dialog, msg, wparam, lparam);
+}
+
 HRESULT STDMETHODCALLTYPE COpenHashTabShlExt::AddPages(
   _In_ LPFNSVADDPROPSHEETPAGE add_page_proc,
   _In_ LPARAM lparam
@@ -157,22 +174,27 @@ HRESULT STDMETHODCALLTYPE COpenHashTabShlExt::AddPages(
     return S_OK;
 
   const auto tab_name = utl::GetString(IDS_HASHES_TAB);
+  auto paths = std::make_unique<PagePaths>(_files_raw);
 
-  // MakePropPage fills in pfnDlgProc, pfnCallback, and lParam.
   PROPSHEETPAGEW psp{};
   psp.dwSize = sizeof(PROPSHEETPAGEW);
   psp.dwFlags = PSP_USEREFPARENT | PSP_USETITLE | PSP_USECALLBACK;
   psp.hInstance = _AtlBaseModule.GetResourceInstance();
   psp.pszTemplate = MAKEINTRESOURCEW(IDD_OPENHASHTAB_PROPPAGE);
   psp.pszTitle = tab_name.c_str();
+  psp.pfnDlgProc = &PropPageDlgProc;
+  psp.lParam = reinterpret_cast<LPARAM>(paths.get());
+  psp.pfnCallback = &PropPageCallback;
   psp.pcRefParent = reinterpret_cast<UINT*>(&_AtlModule.m_nLockCnt);
 
-  const auto hpage = wnd::MakePropPage<PropPageCoordinator, MainDialog>(psp, _files_raw);
+  const auto hpage = CreatePropertySheetPageW(&psp);
+  if (!hpage)
+    return S_OK;
 
-  if (hpage) {
-    if (!add_page_proc(hpage, lparam))
-      DestroyPropertySheetPage(hpage);
-  }
+  // PropPageCallback owns paths from here (including if DestroyPropertySheetPage is called).
+  (void)paths.release();
+  if (!add_page_proc(hpage, lparam))
+    DestroyPropertySheetPage(hpage);
 
   return S_OK;
 }
@@ -212,7 +234,7 @@ HRESULT COpenHashTabShlExt::QueryContextMenu(
 
 static DWORD WINAPI StandaloneDialogThread(void* param) {
   const std::unique_ptr<std::vector<nt::Path>> files{static_cast<std::vector<nt::Path>*>(param)};
-  const auto ret = RunStandaloneDialog(std::move(*files), nullptr, SW_SHOW);
+  const auto ret = RunStandaloneDialog(*files, nullptr, SW_SHOW);
   _AtlModule.Unlock();
   return static_cast<DWORD>(ret);
 }

@@ -15,7 +15,6 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #include "MainDialog.h"
 
-#include "Coordinator.h"
 #include "Exporter.h"
 #include "hash_colors.h"
 #include "Settings.h"
@@ -77,15 +76,51 @@ std::array<std::wstring, HashAlgorithm::k_count> MainDialog::AlgorithmNames() {
   return names;
 }
 
-MainDialog::MainDialog(HWND hwnd, void* prop_page)
-    : _hwnd(hwnd)
-    , _prop_page(static_cast<Coordinator*>(prop_page)) {
-  _prop_page->RegisterWindow(hwnd);
+HashAlgorithm::Selection MainDialog::InitialAlgorithms(HWND hwnd, const Settings& settings) {
+  HashAlgorithm::Selection enabled{};
+  std::ranges::copy(settings.algorithms, enabled.begin());
+  if (!settings.autoenable)
+    return enabled;
+
+  const auto clip = utl::GetClipboardText(hwnd);
+  // Ignore oversized clipboard contents.
+  if (clip.size() >= std::numeric_limits<short>::max())
+    return enabled;
+
+  const auto algorithms = HashAlgorithm::All();
+  bool size_found[HashAlgorithm::k_max_digest_size + 1]{};
+  bool size_enabled[HashAlgorithm::k_max_digest_size + 1]{};
+  for (const auto& hash : FindHashes(clip, settings.check_strict))
+    if (hash.size() < std::size(size_found))
+      size_found[hash.size()] = true;
+  for (const auto& algo : algorithms)
+    if (enabled[algo.id])
+      size_enabled[algo.digest_size] = true;
+  const auto autoenable = [&](const HashAlgorithm& algo) {
+    return size_found[algo.digest_size] && !(settings.autoenable_if_none && size_enabled[algo.digest_size]);
+  };
+  if (std::ranges::any_of(algorithms, autoenable))
+    for (const auto& algo : algorithms) {
+      if (autoenable(algo))
+        enabled[algo.id] = true;
+      else if (settings.autoenable_exclusive && !size_found[algo.digest_size])
+        enabled[algo.id] = false;
+    }
+  return enabled;
 }
 
-MainDialog::~MainDialog() {
-  _prop_page->UnregisterWindow();
-}
+MainDialog::MainDialog(HWND hwnd, void* paths)
+    : _hwnd(hwnd)
+    , _files(
+        *static_cast<const std::vector<nt::Path>*>(paths),
+        FileListOptions{
+          .look_for_sumfiles = _settings.look_for_sumfiles,
+          .hash_sumfile_too = _settings.hash_sumfile_too,
+          .sumfile_algorithm_only = _settings.sumfile_algorithm_only,
+        },
+        InitialAlgorithms(hwnd, _settings),
+        engine::Session{hwnd, wnd::WM_APP_HASH_EVENTS, wnd::k_user_magic_wparam}
+      ) {}
 
 // Applies result colors and optional monospace font to the hash column.
 INT_PTR MainDialog::CustomDrawListView(LPARAM lparam) const {
@@ -107,10 +142,10 @@ INT_PTR MainDialog::CustomDrawListView(LPARAM lparam) const {
       if (index >= _rows.size() || !_rows[index].color)
         break;
 
-      if (ColorLine(_prop_page->settings, lplvcd, *_rows[index].color))
+      if (ColorLine(_settings, lplvcd, *_rows[index].color))
         flags |= CDRF_NEWFONT;
 
-      if (_prop_page->settings.display_monospace.Get()) {
+      if (_settings.display_monospace.Get()) {
         SelectObject(lplvcd->nmcd.hdc, _mono_font.get());
         flags |= CDRF_NEWFONT;
       }
@@ -131,7 +166,7 @@ INT_PTR MainDialog::CustomDrawListView(LPARAM lparam) const {
 }
 
 const FileList::File& MainDialog::RowFile(const Row& row) const {
-  return _prop_page->GetFiles()[row.file];
+  return _files.GetFiles()[row.file];
 }
 
 std::wstring_view MainDialog::RowLabel(const Row& row) const {
@@ -157,7 +192,7 @@ std::wstring MainDialog::RowText(const Row& row, ColIndex column) const {
   case ColIndex_Hash:
     switch (row.kind) {
     case Row::Kind::Hash:
-      return utl::HashBytesToString<wchar_t>(RowFile(row).GetHash(row.algorithm), _prop_page->settings.display_uppercase);
+      return utl::HashBytesToString<wchar_t>(RowFile(row).GetHash(row.algorithm), _settings.display_uppercase);
     case Row::Kind::Error:
       return utl::ErrorToString(RowFile(row).GetError());
     case Row::Kind::VirusTotal:
@@ -194,7 +229,7 @@ int MainDialog::FindRow(const LVFINDINFOW& find, int start) const {
 }
 
 void MainDialog::AddFileRows() {
-  const auto& files = _prop_page->GetFiles();
+  const auto& files = _files.GetFiles();
   for (uint32_t index = 0; index < files.size(); ++index) {
     const auto& file = files[index];
     if (file.GetError() != ERROR_SUCCESS) {
@@ -253,7 +288,7 @@ void MainDialog::ListDoubleClick(int item, int subitem) {
   // Copy just the hash if that column was clicked; otherwise copy a full sumfile line.
   const auto& row = _rows[static_cast<size_t>(item)];
   if (row.kind == Row::Kind::Hash && subitem != ColIndex_Hash)
-    CopyToClipboard(utl::UTF8ToWide(Exporter::GetSumfileLine(_prop_page->settings, RowFile(row), row.algorithm)));
+    CopyToClipboard(utl::UTF8ToWide(Exporter::GetSumfileLine(_settings, RowFile(row), row.algorithm)));
   else
     CopyToClipboard(RowText(row, ColIndex_Hash));
 }
@@ -317,15 +352,24 @@ void MainDialog::ListPopupMenu(POINT pt) {
 }
 
 std::string MainDialog::GetSumfileAsString(const Exporter* exporter, bool for_clipboard) {
-  const auto files = _prop_page->GetFiles()
+  const auto files = _files.GetFiles()
                      | std::views::transform([](const FileList::File& file) { return &file; })
                      | std::ranges::to<std::vector>();
-  return exporter->GetExportString(_prop_page->settings, for_clipboard, files);
+  return exporter->GetExportString(_settings, for_clipboard, files);
 }
 
-std::vector<std::vector<uint8_t>> MainDialog::FindHashes(std::wstring_view text) const {
+std::wstring MainDialog::ExportBaseName() const {
+  const auto& files = _files.GetFiles();
+  if (files.size() != 1)
+    return L"checksums";
+  // Extract the filename; npos + 1 wraps to 0 when there is no backslash.
+  const auto& name = files.front().GetDisplayName();
+  return name.substr(name.rfind(L'\\') + 1);
+}
+
+std::vector<std::vector<uint8_t>> MainDialog::FindHashes(std::wstring_view text, bool strict) {
   std::vector<std::vector<uint8_t>> hashes;
-  if (!_prop_page->settings.check_strict) {
+  if (!strict) {
     const std::span bytes{reinterpret_cast<const uint8_t*>(text.data()), text.size() * sizeof(wchar_t)};
     sumfile::FindDigests(bytes, sumfile::Encoding::Utf16LE, [&](const sumfile::Digest& digest) {
       const auto found = digest.View();
@@ -363,7 +407,7 @@ void MainDialog::UpdateDefaultStatus(bool force_reset) {
     _temporary_status = false;
 
   if (!_temporary_status) {
-    const UINT msg = _finished ? IDS_DONE : IDS_PROCESSING;
+    const UINT msg = _files.IsFinished() ? IDS_DONE : IDS_PROCESSING;
     SetWindowTextW(_hwnd_STATIC_PROCESSING, utl::GetString(msg).c_str());
   }
 }
@@ -452,71 +496,47 @@ INT_PTR MainDialog::OnInitDialog(UINT, WPARAM, LPARAM) {
   insert_column(ColIndex_Algorithm, IDS_ALGORITHM, 80);
   insert_column(ColIndex_Hash, IDS_HASH, 1100);
 
-  SendMessageW(_hwnd_PROGRESS, PBM_SETRANGE32, 0, Coordinator::k_progress_resolution);
+  SendMessageW(_hwnd_PROGRESS, PBM_SETRANGE32, 0, k_progress_resolution);
 
   SetWindowSubclass(_hwnd_EDIT_HASH, &HashEditSubclassProc, 0, reinterpret_cast<DWORD_PTR>(this));
 
-  // Auto-enable algorithms matching any hash currently on the clipboard.
-  if (_prop_page->settings.autoenable) {
-    const auto clip = utl::GetClipboardText(_hwnd);
-    // Ignore oversized clipboard contents.
-    if (clip.size() < std::numeric_limits<short>::max()) {
-      const auto algorithms = HashAlgorithm::All();
-      auto& enabled = _prop_page->enabled_algorithms;
-      bool size_found[HashAlgorithm::k_max_digest_size + 1]{};
-      bool size_enabled[HashAlgorithm::k_max_digest_size + 1]{};
-      for (const auto& hash : FindHashes(clip))
-        if (hash.size() < std::size(size_found))
-          size_found[hash.size()] = true;
-      for (const auto& algo : algorithms)
-        if (enabled[algo.id])
-          size_enabled[algo.digest_size] = true;
-      const auto autoenable = [&](const HashAlgorithm& algo) {
-        return size_found[algo.digest_size] && !(_prop_page->settings.autoenable_if_none && size_enabled[algo.digest_size]);
-      };
-      if (std::ranges::any_of(algorithms, autoenable))
-        for (const auto& algo : algorithms) {
-          if (autoenable(algo))
-            enabled[algo.id] = true;
-          else if (_prop_page->settings.autoenable_exclusive && !size_found[algo.digest_size])
-            enabled[algo.id] = false;
-        }
-    }
-  }
-
-  _prop_page->Start();
+  // Handle empty/immediately-failed inputs that won't post an event.
+  if (_files.IsFinished())
+    AllFilesFinished();
 
   return FALSE;
 }
 
 INT_PTR MainDialog::OnHashEvents(UINT, WPARAM, LPARAM) {
-  if (_prop_page->Process())
+  // Ignore stray notifications posted after finishing.
+  if (_files.IsFinished())
+    return FALSE;
+
+  if (_files.Process())
     AllFilesFinished();
-  else if (!_finished)
-    SendMessageW(_hwnd_PROGRESS, PBM_SETPOS, _prop_page->GetProgress(), 0);
+  else
+    SendMessageW(_hwnd_PROGRESS, PBM_SETPOS, _files.GetProgress(k_progress_resolution), 0);
   return FALSE;
 }
 
 void MainDialog::AllFilesFinished() {
   // Populate exporters now that any extra sumfile algorithms are known.
   for (const auto& exporter : Exporter::k_exporters)
-    if (exporter->IsEnabled(_prop_page->enabled_algorithms)) {
+    if (exporter->IsEnabled(_files.GetAlgorithms())) {
       const auto item = ComboBox_AddString(_hwnd_COMBO_EXPORT, utl::UTF8ToWide(exporter->GetName()).c_str());
       ComboBox_SetItemData(_hwnd_COMBO_EXPORT, item, exporter);
     }
 
   ComboBox_SetCurSel(_hwnd_COMBO_EXPORT, 0);
 
-  if (_prop_page->IsSumfile())
+  if (_files.GetSumfile())
     utl::SetWindowTextStringFromTable(_hwnd_STATIC_SUMFILE, IDS_SUMFILE);
 
-  if (_prop_page->GetFiles().size() == 1)
+  if (_files.GetFiles().size() == 1)
     ListView_SetColumnWidth(_hwnd_HASH_LIST, ColIndex_Filename, 0);
 
   AddFileRows();
   SortRows(ColIndex_Filename, false);
-
-  _finished = true;
 
   // Keep controls disabled until hashing completes to avoid mid-run algorithm changes.
   Button_Enable(_hwnd_BUTTON_SETTINGS, true);
@@ -524,7 +544,7 @@ void MainDialog::AllFilesFinished() {
   Button_Enable(_hwnd_BUTTON_CLIPBOARD, true);
 
   const auto is_hashed = [](const FileList::File& file) { return file.GetError() == ERROR_SUCCESS; };
-  if (std::ranges::any_of(_prop_page->GetFiles(), is_hashed) && detail::GetMachineSettingDWORD("ForceDisableVT", 0) == 0)
+  if (std::ranges::any_of(_files.GetFiles(), is_hashed) && detail::GetMachineSettingDWORD("ForceDisableVT", 0) == 0)
     Button_Enable(_hwnd_BUTTON_VT, true);
 
   Button_Enable(_hwnd_BUTTON_SUMMARY, true);
@@ -538,7 +558,7 @@ void MainDialog::AllFilesFinished() {
 
   // Pre-fill the check box if the clipboard holds a hash.
   const auto clip = utl::GetClipboardText(_hwnd);
-  if (clip.size() < std::numeric_limits<short>::max() && !FindHashes(clip).empty()) {
+  if (clip.size() < std::numeric_limits<short>::max() && !FindHashes(clip, _settings.check_strict).empty()) {
     _pasting = true;
     SetWindowTextW(_hwnd_EDIT_HASH, (clip.c_str()));
     OnHashEditChanged(0, 0, 0); // Trigger check/autoformat as if pasted
@@ -607,10 +627,11 @@ INT_PTR MainDialog::OnHashListNotify(UINT, WPARAM, LPARAM lparam) {
 
 INT_PTR MainDialog::OnExportClicked(UINT, WPARAM, LPARAM) {
   const auto exporter = GetSelectedExporter(_hwnd_COMBO_EXPORT);
-  if (exporter && !_prop_page->GetFiles().empty()) {
+  if (exporter && !_files.GetFiles().empty()) {
     const auto ext = utl::UTF8ToWide(exporter->GetExtension());
-    const auto [directory, basename] = _prop_page->GetSumfileDefaultSavePathAndBaseName();
-    const auto name = basename + L"." + ext;
+    // Empty if the files share no common root.
+    const auto& directory = _files.GetBase();
+    const auto name = ExportBaseName() + L"." + ext;
     // Shift-click saves directly to the default path without showing a dialog.
     const auto is_shift = !!HIBYTE(GetKeyState(VK_SHIFT));
     const auto sumfile_path = is_shift && !directory.IsEmpty()
@@ -646,14 +667,14 @@ INT_PTR MainDialog::OnExportFinished(UINT, WPARAM, LPARAM) {
 }
 
 INT_PTR MainDialog::OnCancelClicked(UINT, WPARAM, LPARAM) {
-  _prop_page->Cancel();
+  _files.Cancel();
 
   return FALSE;
 }
 
 INT_PTR MainDialog::OnVTClicked(UINT, WPARAM, LPARAM) {
-  if (vt::CheckForToS(_prop_page->settings, _hwnd)) {
-    const auto l = _prop_page->GetFiles()
+  if (vt::CheckForToS(_settings, _hwnd)) {
+    const auto l = _files.GetFiles()
                    | std::views::filter([](const FileList::File& f) { return f.GetError() == ERROR_SUCCESS; })
                    | std::views::transform([](const FileList::File& f) { return &f; })
                    | std::ranges::to<std::vector>();
@@ -691,7 +712,7 @@ INT_PTR MainDialog::OnVTFinished(UINT, WPARAM, LPARAM) {
 
   try {
     const auto reports = _vt_reports.get();
-    const auto& files = _prop_page->GetFiles();
+    const auto& files = _files.GetFiles();
     for (uint32_t index = 0; index < files.size(); ++index) {
       const auto& file = files[index];
       if (file.GetError())
@@ -728,7 +749,7 @@ INT_PTR MainDialog::OnSummaryClicked(UINT, WPARAM, LPARAM) {
   unsigned mismatch = 0;
   unsigned unknown = 0;
   unsigned error = 0;
-  for (const auto& file : _prop_page->GetFiles()) {
+  for (const auto& file : _files.GetFiles()) {
     if (file.GetError() != ERROR_SUCCESS) {
       ++error;
       continue;
@@ -782,11 +803,11 @@ INT_PTR MainDialog::OnNeedAdjust(UINT, WPARAM, LPARAM) {
 }
 
 INT_PTR MainDialog::OnHashEditChanged(UINT, WPARAM, LPARAM) {
-  const auto hashes = FindHashes(utl::GetWindowTextString(_hwnd_EDIT_HASH));
+  const auto hashes = FindHashes(utl::GetWindowTextString(_hwnd_EDIT_HASH), _settings.check_strict);
 
   const FileList::File* match_file = nullptr;
   const HashAlgorithm* match_algorithm = nullptr;
-  for (const auto& file : _prop_page->GetFiles())
+  for (const auto& file : _files.GetFiles())
     for (const auto& algorithm : HashAlgorithm::All()) {
       const auto result = file.GetHash(algorithm.id);
       const auto is_result = [&](const std::vector<uint8_t>& hash) { return std::ranges::equal(hash, result); };
@@ -798,10 +819,10 @@ INT_PTR MainDialog::OnHashEditChanged(UINT, WPARAM, LPARAM) {
       }
     }
 
-  if (!hashes.empty() && _prop_page->settings.check_autoformat && _pasting) {
+  if (!hashes.empty() && _settings.check_autoformat && _pasting) {
     _pasting = false;
     const auto hash = match_file ? match_file->GetHash(match_algorithm->id) : std::span<const uint8_t>{hashes.front()};
-    const auto hash_str = utl::HashBytesToString<wchar_t>(hash, _prop_page->settings.display_uppercase);
+    const auto hash_str = utl::HashBytesToString<wchar_t>(hash, _settings.display_uppercase);
     SetWindowTextW(_hwnd_EDIT_HASH, hash_str.c_str());
   }
   HashColorType color = HashColorType::Unknown;
@@ -826,10 +847,10 @@ INT_PTR MainDialog::OnEditColor(UINT, WPARAM wparam, LPARAM lparam) {
   const auto wnd = (HWND)lparam;
   if (wnd == _hwnd_EDIT_HASH) {
     const auto& color = HASH_COLOR_SETTING_MAP[std::to_underlying(_check_against_color)];
-    const auto bg_enabled = (_prop_page->settings.*(color.bg_enabled)).Get();
-    const auto bg_color = (_prop_page->settings.*(color.bg_color)).Get();
-    const auto fg_enabled = (_prop_page->settings.*(color.fg_enabled)).Get();
-    const auto fg_color = (_prop_page->settings.*(color.fg_color)).Get();
+    const auto bg_enabled = (_settings.*(color.bg_enabled)).Get();
+    const auto bg_color = (_settings.*(color.bg_color)).Get();
+    const auto fg_enabled = (_settings.*(color.fg_enabled)).Get();
+    const auto fg_color = (_settings.*(color.fg_color)).Get();
 
     SetBkMode(dc, TRANSPARENT);
     // DC_BRUSH defaults to white; fall back to COLOR_WINDOW when no background is set.
@@ -846,7 +867,7 @@ INT_PTR MainDialog::OnEditColor(UINT, WPARAM wparam, LPARAM lparam) {
 
 INT_PTR MainDialog::OnClipboardClicked(UINT, WPARAM, LPARAM) {
   const auto exporter = GetSelectedExporter(_hwnd_COMBO_EXPORT);
-  if (!_prop_page->GetFiles().empty() && exporter) {
+  if (!_files.GetFiles().empty() && exporter) {
     const auto str = GetSumfileAsString(exporter, true);
     CopyToClipboard(utl::UTF8ToWide(str));
   }
@@ -860,7 +881,7 @@ INT_PTR MainDialog::OnSettingsClicked(UINT, WPARAM, LPARAM) {
     MAKEINTRESOURCEW(IDD_SETTINGS),
     _hwnd,
     &wnd::DlgProcClassBinder<SettingsDialog>,
-    reinterpret_cast<LPARAM>(&_prop_page->settings)
+    reinterpret_cast<LPARAM>(&_settings)
   );
 
   // Repaint to pick up any display or color setting changes.

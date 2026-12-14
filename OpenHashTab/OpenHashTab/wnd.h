@@ -148,67 +148,6 @@ namespace wnd {
     return ret;
   }
 
-  namespace detail {
-    template <typename Dialog>
-    INT_PTR CALLBACK DlgProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lParam) {
-      if (uMsg == WM_INITDIALOG)
-        lParam = ((LPPROPSHEETPAGEW)lParam)->lParam;
-      return DlgProcClassBinder<Dialog>(hDlg, uMsg, wParam, lParam);
-    }
-
-    template <typename PropPage>
-    UINT CALLBACK Callback(HWND hwnd, UINT msg, LPPROPSHEETPAGEW ppsp) {
-      const auto object = (PropPage*)ppsp->lParam;
-      UINT ret = 1;
-
-      // msg can also be PSPCB_SI_INITDIALOG (outside the 0..2 range).
-      static constexpr const char* k_names[] = {"ADDREF", "RELEASE", "CREATE"};
-      DebugMsg(
-        "{} {} object {} ppsp {}\n",
-        msg < std::size(k_names) ? k_names[msg] : "?",
-        static_cast<void*>(hwnd),
-        static_cast<void*>(object),
-        static_cast<void*>(ppsp)
-      );
-
-      switch (msg) {
-      case PSPCB_ADDREF:
-        object->AddRef(hwnd, ppsp);
-        break;
-      case PSPCB_RELEASE:
-        object->Release(hwnd, ppsp);
-        break;
-      case PSPCB_CREATE:
-        ret = object->Create(hwnd, ppsp);
-        break;
-      default:
-        break;
-      }
-
-      return ret;
-    }
-  } // namespace detail
-
-  // Creates a property sheet page backed by PropPage (AddRef/Create/Release) and Dialog.
-  // Typical order: ADDREF -> CREATE -> [WM_INITDIALOG .. WM_NCDESTROY] -> RELEASE.
-  // The dialog messages are skipped if the user never opens this tab.
-  template <typename PropPage, typename Dialog, typename... Args>
-  HPROPSHEETPAGE MakePropPage(PROPSHEETPAGEW psp, Args&&... args) {
-    const auto object = new PropPage(std::forward<Args>(args)...);
-
-    psp.pfnDlgProc = &detail::DlgProc<Dialog>;
-    psp.pfnCallback = &detail::Callback<PropPage>;
-
-    psp.lParam = (LPARAM)object;
-
-    const auto page = CreatePropertySheetPageW(&psp);
-
-    if (!page)
-      delete object;
-
-    return page;
-  }
-
   enum Match : UINT {
     Match_all = 0,
     Match_l = 1 << 0,

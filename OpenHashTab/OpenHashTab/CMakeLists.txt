@@ -15,7 +15,6 @@
 # along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 
 add_library(OpenHashTab SHARED
-        Coordinator.cpp
         Exporter.cpp
         FileList.cpp
         MainDialog.cpp
