@@ -76,6 +76,38 @@ utl::UniqueIcon utl::SetIconButton(HWND button, int resource) {
   return UniqueIcon{static_cast<HICON>(icon)};
 }
 
+utl::UniqueBitmap utl::LoadMenuBitmap(int resource) {
+  const auto width = GetSystemMetrics(SM_CXSMICON);
+  const auto height = GetSystemMetrics(SM_CYSMICON);
+  const UniqueIcon icon{static_cast<HICON>(LoadImageW(
+    GetInstance(),
+    MAKEINTRESOURCEW(resource),
+    IMAGE_ICON,
+    width,
+    height,
+    LR_DEFAULTCOLOR
+  ))};
+
+  // Menus need a 32-bit premultiplied-alpha bitmap for transparency, which
+  // DrawIconEx produces on a blank DIB section.
+  BITMAPINFO info{};
+  info.bmiHeader.biSize = sizeof(info.bmiHeader);
+  info.bmiHeader.biWidth = width;
+  info.bmiHeader.biHeight = height;
+  info.bmiHeader.biPlanes = 1;
+  info.bmiHeader.biBitCount = 32;
+  info.bmiHeader.biCompression = BI_RGB;
+  void* bits;
+  UniqueBitmap bitmap{CreateDIBSection(nullptr, &info, DIB_RGB_COLORS, &bits, nullptr, 0)};
+
+  const auto dc = CreateCompatibleDC(nullptr);
+  const auto previous = SelectObject(dc, bitmap.get());
+  DrawIconEx(dc, 0, 0, icon.get(), width, height, 0, nullptr, DI_NORMAL);
+  SelectObject(dc, previous);
+  DeleteDC(dc);
+  return bitmap;
+}
+
 void utl::AddTextTooltips(HWND owner, std::initializer_list<HWND> controls) {
   // Destroyed automatically with its owner.
   const auto tooltips = CreateWindowExW(

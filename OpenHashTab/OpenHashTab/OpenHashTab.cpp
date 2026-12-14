@@ -70,6 +70,8 @@ namespace {
       , public IContextMenu {
     std::atomic<ULONG> _references{1};
     std::vector<nt::Path> _paths;
+    // Kept alive for the context menu (menus don't own their bitmaps).
+    utl::UniqueBitmap _menu_bitmap;
 
     ~ShellExtension() { InterlockedDecrement(&s_module_references); }
 
@@ -197,13 +199,17 @@ namespace {
       if (uFlags & CMF_VERBSONLY)
         return S_OK;
 
-      InsertMenuW(
-        hmenu,
-        indexMenu,
-        MF_BYPOSITION,
-        idCmdFirst,
-        GetString(IDS_HASHES_MENU)
-      );
+      // Don't replace an existing bitmap in case an earlier menu is still using it.
+      if (!_menu_bitmap)
+        _menu_bitmap = utl::LoadMenuBitmap(IDI_ICON1);
+
+      MENUITEMINFOW item{};
+      item.cbSize = sizeof(item);
+      item.fMask = MIIM_ID | MIIM_STRING | MIIM_BITMAP;
+      item.wID = idCmdFirst;
+      item.dwTypeData = const_cast<wchar_t*>(GetString(IDS_HASHES_MENU));
+      item.hbmpItem = _menu_bitmap.get();
+      InsertMenuItemW(hmenu, indexMenu, TRUE, &item);
 
       return MAKE_HRESULT(SEVERITY_SUCCESS, FACILITY_NULL, 1);
     }
