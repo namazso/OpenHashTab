@@ -52,88 +52,72 @@ namespace wnd {
 
 #define MAKE_IDC_MEMBER(hwnd, name) HWND _hwnd_##name = GetDlgItem(hwnd, IDC_##name)
 
-  // Repositions and resizes dialog controls using the template's AFX_DIALOG_LAYOUT resource.
+  // How a control adapts along one axis when the dialog resizes.
+  enum class Follow : uint8_t {
+    Stay, // Fixed position and size
+    Move, // Anchored to the far edge
+    Grow, // Anchored to both edges (stretches)
+  };
+
+  struct ControlLayout {
+    int id;
+    Follow horizontal;
+    Follow vertical;
+  };
+
+  // Repositions/resizes child controls when a dialog changes size.
   class WindowLayoutAdapter {
-    struct ItemInfo {
+    struct Item {
       HWND hwnd;
-      LONG original_x;
-      LONG original_y;
-      LONG original_w;
-      LONG original_h;
-      LONG scale_x;
-      LONG scale_y;
-      LONG scale_w;
-      LONG scale_h;
-
-      ItemInfo(HWND parent, HWND hwnd, std::span<const SHORT, 4> scale) {
-        this->hwnd = hwnd;
-        RECT rect;
-        GetWindowRect(hwnd, &rect);
-        MapWindowPoints(HWND_DESKTOP, parent, (LPPOINT)&rect, 2);
-        original_x = rect.left;
-        original_y = rect.top;
-        original_w = rect.right - rect.left;
-        original_h = rect.bottom - rect.top;
-        scale_x = scale[0];
-        scale_y = scale[1];
-        scale_w = scale[2];
-        scale_h = scale[3];
-      }
-
-      void Adjust(HDWP hdwp, LONG delta_x, LONG delta_y) const {
-        // Clamp to non-negative coordinates and sizes.
-        const auto x = std::max(0l, original_x + delta_x * scale_x / 100);
-        const auto y = std::max(0l, original_y + delta_y * scale_y / 100);
-        const auto w = std::max(0l, original_w + delta_x * scale_w / 100);
-        const auto h = std::max(0l, original_h + delta_y * scale_h / 100);
-        const auto flags = SWP_NOZORDER | SWP_NOREPOSITION | SWP_NOACTIVATE | SWP_NOCOPYBITS;
-        DeferWindowPos(hdwp, hwnd, HWND_TOP, x, y, w, h, flags);
-      }
+      RECT original;
+      ControlLayout layout;
     };
 
-    std::vector<ItemInfo> _info;
     HWND _hwnd;
-    LONG original_w;
-    LONG original_h;
+    RECT _original;
+    std::vector<Item> _items;
 
   public:
-    WindowLayoutAdapter(HWND parent, int resid) {
-      _hwnd = parent;
-      RECT rect;
-      GetClientRect(parent, &rect);
-      original_w = rect.right - rect.left;
-      original_h = rect.bottom - rect.top;
-      // Resource layout: leading 0 version word, then (x, y, w, h) scale percentages per control.
-      const auto layout = utl::GetResource(MAKEINTRESOURCEW(resid), L"AFX_DIALOG_LAYOUT");
-      const std::span values{reinterpret_cast<const SHORT*>(layout.data()), layout.size() / sizeof(SHORT)};
-      if (values.empty() || values[0] != 0)
-        return;
-      auto wnd = GetWindow(parent, GW_CHILD);
-      for (size_t i = 1; wnd && i + 4 <= values.size(); i += 4, wnd = GetWindow(wnd, GW_HWNDNEXT))
-        _info.emplace_back(parent, wnd, values.subspan(i).first<4>());
+    WindowLayoutAdapter(HWND parent, std::span<const ControlLayout> layouts)
+        : _hwnd(parent) {
+      GetClientRect(parent, &_original);
+      for (const auto& layout : layouts) {
+        const auto control = GetDlgItem(parent, layout.id);
+        if (!control)
+          continue;
+        RECT rect;
+        GetWindowRect(control, &rect);
+        MapWindowPoints(HWND_DESKTOP, parent, reinterpret_cast<POINT*>(&rect), 2);
+        _items.push_back({control, rect, layout});
+      }
     }
 
     void Adjust() const {
-      RECT rect;
-      GetClientRect(_hwnd, &rect);
-      const auto new_w = rect.right - rect.left;
-      const auto new_h = rect.bottom - rect.top;
-      const auto delta_x = new_w - original_w;
-      const auto delta_y = new_h - original_h;
-      const auto hdwp = BeginDeferWindowPos(static_cast<int>(_info.size()));
-      for (const auto& it : _info)
-        it.Adjust(hdwp, delta_x, delta_y);
+      RECT client;
+      GetClientRect(_hwnd, &client);
+      const auto gained_x = client.right - _original.right;
+      const auto gained_y = client.bottom - _original.bottom;
+      const auto hdwp = BeginDeferWindowPos(static_cast<int>(_items.size()));
+      for (const auto& [hwnd, original, layout] : _items) {
+        // Clamp to non-negative coordinates and sizes.
+        const auto x = std::max(0l, original.left + (layout.horizontal == Follow::Move ? gained_x : 0));
+        const auto y = std::max(0l, original.top + (layout.vertical == Follow::Move ? gained_y : 0));
+        const auto w = std::max(0l, original.right - original.left + (layout.horizontal == Follow::Grow ? gained_x : 0));
+        const auto h = std::max(0l, original.bottom - original.top + (layout.vertical == Follow::Grow ? gained_y : 0));
+        const auto flags = SWP_NOZORDER | SWP_NOREPOSITION | SWP_NOACTIVATE | SWP_NOCOPYBITS;
+        DeferWindowPos(hdwp, hwnd, HWND_TOP, x, y, w, h, flags);
+      }
       EndDeferWindowPos(hdwp);
     }
   };
 
-  // Binds a Win32 DLGPROC to a C++ class with T(HWND, void* init_param) and DlgProc(...).
+  // Binds a Win32 DLGPROC to a C++ class T(HWND, Param&); lParam on WM_INITDIALOG must be Param*.
   // Allocates T on WM_INITDIALOG and deletes it on WM_NCDESTROY.
-  template <typename T>
+  template <typename T, typename Param>
   INT_PTR CALLBACK DlgProcClassBinder(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lParam) {
     T* p;
     if (uMsg == WM_INITDIALOG) {
-      p = new T(hDlg, (void*)lParam);
+      p = new T(hDlg, *reinterpret_cast<Param*>(lParam));
       SetWindowLongPtrW(hDlg, GWLP_USERDATA, (LONG_PTR)p);
     } else {
       p = (T*)GetWindowLongPtrW(hDlg, GWLP_USERDATA);
@@ -147,57 +131,6 @@ namespace wnd {
     }
     return ret;
   }
-
-  enum Match : UINT {
-    Match_all = 0,
-    Match_l = 1 << 0,
-    Match_w = 1 << 1,
-    Match_wl = 1 << 2,
-    Match_wh = 1 << 3,
-
-    Match_wlh = Match_wl | Match_wh,
-    Match_lw = Match_l | Match_w,
-    Match_lwl = Match_l | Match_wl,
-    Match_lwh = Match_l | Match_wh,
-    Match_lwlh = Match_l | Match_wlh
-  };
-
-  template <typename T>
-  class MessageMatcher {
-    using fn_t = INT_PTR (T::*)(UINT message, WPARAM wparam, LPARAM lparam);
-
-    fn_t _fn;
-    LPARAM _lparam;
-    WPARAM _wparam;
-    UINT _message;
-    UINT _conditions;
-
-  public:
-    constexpr MessageMatcher(fn_t fn, UINT message, UINT conditions = 0, WPARAM wparam = 0, LPARAM lparam = 0)
-        : _fn(fn)
-        , _lparam(lparam)
-        , _wparam(wparam)
-        , _message(message)
-        , _conditions(conditions) {}
-
-    std::optional<INT_PTR> TryRoute(T* c, UINT message, WPARAM wparam, LPARAM lparam) const {
-      if (message != _message)
-        return std::nullopt;
-      // WM_NOTIFY docs say wParam isn't guaranteed to match idFrom.
-      if (message == WM_NOTIFY)
-        wparam = reinterpret_cast<LPNMHDR>(lparam)->idFrom;
-      if (_conditions & Match_l && lparam != _lparam)
-        return std::nullopt;
-      if (_conditions & Match_wl && LOWORD(wparam) != LOWORD(_wparam))
-        return std::nullopt;
-      if (_conditions & Match_wh && HIWORD(wparam) != HIWORD(_wparam))
-        return std::nullopt;
-      // Full WPARAM compare (LOWORD + HIWORD only checks low 32 bits on x64).
-      if (_conditions & Match_w && wparam != _wparam)
-        return std::nullopt;
-      return (c->*_fn)(message, wparam, lparam);
-    }
-  };
 
   // Creates a top-level resizable dialog from a child DIALOGEX template (such as a property page).
   inline HWND CreateDialogFromChildDialogResourceParam(

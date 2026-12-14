@@ -162,7 +162,7 @@ static INT_PTR CALLBACK PropPageDlgProc(HWND dialog, UINT msg, WPARAM wparam, LP
   // Unwrap lParam from PROPSHEETPAGEW on WM_INITDIALOG.
   if (msg == WM_INITDIALOG)
     lparam = reinterpret_cast<const PROPSHEETPAGEW*>(lparam)->lParam;
-  return wnd::DlgProcClassBinder<MainDialog>(dialog, msg, wparam, lparam);
+  return wnd::DlgProcClassBinder<MainDialog, const PagePaths>(dialog, msg, wparam, lparam);
 }
 
 HRESULT STDMETHODCALLTYPE COpenHashTabShlExt::AddPages(

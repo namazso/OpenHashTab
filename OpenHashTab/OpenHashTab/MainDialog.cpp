@@ -96,10 +96,10 @@ HashAlgorithm::Selection MainDialog::InitialAlgorithms(HWND hwnd, const Settings
   return AutoEnable(enabled, found, {.if_none = settings.autoenable_if_none, .exclusive = settings.autoenable_exclusive});
 }
 
-MainDialog::MainDialog(HWND hwnd, void* paths)
+MainDialog::MainDialog(HWND hwnd, const std::vector<nt::Path>& paths)
     : _hwnd(hwnd)
     , _files(
-        *static_cast<const std::vector<nt::Path>*>(paths),
+        paths,
         FileListOptions{
           .look_for_sumfiles = _settings.look_for_sumfiles,
           .hash_sumfile_too = _settings.hash_sumfile_too,
@@ -418,36 +418,91 @@ LRESULT CALLBACK MainDialog::HashEditSubclassProc(HWND hwnd, UINT msg, WPARAM wp
 INT_PTR MainDialog::DlgProc(UINT msg, WPARAM wparam, LPARAM lparam) {
   DebugMsg("DlgProc uMsg: {:04X} wParam: {:08X} lParam: {:016X}\n", msg, wparam, static_cast<ULONG_PTR>(lparam));
 
-  // clang-format off
-  constexpr static wnd::MessageMatcher<MainDialog> matchers[] = {
-    { &MainDialog::OnInitDialog,        WM_INITDIALOG },
-    { &MainDialog::OnClose,             WM_CLOSE },
-    { &MainDialog::OnNeedAdjust,        WM_WINDOWPOSCHANGING },
-    { &MainDialog::OnNeedAdjust,        WM_WINDOWPOSCHANGED },
-    { &MainDialog::OnHashEvents,        wnd::WM_APP_HASH_EVENTS, wnd::Match_w, wnd::k_user_magic_wparam },
-    { &MainDialog::OnVTFinished,        wnd::WM_APP_VT_FINISHED, wnd::Match_w, wnd::k_user_magic_wparam },
-    { &MainDialog::OnExportFinished,    wnd::WM_APP_EXPORT_FINISHED, wnd::Match_w, wnd::k_user_magic_wparam },
-    { &MainDialog::OnStatusUpdateTimer, WM_TIMER,   wnd::Match_w,   k_status_update_timer_id },
-    { &MainDialog::OnHashListNotify,    WM_NOTIFY,  wnd::Match_w,   IDC_HASH_LIST },
-    { &MainDialog::OnHashEditChanged,   WM_COMMAND, wnd::Match_wlh, MAKELONG(IDC_EDIT_HASH, EN_CHANGE) },
-    { &MainDialog::OnClipboardClicked,  WM_COMMAND, wnd::Match_wlh, MAKELONG(IDC_BUTTON_CLIPBOARD, BN_CLICKED) },
-    { &MainDialog::OnSettingsClicked,   WM_COMMAND, wnd::Match_wlh, MAKELONG(IDC_BUTTON_SETTINGS, BN_CLICKED) },
-    { &MainDialog::OnExportClicked,     WM_COMMAND, wnd::Match_wlh, MAKELONG(IDC_BUTTON_EXPORT, BN_CLICKED) },
-    { &MainDialog::OnCancelClicked,     WM_COMMAND, wnd::Match_wlh, MAKELONG(IDC_BUTTON_CANCEL, BN_CLICKED) },
-    { &MainDialog::OnVTClicked,         WM_COMMAND, wnd::Match_wlh, MAKELONG(IDC_BUTTON_VT, BN_CLICKED) },
-    { &MainDialog::OnSummaryClicked,    WM_COMMAND, wnd::Match_wlh, MAKELONG(IDC_BUTTON_SUMMARY, BN_CLICKED) },
-    { &MainDialog::OnEditColor,         WM_CTLCOLOREDIT, wnd::Match_all, 0 },
-  };
-  // clang-format on
+  const auto is_ours = wparam == wnd::k_user_magic_wparam;
 
-  for (const auto& matcher : matchers)
-    if (const auto ret = matcher.TryRoute(this, msg, wparam, lparam))
-      return *ret;
+  switch (msg) {
+  case WM_INITDIALOG:
+    OnInitDialog();
+    return FALSE; // Prevent the dialog manager from focusing a default control
 
-  return FALSE;
+  case WM_CLOSE:
+    OnClose();
+    return TRUE;
+
+  case WM_WINDOWPOSCHANGING:
+  case WM_WINDOWPOSCHANGED:
+    _layout.Adjust();
+    return FALSE;
+
+  case WM_TIMER:
+    if (wparam != k_status_update_timer_id)
+      return FALSE;
+    OnStatusUpdateTimer();
+    return TRUE;
+
+  case WM_NOTIFY:
+    // WM_NOTIFY docs say wParam isn't guaranteed to match idFrom.
+    return reinterpret_cast<const NMHDR*>(lparam)->idFrom == IDC_HASH_LIST ? OnHashListNotify(lparam) : FALSE;
+
+  case WM_COMMAND:
+    return OnCommand(LOWORD(wparam), HIWORD(wparam));
+
+  case WM_CTLCOLOREDIT:
+    return reinterpret_cast<HWND>(lparam) == _hwnd_EDIT_HASH ? OnEditColor(reinterpret_cast<HDC>(wparam)) : FALSE;
+
+  case wnd::WM_APP_HASH_EVENTS:
+    if (is_ours)
+      OnHashEvents();
+    return is_ours;
+
+  case wnd::WM_APP_VT_FINISHED:
+    if (is_ours)
+      OnVTFinished();
+    return is_ours;
+
+  case wnd::WM_APP_EXPORT_FINISHED:
+    if (is_ours)
+      OnExportFinished();
+    return is_ours;
+
+  default:
+    return FALSE;
+  }
 }
 
-INT_PTR MainDialog::OnInitDialog(UINT, WPARAM, LPARAM) {
+INT_PTR MainDialog::OnCommand(WORD id, WORD code) {
+  if (id == IDC_EDIT_HASH && code == EN_CHANGE) {
+    OnHashEditChanged();
+    return TRUE;
+  }
+  if (code != BN_CLICKED)
+    return FALSE;
+
+  switch (id) {
+  case IDC_BUTTON_CLIPBOARD:
+    OnClipboardClicked();
+    return TRUE;
+  case IDC_BUTTON_SETTINGS:
+    OnSettingsClicked();
+    return TRUE;
+  case IDC_BUTTON_EXPORT:
+    OnExportClicked();
+    return TRUE;
+  case IDC_BUTTON_CANCEL:
+    OnCancelClicked();
+    return TRUE;
+  case IDC_BUTTON_VT:
+    OnVTClicked();
+    return TRUE;
+  case IDC_BUTTON_SUMMARY:
+    OnSummaryClicked();
+    return TRUE;
+  default:
+    return FALSE;
+  }
+}
+
+void MainDialog::OnInitDialog() {
   const auto icon = LoadIconW(utl::GetInstance(), MAKEINTRESOURCEW(IDI_ICON1));
   SendMessageW(_hwnd, WM_SETICON, ICON_BIG, (LPARAM)icon);
 
@@ -492,20 +547,17 @@ INT_PTR MainDialog::OnInitDialog(UINT, WPARAM, LPARAM) {
   // Handle empty/immediately-failed inputs that won't post an event.
   if (_files.IsFinished())
     AllFilesFinished();
-
-  return FALSE;
 }
 
-INT_PTR MainDialog::OnHashEvents(UINT, WPARAM, LPARAM) {
+void MainDialog::OnHashEvents() {
   // Ignore stray notifications posted after finishing.
   if (_files.IsFinished())
-    return FALSE;
+    return;
 
   if (_files.Process())
     AllFilesFinished();
   else
     SendMessageW(_hwnd_PROGRESS, PBM_SETPOS, _files.GetProgress(k_progress_resolution), 0);
-  return FALSE;
 }
 
 void MainDialog::AllFilesFinished() {
@@ -548,18 +600,17 @@ void MainDialog::AllFilesFinished() {
   if (clip.size() < std::numeric_limits<short>::max() && !FindHashes(clip, _settings.check_strict).empty()) {
     _pasting = true;
     SetWindowTextW(_hwnd_EDIT_HASH, (clip.c_str()));
-    OnHashEditChanged(0, 0, 0); // Trigger check/autoformat as if pasted
+    OnHashEditChanged(); // Trigger check/autoformat as if pasted
     _pasting = false;
   }
 }
 
-INT_PTR MainDialog::OnStatusUpdateTimer(UINT, WPARAM, LPARAM) {
+void MainDialog::OnStatusUpdateTimer() {
   KillTimer(_hwnd, k_status_update_timer_id);
   UpdateDefaultStatus(true);
-  return FALSE;
 }
 
-INT_PTR MainDialog::OnHashListNotify(UINT, WPARAM, LPARAM lparam) {
+INT_PTR MainDialog::OnHashListNotify(LPARAM lparam) {
   const auto phdr = reinterpret_cast<LPNMHDR>(lparam);
   switch (phdr->code) {
   case NM_CUSTOMDRAW:
@@ -612,7 +663,7 @@ INT_PTR MainDialog::OnHashListNotify(UINT, WPARAM, LPARAM lparam) {
   return FALSE;
 }
 
-INT_PTR MainDialog::OnExportClicked(UINT, WPARAM, LPARAM) {
+void MainDialog::OnExportClicked() {
   const auto format = GetSelectedExportFormat();
   if (format && !_files.GetFiles().empty()) {
     const auto ext = UTF8ToWide(format->GetExtension());
@@ -636,30 +687,24 @@ INT_PTR MainDialog::OnExportClicked(UINT, WPARAM, LPARAM) {
       );
     }
   }
-
-  return FALSE;
 }
 
-INT_PTR MainDialog::OnExportFinished(UINT, WPARAM, LPARAM) {
+void MainDialog::OnExportFinished() {
   if (!_export_status.valid())
-    return FALSE;
+    return;
 
   Button_Enable(_hwnd_BUTTON_EXPORT, true);
   if (const auto status = _export_status.get(); !NT_SUCCESS(status))
     utl::ErrorMessageBox(_hwnd, IDS_SAVE_FAILED, RtlNtStatusToDosError(status));
   if (_closing)
     DestroyWindow(_hwnd);
-
-  return FALSE;
 }
 
-INT_PTR MainDialog::OnCancelClicked(UINT, WPARAM, LPARAM) {
+void MainDialog::OnCancelClicked() {
   _files.Cancel();
-
-  return FALSE;
 }
 
-INT_PTR MainDialog::OnVTClicked(UINT, WPARAM, LPARAM) {
+void MainDialog::OnVTClicked() {
   if (vt::CheckForToS(_settings, _hwnd)) {
     const auto& files = _files.GetFiles();
     const HashAlgorithm::Id algos[] = {
@@ -687,13 +732,11 @@ INT_PTR MainDialog::OnVTClicked(UINT, WPARAM, LPARAM) {
       });
     }
   }
-
-  return FALSE;
 }
 
-INT_PTR MainDialog::OnVTFinished(UINT, WPARAM, LPARAM) {
+void MainDialog::OnVTFinished() {
   if (!_vt_reports.valid())
-    return FALSE;
+    return;
 
   try {
     const auto reports = _vt_reports.get();
@@ -725,11 +768,9 @@ INT_PTR MainDialog::OnVTFinished(UINT, WPARAM, LPARAM) {
       MB_ICONERROR | MB_OK
     );
   }
-
-  return FALSE;
 }
 
-INT_PTR MainDialog::OnSummaryClicked(UINT, WPARAM, LPARAM) {
+void MainDialog::OnSummaryClicked() {
   unsigned match = 0;
   unsigned mismatch = 0;
   unsigned unknown = 0;
@@ -766,10 +807,9 @@ INT_PTR MainDialog::OnSummaryClicked(UINT, WPARAM, LPARAM) {
     msg += FormatString(IDS_SUMMARY_LINE, GetPlainString(label), count);
   }
   MessageBoxW(_hwnd, msg.c_str(), GetString(IDS_SUMMARY), MB_OK);
-  return TRUE;
 }
 
-INT_PTR MainDialog::OnClose(UINT, WPARAM, LPARAM) {
+void MainDialog::OnClose() {
   // WM_CLOSE only arrives in standalone mode; hide and defer destruction if an export is still writing.
   if (_export_status.valid()) {
     _closing = true;
@@ -777,17 +817,9 @@ INT_PTR MainDialog::OnClose(UINT, WPARAM, LPARAM) {
   } else {
     DestroyWindow(_hwnd);
   }
-
-  return FALSE;
 }
 
-INT_PTR MainDialog::OnNeedAdjust(UINT, WPARAM, LPARAM) {
-  _adapter.Adjust();
-
-  return FALSE;
-}
-
-INT_PTR MainDialog::OnHashEditChanged(UINT, WPARAM, LPARAM) {
+void MainDialog::OnHashEditChanged() {
   const auto hashes = FindHashes(utl::GetWindowTextString(_hwnd_EDIT_HASH), _settings.check_strict);
 
   const FileList::File* match_file = nullptr;
@@ -823,49 +855,37 @@ INT_PTR MainDialog::OnHashEditChanged(UINT, WPARAM, LPARAM) {
   SetWindowTextW(_hwnd_STATIC_CHECK_RESULT, text.c_str());
   _check_against_color = color;
   InvalidateRect(_hwnd_EDIT_HASH, nullptr, FALSE);
-
-  return FALSE;
 }
 
-INT_PTR MainDialog::OnEditColor(UINT, WPARAM wparam, LPARAM lparam) {
-  const auto dc = (HDC)wparam;
-  const auto wnd = (HWND)lparam;
-  if (wnd == _hwnd_EDIT_HASH) {
-    const auto& color = _settings.Color(_check_against_color);
+INT_PTR MainDialog::OnEditColor(HDC dc) {
+  const auto& color = _settings.Color(_check_against_color);
 
-    SetBkMode(dc, TRANSPARENT);
-    // DC_BRUSH defaults to white; fall back to COLOR_WINDOW when no background is set.
-    SetDCBrushColor(dc, color.bg_enabled ? color.bg_color : GetSysColor(COLOR_WINDOW));
+  SetBkMode(dc, TRANSPARENT);
+  // DC_BRUSH defaults to white; fall back to COLOR_WINDOW when no background is set.
+  SetDCBrushColor(dc, color.bg_enabled ? color.bg_color : GetSysColor(COLOR_WINDOW));
 
-    if (color.fg_enabled)
-      SetTextColor(dc, color.fg_color);
+  if (color.fg_enabled)
+    SetTextColor(dc, color.fg_color);
 
-    return (INT_PTR)GetStockBrush(DC_BRUSH);
-  }
-
-  return FALSE;
+  return (INT_PTR)GetStockBrush(DC_BRUSH);
 }
 
-INT_PTR MainDialog::OnClipboardClicked(UINT, WPARAM, LPARAM) {
+void MainDialog::OnClipboardClicked() {
   const auto format = GetSelectedExportFormat();
   if (format && !_files.GetFiles().empty())
     CopyToClipboard(UTF8ToWide(GetSumfileAsString(*format, true)));
-
-  return FALSE;
 }
 
-INT_PTR MainDialog::OnSettingsClicked(UINT, WPARAM, LPARAM) {
+void MainDialog::OnSettingsClicked() {
   DialogBoxParamW(
     ATL::_AtlBaseModule.GetResourceInstance(),
     MAKEINTRESOURCEW(IDD_SETTINGS),
     _hwnd,
-    &wnd::DlgProcClassBinder<SettingsDialog>,
+    &wnd::DlgProcClassBinder<SettingsDialog, Settings>,
     reinterpret_cast<LPARAM>(&_settings)
   );
 
   // Repaint to pick up any display or color setting changes.
   InvalidateRect(_hwnd_HASH_LIST, nullptr, FALSE);
   InvalidateRect(_hwnd_EDIT_HASH, nullptr, TRUE);
-
-  return FALSE;
 }

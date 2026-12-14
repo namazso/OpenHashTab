@@ -19,7 +19,7 @@
 #include "utl.h"
 
 static INT_PTR CALLBACK StandaloneDlgProc(HWND dialog, UINT msg, WPARAM wparam, LPARAM lparam) {
-  const auto result = wnd::DlgProcClassBinder<MainDialog>(dialog, msg, wparam, lparam);
+  const auto result = wnd::DlgProcClassBinder<MainDialog, const std::vector<nt::Path>>(dialog, msg, wparam, lparam);
   if (msg == WM_NCDESTROY)
     PostQuitMessage(0);
   return result;

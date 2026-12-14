@@ -65,7 +65,25 @@ class MainDialog {
   Settings _settings;
   // Starts hashing immediately; posts WM_APP_HASH_EVENTS to _hwnd.
   FileList _files;
-  wnd::WindowLayoutAdapter _adapter{_hwnd, IDD_OPENHASHTAB_PROPPAGE};
+
+  static constexpr wnd::ControlLayout k_layout[] = {
+    {           IDC_HASH_LIST, wnd::Follow::Grow, wnd::Follow::Grow},
+    {      IDC_STATIC_SUMFILE, wnd::Follow::Stay, wnd::Follow::Move},
+    {   IDC_STATIC_PROCESSING, wnd::Follow::Move, wnd::Follow::Move},
+    {      IDC_BUTTON_SUMMARY, wnd::Follow::Move, wnd::Follow::Move},
+    {           IDC_BUTTON_VT, wnd::Follow::Move, wnd::Follow::Move},
+    {     IDC_BUTTON_SETTINGS, wnd::Follow::Move, wnd::Follow::Move},
+    {IDC_STATIC_CHECK_AGAINST, wnd::Follow::Stay, wnd::Follow::Move},
+    {           IDC_EDIT_HASH, wnd::Follow::Grow, wnd::Follow::Move},
+    { IDC_STATIC_CHECK_RESULT, wnd::Follow::Grow, wnd::Follow::Move},
+    {    IDC_STATIC_EXPORT_TO, wnd::Follow::Stay, wnd::Follow::Move},
+    {        IDC_COMBO_EXPORT, wnd::Follow::Grow, wnd::Follow::Move},
+    {    IDC_BUTTON_CLIPBOARD, wnd::Follow::Move, wnd::Follow::Move},
+    {       IDC_BUTTON_EXPORT, wnd::Follow::Move, wnd::Follow::Move},
+    {            IDC_PROGRESS, wnd::Follow::Grow, wnd::Follow::Move},
+    {       IDC_BUTTON_CANCEL, wnd::Follow::Move, wnd::Follow::Move},
+  };
+  wnd::WindowLayoutAdapter _layout{_hwnd, k_layout};
 
   MAKE_IDC_MEMBER(_hwnd, HASH_LIST);
   MAKE_IDC_MEMBER(_hwnd, EDIT_HASH);
@@ -136,26 +154,26 @@ class MainDialog {
   void AllFilesFinished();
 
 public:
-  // paths is a const std::vector<nt::Path>*, only read during construction.
-  MainDialog(HWND hwnd, void* paths);
+  // paths is only read during construction.
+  MainDialog(HWND hwnd, const std::vector<nt::Path>& paths);
 
   INT_PTR DlgProc(UINT msg, WPARAM wparam, LPARAM lparam);
 
 private:
-  INT_PTR OnInitDialog(UINT, WPARAM, LPARAM);
-  INT_PTR OnHashEvents(UINT, WPARAM, LPARAM);
-  INT_PTR OnStatusUpdateTimer(UINT, WPARAM, LPARAM);
-  INT_PTR OnHashListNotify(UINT, WPARAM, LPARAM lparam);
-  INT_PTR OnExportClicked(UINT, WPARAM, LPARAM);
-  INT_PTR OnExportFinished(UINT, WPARAM, LPARAM);
-  INT_PTR OnCancelClicked(UINT, WPARAM, LPARAM);
-  INT_PTR OnVTClicked(UINT, WPARAM, LPARAM);
-  INT_PTR OnVTFinished(UINT, WPARAM, LPARAM);
-  INT_PTR OnSummaryClicked(UINT, WPARAM, LPARAM);
-  INT_PTR OnClose(UINT, WPARAM, LPARAM);
-  INT_PTR OnNeedAdjust(UINT, WPARAM, LPARAM);
-  INT_PTR OnHashEditChanged(UINT, WPARAM, LPARAM);
-  INT_PTR OnEditColor(UINT, WPARAM, LPARAM);
-  INT_PTR OnClipboardClicked(UINT, WPARAM, LPARAM);
-  INT_PTR OnSettingsClicked(UINT, WPARAM, LPARAM);
+  INT_PTR OnCommand(WORD id, WORD code);
+  void OnInitDialog();
+  void OnHashEvents();
+  void OnStatusUpdateTimer();
+  INT_PTR OnHashListNotify(LPARAM lparam);
+  void OnExportClicked();
+  void OnExportFinished();
+  void OnCancelClicked();
+  void OnVTClicked();
+  void OnVTFinished();
+  void OnSummaryClicked();
+  void OnClose();
+  void OnHashEditChanged();
+  INT_PTR OnEditColor(HDC dc);
+  void OnClipboardClicked();
+  void OnSettingsClicked();
 };

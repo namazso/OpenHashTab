@@ -45,9 +45,9 @@ class SettingsDialog {
   void UpdateColorItems();
 
 public:
-  SettingsDialog(HWND handle, void* settings)
+  SettingsDialog(HWND handle, Settings& settings)
       : _hwnd(handle)
-      , _settings((Settings*)settings) {}
+      , _settings(&settings) {}
 
   INT_PTR DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam);
 };
