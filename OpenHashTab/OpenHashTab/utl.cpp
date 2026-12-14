@@ -76,6 +76,35 @@ utl::UniqueIcon utl::SetIconButton(HWND button, int resource) {
   return UniqueIcon{static_cast<HICON>(icon)};
 }
 
+void utl::AddTextTooltips(HWND owner, std::initializer_list<HWND> controls) {
+  // Destroyed automatically with its owner.
+  const auto tooltips = CreateWindowExW(
+    0,
+    TOOLTIPS_CLASSW,
+    nullptr,
+    WS_POPUP | TTS_ALWAYSTIP,
+    CW_USEDEFAULT,
+    CW_USEDEFAULT,
+    CW_USEDEFAULT,
+    CW_USEDEFAULT,
+    owner,
+    nullptr,
+    GetInstance(),
+    nullptr
+  );
+
+  for (const auto control : controls) {
+    auto text = GetWindowTextString(control);
+    TOOLINFOW tool{};
+    tool.cbSize = sizeof(tool);
+    tool.uFlags = TTF_IDISHWND | TTF_SUBCLASS;
+    tool.hwnd = owner;
+    tool.uId = reinterpret_cast<UINT_PTR>(control);
+    tool.lpszText = text.data();
+    SendMessageW(tooltips, TTM_ADDTOOLW, 0, reinterpret_cast<LPARAM>(&tool));
+  }
+}
+
 DWORD utl::SetClipboardText(HWND hwnd, std::wstring_view text) {
   struct GlobalDeleter {
     static void operator()(HGLOBAL memory) { GlobalFree(memory); }

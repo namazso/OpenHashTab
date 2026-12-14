@@ -80,6 +80,9 @@ namespace utl {
 
   UniqueIcon SetIconButton(HWND button, int resource);
 
+  // Add tooltips showing each control's window text.
+  void AddTextTooltips(HWND owner, std::initializer_list<HWND> controls);
+
   UniqueFont GetDPIScaledFont(const wchar_t* face_name = nullptr);
 
   void SetFontForChildren(HWND hwnd, HFONT font);

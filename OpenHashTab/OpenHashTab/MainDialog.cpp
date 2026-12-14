@@ -580,6 +580,8 @@ void MainDialog::OnInitDialog() {
   SetWindowTextW(_hwnd_BUTTON_SUMMARY, GetString(IDS_SUMMARY_BTN));
   SetWindowTextW(_hwnd_BUTTON_VT, GetString(IDS_VT_BTN));
   SetWindowTextW(_hwnd_BUTTON_SETTINGS, GetString(IDS_SETTINGS_BTN));
+  // Use the same text for tooltips.
+  utl::AddTextTooltips(_hwnd, {_hwnd_BUTTON_SUMMARY, _hwnd_BUTTON_VT, _hwnd_BUTTON_SETTINGS});
 
   SetWindowTextW(_hwnd_STATIC_CHECK_AGAINST, GetString(IDS_CHECK_AGAINST));
   SetWindowTextW(_hwnd_STATIC_EXPORT_TO, GetString(IDS_EXPORT_TO));

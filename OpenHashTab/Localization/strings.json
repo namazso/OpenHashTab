@@ -451,8 +451,8 @@
         }
     },
     "SUMMARY_BTN": {
-        "context": "Name of the button with the sum sign icon at the right of the status line on the Hashes tab, which opens the SUMMARY message box. The name is what screen readers announce for the button.",
-        "dimensions": "Not drawn, as the button shows only its icon. No size limit, but it is read aloud, so keep it short.",
+        "context": "Name of the button with the sum sign icon at the right of the status line on the Hashes tab, which opens the SUMMARY message box. The name is the tooltip of the button and what screen readers announce for it.",
+        "dimensions": "Shown in a one-line tooltip, as the button itself shows only its icon. No size limit, but it is also read aloud, so keep it short.",
         "strings": {
             "en": "Summary",
             "ar": "الملخص",
@@ -492,8 +492,8 @@
         }
     },
     "VT_BTN": {
-        "context": "Name of the button with the VirusTotal icon at the right of the status line on the Hashes tab. It looks up the hashed files on VirusTotal and adds a row with the result for each of them to the hash list. The name is what screen readers announce for the button.",
-        "dimensions": "Not drawn, as the button shows only its icon. No size limit, but it is read aloud, so keep it short.",
+        "context": "Name of the button with the VirusTotal icon at the right of the status line on the Hashes tab. It looks up the hashed files on VirusTotal and adds a row with the result for each of them to the hash list. The name is the tooltip of the button and what screen readers announce for it.",
+        "dimensions": "Shown in a one-line tooltip, as the button itself shows only its icon. No size limit, but it is also read aloud, so keep it short.",
         "strings": {
             "en": "Check on VirusTotal",
             "ar": "التحقق عبر VirusTotal",
@@ -533,8 +533,8 @@
         }
     },
     "SETTINGS_BTN": {
-        "context": "Name of the button with the gear icon at the right of the status line on the Hashes tab, which opens the Settings dialog (SETTINGS_TITLE). The name is what screen readers announce for the button.",
-        "dimensions": "Not drawn, as the button shows only its icon. No size limit, but it is read aloud, so keep it short.",
+        "context": "Name of the button with the gear icon at the right of the status line on the Hashes tab, which opens the Settings dialog (SETTINGS_TITLE). The name is the tooltip of the button and what screen readers announce for it.",
+        "dimensions": "Shown in a one-line tooltip, as the button itself shows only its icon. No size limit, but it is also read aloud, so keep it short.",
         "strings": {
             "en": "Settings",
             "ar": "الإعدادات",
