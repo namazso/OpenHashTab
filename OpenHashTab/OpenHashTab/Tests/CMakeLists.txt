@@ -17,8 +17,10 @@
 # Rebuild the tested units directly since the DLL doesn't export them.
 add_executable(FileListTests
         TestFileList.cpp
+        TestVerify.cpp
         ../FileList.cpp
         ../SumFileParser.cpp
+        ../Verify.cpp
         )
 
 target_link_libraries(FileListTests PRIVATE

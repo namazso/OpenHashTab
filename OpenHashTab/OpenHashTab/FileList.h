@@ -14,6 +14,8 @@
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
+#include "Verify.h"
+
 #include <HashAlgorithm.h>
 #include <HashEngine.h>
 #include <NtFile.h>
@@ -37,12 +39,6 @@ class FileList {
   };
 
 public:
-  struct ExpectedHash {
-    std::vector<uint8_t> hash;
-    // Algorithm index specified by the sumfile, or -1 if unspecified (matched by digest length).
-    int algorithm{-1};
-  };
-
   class File : LparamSlots {
     friend class FileList;
 
@@ -53,23 +49,21 @@ public:
     NTSTATUS _status{STATUS_PENDING};
     uint64_t _size{};
     int64_t _creation_time{};
-    int _match_state{MatchState_None};
+    Verification _verification;
 
   public:
     File();
     File(const File&) = delete;
     File& operator=(const File&) = delete;
 
-    enum : int {
-      MatchState_None = -1,
-      MatchState_Mismatch = -2
-    };
+    LPARAM ToLparam(HashAlgorithm::Id algorithm) const { return reinterpret_cast<LPARAM>(&_lparam_idx[algorithm]); }
 
-    LPARAM ToLparam(size_t hasher) const { return reinterpret_cast<LPARAM>(&_lparam_idx[hasher]); }
-
-    static std::pair<const File*, size_t> FromLparam(LPARAM lparam) {
+    static std::pair<const File*, HashAlgorithm::Id> FromLparam(LPARAM lparam) {
       const auto lp = reinterpret_cast<const uint8_t*>(lparam);
-      return {static_cast<const File*>(CONTAINING_RECORD(lp - *lp, const LparamSlots, _lparam_idx)), *lp};
+      return {
+        static_cast<const File*>(CONTAINING_RECORD(lp - *lp, const LparamSlots, _lparam_idx)),
+        static_cast<HashAlgorithm::Id>(*lp)
+      };
     }
 
     // Path relative to GetBase(), or full Win32 path if outside the base directory.
@@ -82,12 +76,17 @@ public:
     FILETIME GetCreationTime() const;
 
     // Empty if the file was not hashed with this algorithm.
-    std::span<const uint8_t> GetHash(size_t algorithm) const { return _digests[algorithm]; }
+    std::span<const uint8_t> GetHash(HashAlgorithm::Id algorithm) const { return _digests[algorithm]; }
 
     const std::vector<ExpectedHash>& GetExpectedHashes() const { return _expected_hashes; }
 
-    // Matching algorithm index, or MatchState_None / MatchState_Mismatch.
-    int GetMatchState() const { return _match_state; }
+    // Empty if the file failed to hash.
+    const Verification& GetVerification() const { return _verification; }
+  };
+
+  struct Sumfile {
+    // Set if the extension identifies a specific algorithm (e.g. .sha256, not .sums).
+    std::optional<HashAlgorithm::Id> algorithm;
   };
 
 private:
@@ -140,7 +139,7 @@ private:
   // Resolved input paths used to compute _base.
   std::vector<nt::Path> _inputs;
 
-  int _sumfile_type{-2};
+  std::optional<Sumfile> _sumfile;
   nt::Path _base;
   uint64_t _bytes_total{};
   uint64_t _bytes_hashed{};
@@ -186,8 +185,8 @@ public:
   // Effective algorithm selection (may include extras required by a sumfile).
   const HashAlgorithm::Selection& GetAlgorithms() const { return _algorithms; }
 
-  // -2: not a sumfile, -1: generic sumfile, >= 0: algorithm index from extension.
-  int GetSumfileType() const { return _sumfile_type; }
+  // Set if the sole input was parsed as a sumfile.
+  const std::optional<Sumfile>& GetSumfile() const { return _sumfile; }
 
   // Common parent directory of all inputs, or empty if they span multiple roots.
   const nt::Path& GetBase() const { return _base; }

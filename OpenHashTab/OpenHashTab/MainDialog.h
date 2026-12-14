@@ -75,7 +75,7 @@ class MainDialog {
   std::future<NTSTATUS> _export_status{};
   // Deferred close while a background export is still writing.
   bool _closing{};
-  size_t _vt_algorithm{};
+  HashAlgorithm::Id _vt_algorithm{};
 
   INT_PTR CustomDrawListView(LPARAM lparam) const;
   static LRESULT CALLBACK HashEditSubclassProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam, UINT_PTR id, DWORD_PTR ref);

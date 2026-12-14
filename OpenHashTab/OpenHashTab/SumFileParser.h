@@ -14,13 +14,14 @@
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
+#include "Verify.h"
+
+#include <string>
 
 struct FileSum {
   // Empty if the line had no filename.
   std::wstring name;
-  std::vector<uint8_t> hash;
-  // Algorithm index from the sumfile, or -1 if unspecified.
-  int algorithm{-1};
+  ExpectedHash expected;
 };
 
 using FileSumList = std::vector<FileSum>;

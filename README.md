@@ -36,6 +36,7 @@ Most of the actions should be obvious. Some not-so-obvious features are listed h
 * Columns sort lexicographically, except the hash column which sorts by match type
 * Selecting the tab on a checksum file will interpret it as such and hash the files listed in it.
 * If a hashed file has a checksum file with same filename plus one of the recognized checksum file extensions and the option for it is enabled, the file hash is checked against it.
+* A file that several hashes are listed for matches if, for every algorithm they are of, one of them is right. The hashes that match are marked even when the file as a whole does not.
 
 ### Advanced features
 

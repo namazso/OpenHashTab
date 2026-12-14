@@ -29,22 +29,22 @@ namespace {
     });
   }
 
-  // Maps a file extension to a FileList::GetSumfileType() value.
-  int SumfileTypeByExtension(std::wstring_view name) {
+  // Infers sumfile type from extension, or nullopt if unrecognized.
+  std::optional<FileList::Sumfile> SumfileByExtension(std::wstring_view name) {
     static constexpr const char* k_generic[] = {"hash", "sums"};
 
     const auto dot = name.rfind(L'.');
     if (dot == name.npos)
-      return -2;
+      return std::nullopt;
     const auto extension = name.substr(dot + 1);
     for (const auto generic : k_generic)
       if (IsExtension(extension, generic))
-        return -1;
+        return FileList::Sumfile{};
     for (const auto& algo : HashAlgorithm::All())
       for (const auto ext : algo.extensions)
         if (IsExtension(extension, ext))
-          return algo.id;
-    return -2;
+          return FileList::Sumfile{algo.id};
+    return std::nullopt;
   }
 
   // Case-folds paths for case-insensitive directory matching.
@@ -250,7 +250,7 @@ void FileList::OnFinished(engine::FileFinished& event) {
     return;
   auto& file = _files[submitted->second.file];
   for (auto& sum : ParseSumFile(*event.content, true))
-    file._expected_hashes.push_back({std::move(sum.hash), sum.algorithm});
+    file._expected_hashes.push_back(std::move(sum.expected));
 }
 
 void FileList::OnFailed(engine::PathFailed& event) {
@@ -272,15 +272,15 @@ void FileList::OnFailed(engine::PathFailed& event) {
 
 // Parses a single input as a sumfile and queues its listed files. Returns false if it isn't one.
 bool FileList::TakeAsSumfile(const nt::Path& path, std::span<const uint8_t> content) {
-  const auto extension_type = SumfileTypeByExtension(path.Name());
+  const auto by_extension = SumfileByExtension(path.Name());
   // Known sumfile extensions allow non-hash lines; other files must parse strictly.
-  auto sums = ParseSumFile(content, extension_type != -2);
+  auto sums = ParseSumFile(content, by_extension.has_value());
 
   // Require filenames when opening a sumfile directly.
   const auto has_name = [](const FileSum& sum) { return !sum.name.empty(); };
   if (std::ranges::none_of(sums, has_name))
     return false;
-  _sumfile_type = std::max(extension_type, -1);
+  _sumfile = by_extension.value_or(Sumfile{});
 
   // Auto-enable algorithms needed by the sumfile (explicit algorithm, or all matching digest sizes).
   HashAlgorithm::Selection algorithm_expected{};
@@ -288,17 +288,16 @@ bool FileList::TakeAsSumfile(const nt::Path& path, std::span<const uint8_t> cont
   for (const auto& sum : sums) {
     if (!has_name(sum))
       continue;
-    if (sum.algorithm >= 0)
-      algorithm_expected[static_cast<size_t>(sum.algorithm)] = true;
-    else if (sum.hash.size() < std::size(size_expected))
-      size_expected[sum.hash.size()] = true;
+    if (sum.expected.algorithm)
+      algorithm_expected[*sum.expected.algorithm] = true;
+    else if (sum.expected.hash.size() < std::size(size_expected))
+      size_expected[sum.expected.hash.size()] = true;
   }
-  if (_sumfile_type != -1) {
-    const auto type = static_cast<size_t>(_sumfile_type);
+  if (const auto algorithm = _sumfile->algorithm) {
     if (_options.sumfile_algorithm_only)
       _algorithms.fill(false);
-    _algorithms[type] = true;
-    size_expected[HashAlgorithm::All()[type].digest_size] = false;
+    _algorithms[*algorithm] = true;
+    size_expected[HashAlgorithm::All()[*algorithm].digest_size] = false;
   }
   for (const auto& algorithm : HashAlgorithm::All())
     if (algorithm_expected[algorithm.id] || size_expected[algorithm.digest_size])
@@ -311,7 +310,7 @@ bool FileList::TakeAsSumfile(const nt::Path& path, std::span<const uint8_t> cont
   for (auto& sum : sums) {
     if (!has_name(sum))
       continue;
-    ExpectedHash expected{std::move(sum.hash), sum.algorithm};
+    auto& expected = sum.expected;
 
     nt::Path target;
     auto status = directory.Resolve(sum.name, target);
@@ -405,7 +404,7 @@ unsigned FileList::GetProgress(unsigned resolution) const {
   return static_cast<unsigned>(std::min<uint64_t>(_bytes_hashed, _bytes_total) * resolution / _bytes_total);
 }
 
-// Computes display paths relative to _base and matches computed digests against expected hashes.
+// Computes relative display paths and verifies hashed files.
 void FileList::Finish() {
   _finished = true;
   _submitted.clear();
@@ -420,27 +419,7 @@ void FileList::Finish() {
       const auto relative = file._path.RelativeTo(_base);
       file._name = relative ? std::wstring{*relative} : file._path.ToWin32();
     }
-    if (file.GetError() != ERROR_SUCCESS)
-      continue;
-
-    for (const auto& algorithm : HashAlgorithm::All()) {
-      const auto hash = file.GetHash(algorithm.id);
-      if (hash.empty())
-        continue;
-      for (const auto& expected : file._expected_hashes) {
-        if (expected.algorithm >= 0 && expected.algorithm != static_cast<int>(algorithm.id))
-          continue;
-        if (hash.size() != expected.hash.size())
-          continue;
-        if (!std::ranges::equal(hash, expected.hash)) {
-          if (file._match_state == File::MatchState_None)
-            file._match_state = File::MatchState_Mismatch;
-          continue;
-        }
-        // Prefer secure algorithms over insecure ones when multiple hashes match.
-        if (file._match_state < 0 || !HashAlgorithm::All()[static_cast<size_t>(file._match_state)].is_secure)
-          file._match_state = algorithm.id; // TODO: store all matches
-      }
-    }
+    if (file.GetError() == ERROR_SUCCESS)
+      file._verification = Verify(file._digests, file._expected_hashes);
   }
 }

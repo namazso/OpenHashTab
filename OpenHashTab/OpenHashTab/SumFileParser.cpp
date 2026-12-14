@@ -57,12 +57,12 @@ namespace {
     {   sumfile::Algorithm::QuickXor,    HashAlgorithm::QuickXor},
   };
 
-  // Returns the matching HashAlgorithm::Id, or -1 if unsupported.
-  int FindAlgorithm(sumfile::Algorithm algorithm, size_t size) {
+  // Returns nullopt if the algorithm/size isn't supported.
+  std::optional<HashAlgorithm::Id> FindAlgorithm(sumfile::Algorithm algorithm, size_t size) {
     for (const auto& known : k_algorithms)
       if (known.name == algorithm && HashAlgorithm::All()[known.id].digest_size == size)
         return known.id;
-    return -1;
+    return std::nullopt;
   }
 
   std::wstring ToWide(const std::string& bytes, UINT code_page) {
@@ -84,18 +84,18 @@ FileSumList ParseSumFile(std::span<const uint8_t> data, bool lenient) {
   auto utf8 = true;
 
   sumfile::Parse(data, {.lenient = lenient, .limits = {}}, [&](const sumfile::Entry& entry) {
-    auto algorithm = -1;
+    std::optional<HashAlgorithm::Id> algorithm;
     if (entry.algorithm != sumfile::Algorithm::Unknown) {
       algorithm = FindAlgorithm(entry.algorithm, entry.digest.size);
       // Skip entries for algorithms we don't support.
-      if (algorithm < 0)
+      if (!algorithm)
         return;
     }
 
     const auto hash = entry.digest.View();
     auto& sum = output.emplace_back();
-    sum.hash.assign(hash.begin(), hash.end());
-    sum.algorithm = algorithm;
+    sum.expected.hash.assign(hash.begin(), hash.end());
+    sum.expected.algorithm = algorithm;
     if (entry.name.encoding == sumfile::Encoding::Bytes) {
       utf8 = utf8 && IsUtf8(names.emplace_back(entry.name.Bytes()));
     } else {

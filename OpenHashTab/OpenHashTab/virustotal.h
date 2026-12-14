@@ -31,7 +31,7 @@ namespace vt {
 
   using Reports = std::unordered_map<std::string, Report>;
 
-  std::string MakeQuery(std::span<const FileList::File* const> files, size_t algo);
+  std::string MakeQuery(std::span<const FileList::File* const> files, HashAlgorithm::Id algo);
 
   Reports Query(std::string_view query);
 }

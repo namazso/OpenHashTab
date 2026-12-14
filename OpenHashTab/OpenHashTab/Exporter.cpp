@@ -50,10 +50,10 @@ static std::vector<const FileList::File*> HashedByName(std::span<const FileList:
 }
 
 class SumfileExporter final : public Exporter {
-  size_t idx;
+  HashAlgorithm::Id idx;
 
 public:
-  constexpr SumfileExporter(size_t idx)
+  constexpr SumfileExporter(HashAlgorithm::Id idx)
       : idx(idx) {}
 
   bool IsEnabled(const HashAlgorithm::Selection& algorithms) const override { return algorithms[idx]; }
@@ -117,7 +117,7 @@ static std::string GetExportStringSumfile(
   const Settings& settings,
   bool for_clipboard,
   std::span<const FileList::File* const> files,
-  std::optional<size_t> algorithm
+  std::optional<HashAlgorithm::Id> algorithm
 ) {
   const auto dot_hash = !algorithm;
   // corz .hash files always use CRLF.
@@ -144,7 +144,7 @@ static std::string GetExportStringSumfile(
     auto filename = filename_original;
     if (forward_slashes)
       std::ranges::replace(filename, '\\', '/');
-    const auto write_hash = [&](size_t idx) {
+    const auto write_hash = [&](HashAlgorithm::Id idx) {
       const auto hash = utl::HashBytesToString<char>(file->GetHash(idx), uppercase);
       // corz .hash expects a timestamp field; use a fixed placeholder.
       if (dot_hash_compatible)
@@ -179,7 +179,7 @@ std::string DotHashExporter::GetExportString(
 }
 
 static constexpr auto s_sumfile_exporters = []<size_t... Idx>(std::index_sequence<Idx...>) {
-  return std::array{SumfileExporter{Idx}...};
+  return std::array{SumfileExporter{HashAlgorithm::Id{Idx}}...};
 }(std::make_index_sequence<HashAlgorithm::k_count>{});
 
 static constexpr auto s_dot_hash_exporter = DotHashExporter();

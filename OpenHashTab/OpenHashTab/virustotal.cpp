@@ -54,7 +54,7 @@ static std::string EscapeJsonString(std::string_view str) {
 }
 
 // Builds a JSON array in the format expected by VT's Sysinternals file-reports API.
-std::string vt::MakeQuery(std::span<const FileList::File* const> files, size_t algo) {
+std::string vt::MakeQuery(std::span<const FileList::File* const> files, HashAlgorithm::Id algo) {
   std::string query = "[";
   bool first = true;
   for (const auto h : files) {

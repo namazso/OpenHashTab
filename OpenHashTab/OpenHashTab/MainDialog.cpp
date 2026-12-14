@@ -40,20 +40,18 @@ static bool ColorLine(const Settings& settings, LPNMLVCUSTOMDRAW plvcd, HashColo
   return was_set;
 }
 
-static HashColorType HashColorTypeForFile(const FileList::File* file, size_t hasher) {
+static HashColorType HashColorTypeForFile(const FileList::File* file, HashAlgorithm::Id algorithm) {
   if (file->GetError() != ERROR_SUCCESS)
     return HashColorType::Error;
 
-  const auto match = file->GetMatchState();
-  if (match == FileList::File::MatchState_Mismatch)
+  const auto& verification = file->GetVerification();
+  if (verification.matched[algorithm])
+    return HashAlgorithm::All()[algorithm].is_secure ? HashColorType::Match : HashColorType::Insecure;
+
+  // Unmatched rows show mismatch if any expected hash for the file failed.
+  if (verification.GetVerdict() == Verification::Verdict::Mismatch)
     return HashColorType::Mismatch;
 
-  if (match != FileList::File::MatchState_None && static_cast<size_t>(match) == hasher) {
-    if (HashAlgorithm::All()[hasher].is_secure)
-      return HashColorType::Match;
-
-    return HashColorType::Insecure;
-  }
   return HashColorType::Unknown;
 }
 
@@ -76,13 +74,13 @@ static std::wstring ListView_GetItemTextStr(HWND hwnd, int item, int subitem) {
   return pbuf.get();
 }
 
-static std::pair<const FileList::File*, size_t> TaskAlgPairFromLVIndex(HWND list_view, int index) {
+static std::pair<const FileList::File*, HashAlgorithm::Id> TaskAlgPairFromLVIndex(HWND list_view, int index) {
   LVITEMW lvitem{};
   lvitem.mask = LVIF_PARAM;
   lvitem.iItem = index;
   ListView_GetItem(list_view, &lvitem);
   if (!lvitem.lParam) // VirusTotal rows carry a null lParam
-    return {nullptr, 0};
+    return {nullptr, {}};
   return FileList::File::FromLparam(lvitem.lParam);
 }
 
@@ -125,11 +123,11 @@ INT_PTR MainDialog::CustomDrawListView(LPARAM lparam) const {
     switch (lplvcd->iSubItem) {
     case ColIndex_Hash: {
       const auto index = static_cast<int>(lplvcd->nmcd.dwItemSpec);
-      const auto [file, hasher] = TaskAlgPairFromLVIndex(_hwnd_HASH_LIST, index);
+      const auto [file, algorithm] = TaskAlgPairFromLVIndex(_hwnd_HASH_LIST, index);
       if (!file)
         break; // Skip VirusTotal rows
 
-      if (ColorLine(_prop_page->settings, lplvcd, HashColorTypeForFile(file, hasher)))
+      if (ColorLine(_prop_page->settings, lplvcd, HashColorTypeForFile(file, algorithm)))
         flags |= CDRF_NEWFONT;
 
       if (_prop_page->settings.display_monospace.Get()) {
@@ -252,9 +250,9 @@ void MainDialog::ListSort(ColIndex col, bool desc) {
   const auto sign = desc ? -1 : 1;
   if (col == ColIndex_Hash) {
     const auto color = [lv](int index) {
-      const auto [file, hasher] = TaskAlgPairFromLVIndex(lv, index);
+      const auto [file, algorithm] = TaskAlgPairFromLVIndex(lv, index);
       // VirusTotal rows have no backing File and sort first.
-      return file ? std::to_underlying(HashColorTypeForFile(file, hasher)) : -1;
+      return file ? std::to_underlying(HashColorTypeForFile(file, algorithm)) : -1;
     };
     ListView_SortItemsTemplate(lv, [color, sign](int idx1, int idx2) { return (color(idx1) - color(idx2)) * sign; });
   } else {
@@ -439,14 +437,14 @@ INT_PTR MainDialog::OnInitDialog(UINT, WPARAM, LPARAM) {
 
 void MainDialog::FileFinished(const FileList::File& file) {
   if (const auto error = file.GetError(); error == ERROR_SUCCESS) {
-    switch (file.GetMatchState()) {
-    case FileList::File::MatchState_None:
+    switch (file.GetVerification().GetVerdict()) {
+    case Verification::Verdict::Unchecked:
       ++_count_unknown;
       break;
-    case FileList::File::MatchState_Mismatch:
+    case Verification::Verdict::Mismatch:
       ++_count_mismatch;
       break;
-    default:
+    case Verification::Verdict::Match:
       ++_count_match;
       break;
     }
@@ -465,7 +463,7 @@ void MainDialog::FileFinished(const FileList::File& file) {
       file.GetDisplayName().c_str(),
       utl::GetString(IDS_ERROR).c_str(),
       utl::ErrorToString(error).c_str(),
-      file.ToLparam(0)
+      file.ToLparam({})
     );
   }
 }

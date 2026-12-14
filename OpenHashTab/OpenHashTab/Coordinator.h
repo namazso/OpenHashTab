@@ -55,7 +55,7 @@ public:
 
   const std::deque<FileList::File>& GetFiles() const;
 
-  bool IsSumfile() const { return _files && _files->GetSumfileType() != -2; }
+  bool IsSumfile() const { return _files && _files->GetSumfile(); }
 
   // Returns an empty directory if the files share no common root.
   std::pair<nt::Path, std::wstring> GetSumfileDefaultSavePathAndBaseName();

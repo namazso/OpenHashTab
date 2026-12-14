@@ -24,6 +24,7 @@ add_library(OpenHashTab SHARED
         SettingsDialog.cpp
         Standalone.cpp
         SumFileParser.cpp
+        Verify.cpp
         https.cpp
         updatecheck.cpp
         utl.cpp
