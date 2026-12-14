@@ -18,7 +18,7 @@
 #include "Settings.h"
 
 // Owns the file list and settings for one hashing window (property page or standalone dialog).
-// UI-thread only; background hashing notifies the window via WM_USER_HASH_EVENTS.
+// UI-thread only; background hashing notifies the window via WM_APP_HASH_EVENTS.
 class Coordinator {
 public:
   static constexpr auto k_progress_resolution = 256u;
@@ -46,7 +46,7 @@ public:
 
   void Start();
 
-  // Drains engine events on WM_USER_HASH_EVENTS. Returns true once, when all files finish.
+  // Drains engine events on WM_APP_HASH_EVENTS. Returns true once, when all files finish.
   bool Process();
 
   unsigned GetProgress() const;

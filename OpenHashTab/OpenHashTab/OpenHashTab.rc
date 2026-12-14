@@ -168,11 +168,6 @@ BEGIN
 
 END
 
-IDD_SETTINGS AFX_DIALOG_LAYOUT
-BEGIN
-  0
-END
-
 // Keep the main application icon first (lowest ID) so Explorer picks it consistently.
 IDI_ICON1               ICON                    "icon.ico"
 IDI_ICON_VT             ICON                    "vt.ico"

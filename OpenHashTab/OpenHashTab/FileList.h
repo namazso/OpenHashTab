@@ -129,11 +129,13 @@ private:
   std::unordered_map<std::wstring, size_t> _found;
   std::unordered_map<std::wstring, std::vector<nt::Path>> _sumfiles_of;
 
-  // Single-input mode buffers the file until Finish checks whether it is a sumfile.
-  bool _single{};
-  engine::ItemId _single_item{};
-  nt::Path _single_path;
-  engine::FileDiscovered _single_discovered;
+  // Buffers a single input until we know if it's a sumfile.
+  struct Single {
+    engine::ItemId item{};
+    engine::FileDiscovered discovered;
+  };
+
+  std::optional<Single> _single;
 
   // Resolved input paths used to compute _base.
   std::vector<nt::Path> _inputs;
@@ -154,7 +156,7 @@ private:
   void OnFinished(engine::FileFinished& event);
   void OnFailed(engine::PathFailed& event);
 
-  bool TakeAsSumfile(const engine::FileFinished& event);
+  bool TakeAsSumfile(const nt::Path& path, std::span<const uint8_t> content);
   void LookForSumfiles(size_t index, const nt::Path& path, bool found_in_directory);
   void Finish();
 

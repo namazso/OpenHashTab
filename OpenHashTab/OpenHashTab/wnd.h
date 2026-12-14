@@ -17,14 +17,15 @@
 #include "utl.h"
 
 namespace wnd {
-  // Guard against stray WM_USER messages from other windows/shell extensions.
+  // Guard against stray private messages from other windows/shell extensions.
   static constexpr auto k_user_magic_wparam = (WPARAM)0x1c725fcfdcbf5843;
 
-  enum UserWindowMessages : UINT {
-    WM_USER_HASH_EVENTS = WM_USER,
-    WM_USER_VT_FINISHED,
-    WM_USER_UPDATE_CHECK_FINISHED,
-    WM_USER_EXPORT_FINISHED
+  // Start at WM_APP; dialogs reserve low WM_USER values (DM_GETDEFID, etc.).
+  enum AppWindowMessages : UINT {
+    WM_APP_HASH_EVENTS = WM_APP,
+    WM_APP_VT_FINISHED,
+    WM_APP_UPDATE_CHECK_FINISHED,
+    WM_APP_EXPORT_FINISHED
   };
 
   // Runs fn on the Win32 threadpool (falling back inline on failure) and posts message when done.
@@ -259,7 +260,7 @@ namespace wnd {
     }
   };
 
-  // Creates a top-level resizable dialog from a child dialog template (such as a property page).
+  // Creates a top-level resizable dialog from a child DIALOGEX template (such as a property page).
   inline HWND CreateDialogFromChildDialogResourceParam(
     _In_ LPCWSTR template_name,
     _In_opt_ HWND parent,
@@ -282,15 +283,18 @@ namespace wnd {
     // Patch styles in a writable copy of the read-only resource.
     const auto copy = std::make_unique_for_overwrite<std::byte[]>(resource.size());
     std::ranges::copy(resource, copy.get());
-    const auto dialog = reinterpret_cast<DLGTEMPLATE*>(copy.get());
-    const auto dialog_ex = reinterpret_cast<DialogTemplateEx*>(copy.get());
-    const auto is_ex = dialog_ex->signature == 0xFFFF;
-    const auto style = is_ex ? &dialog_ex->style : &dialog->style;
-    const auto ex_style = is_ex ? &dialog_ex->exStyle : &dialog->dwExtendedStyle;
-    *style = WS_POPUPWINDOW | WS_CAPTION | WS_THICKFRAME | DS_SHELLFONT;
-    *ex_style = WS_EX_OVERLAPPEDWINDOW | WS_EX_APPWINDOW;
+    const auto dialog = reinterpret_cast<DialogTemplateEx*>(copy.get());
+    assert(dialog->signature == 0xFFFF);
+    dialog->style = WS_POPUPWINDOW | WS_CAPTION | WS_THICKFRAME | DS_SHELLFONT;
+    dialog->exStyle = WS_EX_OVERLAPPEDWINDOW | WS_EX_APPWINDOW;
 
-    return CreateDialogIndirectParamW(utl::GetInstance(), dialog, parent, dialog_func, init_param);
+    return CreateDialogIndirectParamW(
+      utl::GetInstance(),
+      reinterpret_cast<const DLGTEMPLATE*>(dialog),
+      parent,
+      dialog_func,
+      init_param
+    );
   }
 
 } // namespace wnd

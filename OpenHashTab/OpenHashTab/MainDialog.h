@@ -54,7 +54,6 @@ class MainDialog {
   MAKE_IDC_MEMBER(_hwnd, BUTTON_CLIPBOARD);
   MAKE_IDC_MEMBER(_hwnd, BUTTON_SETTINGS);
   MAKE_IDC_MEMBER(_hwnd, BUTTON_CANCEL);
-  MAKE_IDC_MEMBER(_hwnd, ALGORITHM_LIST);
   MAKE_IDC_MEMBER(_hwnd, PROGRESS);
   MAKE_IDC_MEMBER(_hwnd, BUTTON_VT);
   MAKE_IDC_MEMBER(_hwnd, BUTTON_SUMMARY);
@@ -69,10 +68,9 @@ class MainDialog {
 
   bool _temporary_status{};
   bool _finished{};
-  // Re-entrancy guard during WM_PASTE; volatile prevents optimization across Win32 callbacks.
-  volatile bool _pasting{};
+  // Set during WM_PASTE so only pasted text gets reformatted.
+  bool _pasting{};
   HashColorType _check_against_color{HashColorType::Unknown};
-  utl::UniqueBrush _check_against_brush{};
   std::future<vt::Reports> _vt_reports{};
   std::future<NTSTATUS> _export_status{};
   // Deferred close while a background export is still writing.

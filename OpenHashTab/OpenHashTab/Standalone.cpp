@@ -69,7 +69,7 @@ extern "C" int APIENTRY StandaloneEntryW(
   if (files.empty())
     return 0;
 
-  // TODO: Support per-monitor v2 DPI awareness.
+  // StandaloneStub sets this in its manifest, rundll32 doesn't.
   SetProcessDPIAware();
 
   INITCOMMONCONTROLSEX iccex{

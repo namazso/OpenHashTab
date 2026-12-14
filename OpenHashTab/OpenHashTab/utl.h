@@ -118,15 +118,7 @@ namespace utl {
     }
   };
 
-  template <typename T>
-  using UniqueObject = std::unique_ptr<std::remove_pointer_t<T>, GdiObjectDeleter>;
-
-  using UniquePen = UniqueObject<HPEN>;
-  using UniqueBrush = UniqueObject<HBRUSH>;
-  using UniqueRgn = UniqueObject<HRGN>;
-  using UniquePalette = UniqueObject<HPALETTE>;
-  using UniqueFont = UniqueObject<HFONT>;
-  using UniqueBitmap = UniqueObject<HBITMAP>;
+  using UniqueFont = std::unique_ptr<std::remove_pointer_t<HFONT>, GdiObjectDeleter>;
 
   struct IconDeleter {
     static void operator()(HICON icon) { DestroyIcon(icon); }

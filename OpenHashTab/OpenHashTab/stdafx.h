@@ -23,9 +23,6 @@
 
 #define NOMINMAX
 
-// Avoid clash with Windows SDK's Unknown identifier.
-#define Unknown Unknown_FROM_WINDOWS
-
 #include <WinSDKVer.h>
 
 // Windows 7
@@ -57,16 +54,12 @@
 
 #include <atlbase.h>
 #include <atlcom.h>
-#include <atlctl.h>
 #include <CommCtrl.h>
 #include <oaidl.h>
 #include <ocidl.h>
 #include <shobjidl.h>
-#include <VersionHelpers.h>
 #include <winhttp.h>
 #include <WinUser.h>
-
-#undef Unknown
 
 #include <NtFile.h>
 
@@ -97,7 +90,6 @@
 #include <vector>
 
 EXTERN_C const IID LIBID_OpenHashTabLib;
-EXTERN_C const IID IID_IOpenHashTabShlExt;
 EXTERN_C const IID CLSID_OpenHashTabShlExt;
 
 // Redefine CONTAINING_RECORD to preserve cv-qualifiers via std::add_pointer_t.

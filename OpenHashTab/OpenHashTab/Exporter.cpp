@@ -186,7 +186,6 @@ static constexpr auto s_dot_hash_exporter = DotHashExporter();
 static constexpr auto s_sfv_exporter = SFVExporter();
 
 constexpr std::array<const Exporter*, Exporter::k_count> Exporter::k_exporters = [] {
-  static_assert(Exporter::k_count == HashAlgorithm::k_count + 2, "Wrong exporter count");
   std::array<const Exporter*, k_count> elems{};
   auto i = 0u;
   for (; i < HashAlgorithm::k_count; ++i)

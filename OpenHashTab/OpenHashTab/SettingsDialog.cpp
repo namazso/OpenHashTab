@@ -188,7 +188,7 @@ INT_PTR SettingsDialog::DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam) {
         );
       } else {
         Button_Enable(_hwnd_BUTTON_CHECK_FOR_UPDATES, false);
-        _latest_version = wnd::RunInBackground(_hwnd, wnd::WM_USER_UPDATE_CHECK_FINISHED, &utl::GetLatestVersion);
+        _latest_version = wnd::RunInBackground(_hwnd, wnd::WM_APP_UPDATE_CHECK_FINISHED, &utl::GetLatestVersion);
       }
       break;
     }
@@ -249,7 +249,7 @@ INT_PTR SettingsDialog::DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam) {
     }
     break;
 
-  case wnd::WM_USER_UPDATE_CHECK_FINISHED:
+  case wnd::WM_APP_UPDATE_CHECK_FINISHED:
     if (wParam == wnd::k_user_magic_wparam && _latest_version.valid()) {
       Button_Enable(_hwnd_BUTTON_CHECK_FOR_UPDATES, true);
       try {

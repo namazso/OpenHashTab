@@ -21,24 +21,28 @@ namespace {
   // Cap sumfile reads since the whole file is buffered in memory.
   constexpr size_t k_max_sumfile_size = 32 << 20;
 
-  std::wstring Widen(const char* extension) {
-    return {extension, extension + strlen(extension)};
+  // Case-insensitive ASCII compare.
+  bool IsExtension(std::wstring_view extension, std::string_view known) {
+    const auto lower = [](wchar_t c) { return c >= L'A' && c <= L'Z' ? static_cast<wchar_t>(c - L'A' + L'a') : c; };
+    return std::ranges::equal(extension, known, [&](wchar_t have, char want) {
+      return lower(have) == lower(static_cast<wchar_t>(want));
+    });
   }
 
   // Maps a file extension to a FileList::GetSumfileType() value.
   int SumfileTypeByExtension(std::wstring_view name) {
-    static constexpr LPCWSTR k_generic[] = {L"hash", L"sums"};
+    static constexpr const char* k_generic[] = {"hash", "sums"};
 
     const auto dot = name.rfind(L'.');
     if (dot == name.npos)
       return -2;
-    const std::wstring extension{name.substr(dot + 1)};
+    const auto extension = name.substr(dot + 1);
     for (const auto generic : k_generic)
-      if (0 == _wcsicmp(generic, extension.c_str()))
+      if (IsExtension(extension, generic))
         return -1;
     for (const auto& algo : HashAlgorithm::All())
       for (const auto ext : algo.extensions)
-        if (0 == _wcsicmp(Widen(ext).c_str(), extension.c_str()))
+        if (IsExtension(extension, ext))
           return algo.id;
     return -2;
   }
@@ -94,13 +98,13 @@ FileList::FileList(
     , _algorithms(algorithms)
     , _session(std::move(session)) {
   // Single inputs are buffered up to k_max_sumfile_size to check if they are sumfiles.
-  _single = paths.size() == 1;
+  const auto single = paths.size() == 1;
   for (const auto& path : paths) {
-    const auto item = Submit(path, {.algorithms = _algorithms, .content_limit = _single ? k_max_sumfile_size : 0}, {});
-    if (_single)
-      _single_item = item;
+    const auto item = Submit(path, {.algorithms = _algorithms, .content_limit = single ? k_max_sumfile_size : 0}, {});
     if (item == 0)
       ListFailure(path.ToWin32(), STATUS_INSUFFICIENT_RESOURCES, {});
+    else if (single)
+      _single.emplace(item);
   }
   if (paths.empty() || !_session)
     Finish();
@@ -149,7 +153,7 @@ bool FileList::Process() {
       submitted.located = true;
       if (submitted.kind == Submitted::Kind::Input) {
         _inputs.push_back(std::move(entered->path));
-        _single = false;
+        _single.reset();
       } else if (submitted.kind == Submitted::Kind::Listed) {
         // Sumfiles list files, not directories; cancel traversal and report the error.
         _session.Cancel(entered->item);
@@ -185,7 +189,7 @@ void FileList::OnDiscovered(engine::FileDiscovered& event) {
       _inputs.push_back(event.path);
     // Wait for file contents before deciding whether a single input is a sumfile.
     if (_single) {
-      _single_discovered = std::move(event);
+      _single->discovered = std::move(event);
       return;
     }
   }
@@ -204,26 +208,27 @@ void FileList::OnDiscovered(engine::FileDiscovered& event) {
 }
 
 void FileList::OnHashed(const engine::BytesHashed& event) {
-  if (_items.contains(event.item) || (_single && event.item == _single_item))
+  if (_items.contains(event.item) || (_single && event.item == _single->item))
     _bytes_hashed += event.bytes;
 }
 
 void FileList::OnFinished(engine::FileFinished& event) {
-  if (_single && event.item == _single_item) {
-    _single = false;
-    _bytes_total += event.bytes - _single_discovered.size;
-    if (event.content && !_cancelled && TakeAsSumfile(event))
+  if (_single && event.item == _single->item) {
+    const auto discovered = std::move(_single->discovered);
+    _single.reset();
+    _bytes_total += event.bytes - discovered.size;
+    if (event.content && !_cancelled && TakeAsSumfile(discovered.path, *event.content))
       return;
 
     // Not a sumfile; record it as a normal file.
-    const auto index = List(_single_discovered.path);
+    const auto index = List(discovered.path);
     auto& file = _files[index];
     file._size = event.bytes;
-    file._creation_time = _single_discovered.creation_time;
+    file._creation_time = discovered.creation_time;
     file._status = event.status;
     file._digests = std::move(event.digests);
     if (_options.look_for_sumfiles && !_cancelled)
-      LookForSumfiles(index, _single_discovered.path, false);
+      LookForSumfiles(index, discovered.path, false);
     return;
   }
 
@@ -257,7 +262,7 @@ void FileList::OnFailed(engine::PathFailed& event) {
   // Record failed input paths so CommonDirectory() still sees them.
   if (submitted.kind == Submitted::Kind::Input && !std::exchange(submitted.located, true)) {
     _inputs.push_back(event.path);
-    _single = false;
+    _single.reset();
   }
 
   auto& file = _files[List(event.path)];
@@ -266,11 +271,10 @@ void FileList::OnFailed(engine::PathFailed& event) {
 }
 
 // Parses a single input as a sumfile and queues its listed files. Returns false if it isn't one.
-bool FileList::TakeAsSumfile(const engine::FileFinished& event) {
-  const auto& path = _single_discovered.path;
+bool FileList::TakeAsSumfile(const nt::Path& path, std::span<const uint8_t> content) {
   const auto extension_type = SumfileTypeByExtension(path.Name());
   // Known sumfile extensions allow non-hash lines; other files must parse strictly.
-  auto sums = ParseSumFile(*event.content, extension_type != -2);
+  auto sums = ParseSumFile(content, extension_type != -2);
 
   // Require filenames when opening a sumfile directly.
   const auto has_name = [](const FileSum& sum) { return !sum.name.empty(); };
@@ -347,7 +351,7 @@ void FileList::LookForSumfiles(size_t index, const nt::Path& path, bool found_in
     for (const auto& algo : HashAlgorithm::All())
       if (_algorithms[algo.id])
         for (const auto ext : algo.extensions)
-          if (0 == _wcsicmp(Widen(ext).c_str(), std::wstring{extension}.c_str()))
+          if (IsExtension(extension, ext))
             return true;
     return false;
   };
@@ -356,8 +360,12 @@ void FileList::LookForSumfiles(size_t index, const nt::Path& path, bool found_in
     // Standalone file: probe each enabled algorithm's sidecar extension directly.
     for (const auto& algo : HashAlgorithm::All())
       if (_algorithms[algo.id])
-        for (const auto ext : algo.extensions)
-          look_at(path.Parent() / (std::wstring{path.Name()} + L'.' + Widen(ext)), index);
+        for (const std::string_view ext : algo.extensions) {
+          std::wstring name{path.Name()};
+          name += L'.';
+          name.append(ext.begin(), ext.end());
+          look_at(path.Parent() / name, index);
+        }
     return;
   }
 
@@ -402,6 +410,7 @@ void FileList::Finish() {
   _finished = true;
   _submitted.clear();
   _items.clear();
+  _by_path.clear();
   _found.clear();
   _sumfiles_of.clear();
 

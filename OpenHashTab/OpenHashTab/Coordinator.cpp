@@ -59,11 +59,11 @@ void Coordinator::Start() {
       .sumfile_algorithm_only = settings.sumfile_algorithm_only,
     },
     enabled_algorithms,
-    engine::Session{_window, wnd::WM_USER_HASH_EVENTS, wnd::k_user_magic_wparam}
+    engine::Session{_window, wnd::WM_APP_HASH_EVENTS, wnd::k_user_magic_wparam}
   );
   // Empty inputs finish immediately without posting an event, so trigger completion manually.
   if (_files->IsFinished())
-    PostMessageW(_window, wnd::WM_USER_HASH_EVENTS, wnd::k_user_magic_wparam, 0);
+    PostMessageW(_window, wnd::WM_APP_HASH_EVENTS, wnd::k_user_magic_wparam, 0);
 }
 
 bool Coordinator::Process() {

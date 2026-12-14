@@ -127,6 +127,8 @@ HRESULT STDMETHODCALLTYPE COpenHashTabShlExt::Initialize(
   if (FAILED(items->GetCount(&file_count)))
     return E_INVALIDARG;
 
+  // The shell may initialize the same instance more than once.
+  _files_raw.clear();
   for (auto i = 0u; i < file_count; i++) {
     CComPtr<IShellItem> item;
     CComHeapPtr<wchar_t> file_name;
@@ -269,13 +271,6 @@ EXTERN_C constexpr IID LIBID_OpenHashTabLib = {
   0x0063,
   0x4d88,
   {0x8f, 0x94, 0x3d, 0xc0, 0x72, 0xfc, 0x3f, 0xb0}
-};
-
-EXTERN_C constexpr IID IID_IOpenHashTabShlExt = {
-  0x50b2e14f,
-  0x21c8,
-  0x4a3c,
-  {0x9a, 0x25, 0x3d, 0x33, 0x56, 0x17, 0x85, 0x49}
 };
 
 EXTERN_C constexpr CLSID CLSID_OpenHashTabShlExt = {

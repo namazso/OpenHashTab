@@ -339,9 +339,9 @@ INT_PTR MainDialog::DlgProc(UINT msg, WPARAM wparam, LPARAM lparam) {
     { &MainDialog::OnClose,             WM_CLOSE },
     { &MainDialog::OnNeedAdjust,        WM_WINDOWPOSCHANGING },
     { &MainDialog::OnNeedAdjust,        WM_WINDOWPOSCHANGED },
-    { &MainDialog::OnHashEvents,        wnd::WM_USER_HASH_EVENTS, wnd::Match_w, wnd::k_user_magic_wparam },
-    { &MainDialog::OnVTFinished,        wnd::WM_USER_VT_FINISHED, wnd::Match_w, wnd::k_user_magic_wparam },
-    { &MainDialog::OnExportFinished,    wnd::WM_USER_EXPORT_FINISHED, wnd::Match_w, wnd::k_user_magic_wparam },
+    { &MainDialog::OnHashEvents,        wnd::WM_APP_HASH_EVENTS, wnd::Match_w, wnd::k_user_magic_wparam },
+    { &MainDialog::OnVTFinished,        wnd::WM_APP_VT_FINISHED, wnd::Match_w, wnd::k_user_magic_wparam },
+    { &MainDialog::OnExportFinished,    wnd::WM_APP_EXPORT_FINISHED, wnd::Match_w, wnd::k_user_magic_wparam },
     { &MainDialog::OnStatusUpdateTimer, WM_TIMER,   wnd::Match_w,   k_status_update_timer_id },
     { &MainDialog::OnHashListNotify,    WM_NOTIFY,  wnd::Match_w,   IDC_HASH_LIST },
     { &MainDialog::OnHashEditChanged,   WM_COMMAND, wnd::Match_wlh, MAKELONG(IDC_EDIT_HASH, EN_CHANGE) },
@@ -587,7 +587,7 @@ INT_PTR MainDialog::OnExportClicked(UINT, WPARAM, LPARAM) {
       Button_Enable(_hwnd_BUTTON_EXPORT, false);
       _export_status = wnd::RunInBackground(
         _hwnd,
-        wnd::WM_USER_EXPORT_FINISHED,
+        wnd::WM_APP_EXPORT_FINISHED,
         [path = sumfile_path, content = GetSumfileAsString(exporter, false)] {
           return nt::WriteFile(path, std::as_bytes(std::span{content}));
         }
@@ -642,7 +642,7 @@ INT_PTR MainDialog::OnVTClicked(UINT, WPARAM, LPARAM) {
     } else {
       Button_Enable(_hwnd_BUTTON_VT, false);
       _vt_algorithm = *algo;
-      _vt_reports = wnd::RunInBackground(_hwnd, wnd::WM_USER_VT_FINISHED, [query = vt::MakeQuery(l, _vt_algorithm)] {
+      _vt_reports = wnd::RunInBackground(_hwnd, wnd::WM_APP_VT_FINISHED, [query = vt::MakeQuery(l, _vt_algorithm)] {
         return vt::Query(query);
       });
     }
@@ -771,16 +771,13 @@ INT_PTR MainDialog::OnEditColor(UINT, WPARAM wparam, LPARAM lparam) {
     const auto fg_color = (_prop_page->settings.*(color.fg_color)).Get();
 
     SetBkMode(dc, TRANSPARENT);
-    auto bg_brush = GetStockBrush(DC_BRUSH);
-    if (bg_enabled) {
-      bg_brush = CreateSolidBrush(bg_color);
-      _check_against_brush.reset(bg_brush);
-    }
+    // DC_BRUSH defaults to white; fall back to COLOR_WINDOW when no background is set.
+    SetDCBrushColor(dc, bg_enabled ? bg_color : GetSysColor(COLOR_WINDOW));
 
     if (fg_enabled)
       SetTextColor(dc, fg_color);
 
-    return (INT_PTR)bg_brush;
+    return (INT_PTR)GetStockBrush(DC_BRUSH);
   }
 
   return FALSE;
