@@ -1,0 +1,39 @@
+name: Mirror
+
+on: [push, delete, workflow_dispatch]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mirror
+
+jobs:
+  mirror:
+    # Runs triggered by Dependabot don't receive the secrets.
+    if: github.repository == 'namazso/OpenHashTab' && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up SSH
+        env:
+          SSH_KEY: ${{ secrets.MIRROR_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.MIRROR_SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          (umask 077 && printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/id_ecdsa)
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Push
+        env:
+          HOST: ${{ secrets.MIRROR_SSH_HOST }}
+        run: >
+          git push --prune "deploy@$HOST:/srv/www/static/git/OpenHashTab.git"
+          "+refs/remotes/origin/*:refs/heads/*"
+          "+refs/tags/*:refs/tags/*"
