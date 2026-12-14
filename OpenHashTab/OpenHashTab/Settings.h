@@ -99,6 +99,14 @@ struct Settings {
   RegistrySetting<bool> hash_sumfile_too{"HashSumfileToo", false};
   RegistrySetting<bool> sumfile_algorithm_only{"SumfileAlgorithmOnly", true};
 
+  // List column widths in 96-DPI pixels.
+  RegistrySetting<int> column_width_name{"ColumnWidthName", 140};
+  RegistrySetting<int> column_width_algorithm{"ColumnWidthAlgorithm", 80};
+  RegistrySetting<int> column_width_hash{"ColumnWidthHash", 1100};
+  // Standalone window size in 96-DPI pixels (0 = default).
+  RegistrySetting<int> window_width{"WindowWidth", 0};
+  RegistrySetting<int> window_height{"WindowHeight", 0};
+
   // Indexed by HashColorType. Defaults:
   //   Unknown  - system colors (no expected hash)
   //   Match    - green bg, white text (matched secure algorithm)

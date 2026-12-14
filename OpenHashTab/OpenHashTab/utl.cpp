@@ -215,9 +215,17 @@ void utl::SetFontForChildren(HWND hwnd, HFONT font) {
     SetWindowFont(wnd, font, TRUE);
 }
 
-int utl::GetDPIScaledPixels(HWND hwnd, int px) {
+static int GetDPI(HWND hwnd) {
   const auto hdc = GetDC(hwnd);
-  const auto ret = MulDiv(px, GetDeviceCaps(hdc, LOGPIXELSY), 96);
+  const auto dpi = GetDeviceCaps(hdc, LOGPIXELSY);
   ReleaseDC(hwnd, hdc);
-  return ret;
+  return dpi;
+}
+
+int utl::GetDPIScaledPixels(HWND hwnd, int px) {
+  return MulDiv(px, GetDPI(hwnd), 96);
+}
+
+int utl::GetDPIUnscaledPixels(HWND hwnd, int px) {
+  return MulDiv(px, 96, GetDPI(hwnd));
 }

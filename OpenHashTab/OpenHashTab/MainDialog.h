@@ -112,6 +112,9 @@ class MainDialog {
   ColIndex _last_sort_col = ColIndex_Filename;
   bool _last_sort_asc = true;
 
+  // Initial standalone window size (96-DPI px), so we only save if resized.
+  SIZE _initial_size{};
+
   bool _temporary_status{};
   // Set during WM_PASTE so only pasted text gets reformatted.
   bool _pasting{};
@@ -151,6 +154,12 @@ class MainDialog {
   void ListDoubleClick(int item, int subitem);
   void ListPopupMenu(POINT pt);
 
+  // False when embedded as a property page.
+  bool IsStandalone() const;
+  // Restored window size in 96-DPI pixels.
+  SIZE GetRestoredSize() const;
+  void RestoreWindowSize();
+
   void AllFilesFinished();
 
 public:
@@ -172,6 +181,7 @@ private:
   void OnVTFinished();
   void OnSummaryClicked();
   void OnClose();
+  void OnDestroy();
   void OnHashEditChanged();
   INT_PTR OnEditColor(HDC dc);
   void OnClipboardClicked();

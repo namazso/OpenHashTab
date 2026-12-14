@@ -27,6 +27,18 @@
 #include <SumFile.h>
 #include <Utf8.h>
 
+struct Column {
+  StringId title;
+  RegistrySetting<int> Settings::* width;
+};
+
+// Matches ColIndex order.
+static constexpr Column k_columns[] = {
+  { IDS_FILENAME,      &Settings::column_width_name},
+  {IDS_ALGORITHM, &Settings::column_width_algorithm},
+  {     IDS_HASH,      &Settings::column_width_hash},
+};
+
 static bool ColorLine(const Settings& settings, LPNMLVCUSTOMDRAW plvcd, HashColorType type) {
   const auto& color = settings.Color(type);
   if (color.fg_enabled)
@@ -338,6 +350,40 @@ void MainDialog::ListPopupMenu(POINT pt) {
     CopyToClipboard(RowText(row, selection == IDM_COPY_HASH ? ColIndex_Hash : ColIndex_Filename));
 }
 
+bool MainDialog::IsStandalone() const {
+  return !(GetWindowStyle(_hwnd) & WS_CHILD);
+}
+
+SIZE MainDialog::GetRestoredSize() const {
+  WINDOWPLACEMENT placement{};
+  placement.length = sizeof(placement);
+  GetWindowPlacement(_hwnd, &placement);
+  const auto& rect = placement.rcNormalPosition;
+  return {
+    utl::GetDPIUnscaledPixels(_hwnd, rect.right - rect.left),
+    utl::GetDPIUnscaledPixels(_hwnd, rect.bottom - rect.top),
+  };
+}
+
+void MainDialog::RestoreWindowSize() {
+  if (_settings.window_width > 0 && _settings.window_height > 0) {
+    MONITORINFO monitor{};
+    monitor.cbSize = sizeof(monitor);
+    GetMonitorInfoW(MonitorFromWindow(_hwnd, MONITOR_DEFAULTTONEAREST), &monitor);
+    const auto& work = monitor.rcWork;
+    RECT rect;
+    GetWindowRect(_hwnd, &rect);
+
+    // Clamp to the current monitor in case the saved size is too big.
+    const auto width = std::min(utl::GetDPIScaledPixels(_hwnd, _settings.window_width), static_cast<int>(work.right - work.left));
+    const auto height = std::min(utl::GetDPIScaledPixels(_hwnd, _settings.window_height), static_cast<int>(work.bottom - work.top));
+    const auto x = std::clamp(rect.left, work.left, work.right - width);
+    const auto y = std::clamp(rect.top, work.top, work.bottom - height);
+    SetWindowPos(_hwnd, nullptr, x, y, width, height, SWP_NOZORDER | SWP_NOACTIVATE);
+  }
+  _initial_size = GetRestoredSize();
+}
+
 std::optional<ExportFormat> MainDialog::GetSelectedExportFormat() const {
   const auto selected = ComboBox_GetCurSel(_hwnd_COMBO_EXPORT);
   if (selected < 0 || static_cast<size_t>(selected) >= _export_formats.size())
@@ -429,6 +475,10 @@ INT_PTR MainDialog::DlgProc(UINT msg, WPARAM wparam, LPARAM lparam) {
     OnClose();
     return TRUE;
 
+  case WM_DESTROY:
+    OnDestroy();
+    return FALSE;
+
   case WM_WINDOWPOSCHANGING:
   case WM_WINDOWPOSCHANGED:
     _layout.Adjust();
@@ -506,6 +556,9 @@ void MainDialog::OnInitDialog() {
   const auto icon = LoadIconW(utl::GetInstance(), MAKEINTRESOURCEW(IDI_ICON1));
   SendMessageW(_hwnd, WM_SETICON, ICON_BIG, (LPARAM)icon);
 
+  if (IsStandalone())
+    RestoreWindowSize();
+
   utl::SetFontForChildren(_hwnd, _font.get());
 
   _summary_icon = utl::SetIconButton(_hwnd_BUTTON_SUMMARY, IDI_ICON_SUM);
@@ -528,18 +581,15 @@ void MainDialog::OnInitDialog() {
   // Show tooltips for clipped cells.
   SendMessageW(_hwnd_HASH_LIST, LVM_SETEXTENDEDLISTVIEWSTYLE, 0, LVS_EX_FULLROWSELECT | LVS_EX_LABELTIP);
 
-  const auto insert_column = [this](ColIndex index, StringId name_id, int width) {
-    std::wstring name{GetString(name_id)};
+  for (const auto [index, column] : std::views::enumerate(k_columns)) {
+    std::wstring title{GetString(column.title)};
     LVCOLUMNW col{};
     col.mask = LVCF_FMT | LVCF_WIDTH | LVCF_TEXT;
     col.fmt = LVCFMT_LEFT;
-    col.cx = utl::GetDPIScaledPixels(_hwnd, width);
-    col.pszText = name.data();
+    col.cx = utl::GetDPIScaledPixels(_hwnd, _settings.*column.width);
+    col.pszText = title.data();
     ListView_InsertColumn(_hwnd_HASH_LIST, index, &col);
-  };
-  insert_column(ColIndex_Filename, IDS_FILENAME, 140);
-  insert_column(ColIndex_Algorithm, IDS_ALGORITHM, 80);
-  insert_column(ColIndex_Hash, IDS_HASH, 1100);
+  }
 
   SendMessageW(_hwnd_PROGRESS, PBM_SETRANGE32, 0, k_progress_resolution);
 
@@ -813,6 +863,26 @@ void MainDialog::OnClose() {
     ShowWindow(_hwnd, SW_HIDE);
   } else {
     DestroyWindow(_hwnd);
+  }
+}
+
+void MainDialog::OnDestroy() {
+  // Only save widths and size if they changed, so untouched windows don't overwrite settings.
+  for (const auto [index, column] : std::views::enumerate(k_columns)) {
+    auto& saved = _settings.*column.width;
+    const auto width = utl::GetDPIUnscaledPixels(_hwnd, ListView_GetColumnWidth(_hwnd_HASH_LIST, index));
+    // Skip hidden columns (like Name for a single file).
+    if (width > 0 && width != saved)
+      saved.Set(width);
+  }
+
+  if (!IsStandalone())
+    return;
+
+  const auto size = GetRestoredSize();
+  if (size.cx != _initial_size.cx || size.cy != _initial_size.cy) {
+    _settings.window_width.Set(size.cx);
+    _settings.window_height.Set(size.cy);
   }
 }
 

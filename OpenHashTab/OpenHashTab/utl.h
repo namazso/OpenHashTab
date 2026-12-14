@@ -81,5 +81,9 @@ namespace utl {
 
   void SetFontForChildren(HWND hwnd, HFONT font);
 
+  // Scale from 96 DPI to hwnd's DPI.
   int GetDPIScaledPixels(HWND hwnd, int px);
+
+  // Scale from hwnd's DPI back to 96 DPI.
+  int GetDPIUnscaledPixels(HWND hwnd, int px);
 } // namespace utl
