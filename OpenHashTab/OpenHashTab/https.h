@@ -24,9 +24,12 @@ struct HTTPRequest {
   std::string_view body;
 };
 
-// Sends an HTTPS request and returns the body.
-// Throws std::runtime_error with a user-facing message unless the server returns HTTP 200.
-std::string DoHTTPS(const HTTPRequest& r);
+// Result of a network call, or a localized user-facing error message.
+template <typename T>
+using NetworkResult = std::expected<T, std::wstring>;
 
-// Throws a user-facing std::runtime_error for an unexpected response payload.
-[[noreturn]] void ThrowBadReply(std::string_view reply);
+// Sends an HTTPS request and returns the response body (non-200 is an error).
+NetworkResult<std::string> DoHTTPS(const HTTPRequest& r);
+
+// Formats an error for a malformed server response.
+std::unexpected<std::wstring> BadReply(std::string_view reply);

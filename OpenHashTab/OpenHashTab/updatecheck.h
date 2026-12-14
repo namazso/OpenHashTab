@@ -15,6 +15,8 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
+#include "https.h"
+
 struct Version {
   uint16_t major{};
   uint16_t minor{};
@@ -23,5 +25,5 @@ struct Version {
   constexpr auto operator<=>(const Version&) const = default;
 };
 
-// Queries GitHub for the latest release version; throws std::runtime_error on failure.
-Version GetLatestVersion();
+// Queries GitHub for the latest release version.
+NetworkResult<Version> GetLatestVersion();

@@ -276,29 +276,27 @@ INT_PTR SettingsDialog::DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam) {
   case wnd::WM_APP_UPDATE_CHECK_FINISHED:
     if (wParam == wnd::k_user_magic_wparam && _latest_version.valid()) {
       Button_Enable(_hwnd_BUTTON_CHECK_FOR_UPDATES, true);
-      try {
-        if (const auto v = _latest_version.get(); v > k_current_version)
-          MessageBoxW(
-            _hwnd,
-            FormatString(IDS_UPDATE_AVAILABLE, v.major, v.minor, v.patch).c_str(),
-            L"OpenHashTab",
-            MB_OK | MB_ICONINFORMATION
-          );
-        else
-          MessageBoxW(
-            _hwnd,
-            GetString(IDS_UPDATE_NEWEST),
-            L"OpenHashTab",
-            MB_OK
-          );
-      } catch (const std::runtime_error& e) {
+      if (const auto latest = _latest_version.get(); !latest)
         MessageBoxW(
           _hwnd,
-          UTF8ToWide(e.what()).c_str(),
+          latest.error().c_str(),
           GetString(IDS_ERROR),
           MB_ICONERROR | MB_OK
         );
-      }
+      else if (*latest > k_current_version)
+        MessageBoxW(
+          _hwnd,
+          FormatString(IDS_UPDATE_AVAILABLE, latest->major, latest->minor, latest->patch).c_str(),
+          L"OpenHashTab",
+          MB_OK | MB_ICONINFORMATION
+        );
+      else
+        MessageBoxW(
+          _hwnd,
+          GetString(IDS_UPDATE_NEWEST),
+          L"OpenHashTab",
+          MB_OK
+        );
     }
     break;
 

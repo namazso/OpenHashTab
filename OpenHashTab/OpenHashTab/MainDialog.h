@@ -116,7 +116,7 @@ class MainDialog {
   // Set during WM_PASTE so only pasted text gets reformatted.
   bool _pasting{};
   HashColorType _check_against_color{HashColorType::Unknown};
-  std::future<vt::Reports> _vt_reports{};
+  std::future<NetworkResult<vt::Reports>> _vt_reports{};
   std::future<NTSTATUS> _export_status{};
   // Deferred close while a background export is still writing.
   bool _closing{};

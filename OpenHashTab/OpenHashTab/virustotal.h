@@ -15,6 +15,8 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
+#include "https.h"
+
 #include <FileList.h>
 
 struct Settings;
@@ -33,5 +35,5 @@ namespace vt {
 
   std::string MakeQuery(std::span<const FileList::File> files, HashAlgorithm::Id algo);
 
-  Reports Query(std::string_view query);
+  NetworkResult<Reports> Query(std::string_view query);
 } // namespace vt

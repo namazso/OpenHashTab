@@ -37,7 +37,7 @@ static std::optional<Version> ParseVersion(std::string_view tag) {
   return version;
 }
 
-Version GetLatestVersion() {
+NetworkResult<Version> GetLatestVersion() {
   const auto reply = DoHTTPS({
     .user_agent = L"OpenHashTab_Update_Checker",
     .server_name = L"api.github.com",
@@ -46,12 +46,14 @@ Version GetLatestVersion() {
     .headers = L"Content-Type: application/json\r\nAccept: application/vnd.github.v3+json\r\n",
     .body = {},
   });
+  if (!reply)
+    return std::unexpected{reply.error()};
 
   std::optional<Version> version;
   const auto shape = sj::object(
     sj::member<"tag_name">(sj::string([&](std::string_view tag) { version = ParseVersion(tag); }))
   );
-  if (!sj::parse(reply, shape) || !version)
-    ThrowBadReply(reply);
+  if (!sj::parse(*reply, shape) || !version)
+    return BadReply(*reply);
   return *version;
 }

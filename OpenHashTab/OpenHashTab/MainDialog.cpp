@@ -738,36 +738,32 @@ void MainDialog::OnVTFinished() {
   if (!_vt_reports.valid())
     return;
 
-  try {
-    const auto reports = _vt_reports.get();
-    const auto& files = _files.GetFiles();
-    for (uint32_t index = 0; index < files.size(); ++index) {
-      const auto& file = files[index];
-      if (file.error != ERROR_SUCCESS)
-        continue;
-      const auto report = reports.find(HashBytesToString<char>(file.digests[_vt_algorithm]));
-      if (report == reports.end())
-        continue;
-      const auto& r = report->second;
-      _vt_cells.insert_or_assign(
-        index,
-        VirusTotalCells{
-          .label = r.found ? std::format(L"VT ({}/{})", r.positives, r.total) : L"VT",
-          .detail = r.found ? UTF8ToWide(r.permalink) : GetString(IDS_VT_NOT_FOUND),
-        }
-      );
-      _rows.push_back({.file = index, .kind = Row::Kind::VirusTotal, .algorithm = {}, .color = {}, .state = 0});
-    }
-    ListView_SetItemCountEx(_hwnd_HASH_LIST, _rows.size(), LVSICF_NOINVALIDATEALL | LVSICF_NOSCROLL);
-  } catch (const std::runtime_error& e) {
+  const auto reports = _vt_reports.get();
+  if (!reports) {
     Button_Enable(_hwnd_BUTTON_VT, true);
-    MessageBoxW(
-      _hwnd,
-      UTF8ToWide(e.what()).c_str(),
-      GetString(IDS_ERROR),
-      MB_ICONERROR | MB_OK
-    );
+    MessageBoxW(_hwnd, reports.error().c_str(), GetString(IDS_ERROR), MB_ICONERROR | MB_OK);
+    return;
   }
+
+  const auto& files = _files.GetFiles();
+  for (uint32_t index = 0; index < files.size(); ++index) {
+    const auto& file = files[index];
+    if (file.error != ERROR_SUCCESS)
+      continue;
+    const auto report = reports->find(HashBytesToString<char>(file.digests[_vt_algorithm]));
+    if (report == reports->end())
+      continue;
+    const auto& r = report->second;
+    _vt_cells.insert_or_assign(
+      index,
+      VirusTotalCells{
+        .label = r.found ? std::format(L"VT ({}/{})", r.positives, r.total) : L"VT",
+        .detail = r.found ? UTF8ToWide(r.permalink) : GetString(IDS_VT_NOT_FOUND),
+      }
+    );
+    _rows.push_back({.file = index, .kind = Row::Kind::VirusTotal, .algorithm = {}, .color = {}, .state = 0});
+  }
+  ListView_SetItemCountEx(_hwnd_HASH_LIST, _rows.size(), LVSICF_NOINVALIDATEALL | LVSICF_NOSCROLL);
 }
 
 void MainDialog::OnSummaryClicked() {

@@ -95,7 +95,7 @@ std::string vt::MakeQuery(std::span<const FileList::File> files, HashAlgorithm::
   return query;
 }
 
-vt::Reports vt::Query(std::string_view query) {
+NetworkResult<vt::Reports> vt::Query(std::string_view query) {
   const auto reply = DoHTTPS({
     .user_agent = L"" VT_USERAGENT,
     .server_name = L"www.virustotal.com",
@@ -104,6 +104,8 @@ vt::Reports vt::Query(std::string_view query) {
     .headers = L"Content-Type: application/json\r\n",
     .body = query,
   });
+  if (!reply)
+    return std::unexpected{reply.error()};
 
   Reports reports;
   std::string hash;
@@ -122,8 +124,8 @@ vt::Reports vt::Query(std::string_view query) {
     sj::member<"data">(sj::array(item))
   );
 
-  if (!sj::parse(reply, shape))
-    ThrowBadReply(reply);
+  if (!sj::parse(*reply, shape))
+    return BadReply(*reply);
 
   return reports;
 }

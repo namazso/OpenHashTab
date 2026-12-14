@@ -39,7 +39,7 @@ class SettingsDialog {
   Settings* _settings;
   utl::UniqueFont _font{utl::GetDPIScaledFont()};
   bool _done_setup = false;
-  std::future<Version> _latest_version{};
+  std::future<NetworkResult<Version>> _latest_version{};
 
   void UpdateCheckboxAvailability();
   void UpdateColorItems();

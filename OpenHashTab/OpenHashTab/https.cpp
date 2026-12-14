@@ -64,21 +64,21 @@ namespace {
     return reply.size() > k_max_size ? std::format("{}...", reply.substr(0, k_max_size)) : std::string{reply};
   }
 
-  std::runtime_error UserError(StringId string_id, std::wstring_view details) {
-    return std::runtime_error{WideToUTF8(std::format(L"{}\r\n\r\n{}", GetString(string_id), details))};
+  std::unexpected<std::wstring> UserError(StringId string_id, std::wstring_view details) {
+    return std::unexpected{std::format(L"{}\r\n\r\n{}", GetString(string_id), details)};
   }
 
-  // Throws a user-facing error from GetLastError(); location identifies which WinHTTP step failed.
-  [[noreturn]] void ThrowNetworkError(DWORD location) {
+  // Formats GetLastError(); location identifies which WinHTTP step failed.
+  std::unexpected<std::wstring> NetworkError(DWORD location) {
     const auto error = GetLastError();
-    throw UserError(IDS_NET_FAILED, std::format(L"{} (0x{:08X}, {})", utl::ErrorToString(error), error, location));
+    return UserError(IDS_NET_FAILED, std::format(L"{} (0x{:08X}, {})", utl::ErrorToString(error), error, location));
   }
 } // namespace
 
-std::string DoHTTPS(const HTTPRequest& r) {
+NetworkResult<std::string> DoHTTPS(const HTTPRequest& r) {
   const auto session = OpenSession(r.user_agent);
   if (!session)
-    ThrowNetworkError(2);
+    return NetworkError(2);
 
   const InternetHandle connection{WinHttpConnect(
     session.get(),
@@ -87,7 +87,7 @@ std::string DoHTTPS(const HTTPRequest& r) {
     0
   )};
   if (!connection)
-    ThrowNetworkError(3);
+    return NetworkError(3);
 
   const InternetHandle request{WinHttpOpenRequest(
     connection.get(),
@@ -99,14 +99,14 @@ std::string DoHTTPS(const HTTPRequest& r) {
     WINHTTP_FLAG_SECURE
   )};
   if (!request)
-    ThrowNetworkError(4);
+    return NetworkError(4);
 
   const auto body_size = static_cast<DWORD>(r.body.size());
   if (!WinHttpSendRequest(request.get(), r.headers, static_cast<DWORD>(-1L), const_cast<char*>(r.body.data()), body_size, body_size, 0))
-    ThrowNetworkError(5);
+    return NetworkError(5);
 
   if (!WinHttpReceiveResponse(request.get(), nullptr))
-    ThrowNetworkError(6);
+    return NetworkError(6);
 
   DWORD http_code = 0;
   DWORD size = sizeof(http_code);
@@ -118,13 +118,13 @@ std::string DoHTTPS(const HTTPRequest& r) {
         &size,
         WINHTTP_NO_HEADER_INDEX
       ))
-    ThrowNetworkError(7);
+    return NetworkError(7);
 
   std::string reply;
   while (true) {
     DWORD bytes_available = 0;
     if (!WinHttpQueryDataAvailable(request.get(), &bytes_available))
-      ThrowNetworkError(8);
+      return NetworkError(8);
     if (bytes_available == 0)
       break;
 
@@ -132,16 +132,16 @@ std::string DoHTTPS(const HTTPRequest& r) {
     const auto old_size = reply.size();
     reply.resize(old_size + bytes_available);
     if (!WinHttpReadData(request.get(), reply.data() + old_size, bytes_available, &bytes_read))
-      ThrowNetworkError(8);
+      return NetworkError(8);
     reply.resize(old_size + bytes_read);
   }
 
   if (http_code != 200)
-    throw UserError(IDS_NET_SERVER_ERROR, std::format(L"HTTP {}: {}", http_code, UTF8ToWide(Excerpt(reply))));
+    return UserError(IDS_NET_SERVER_ERROR, std::format(L"HTTP {}: {}", http_code, UTF8ToWide(Excerpt(reply))));
 
   return reply;
 }
 
-void ThrowBadReply(std::string_view reply) {
-  throw UserError(IDS_NET_BAD_REPLY, UTF8ToWide(Excerpt(reply)));
+std::unexpected<std::wstring> BadReply(std::string_view reply) {
+  return UserError(IDS_NET_BAD_REPLY, UTF8ToWide(Excerpt(reply)));
 }
