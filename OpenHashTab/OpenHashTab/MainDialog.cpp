@@ -525,7 +525,8 @@ void MainDialog::OnInitDialog() {
   SetWindowTextW(_hwnd_BUTTON_CANCEL, GetString(IDS_STOP));
 
   SendMessageW(_hwnd_HASH_LIST, LVM_SETTEXTBKCOLOR, 0, static_cast<LPARAM>(CLR_NONE));
-  SendMessageW(_hwnd_HASH_LIST, LVM_SETEXTENDEDLISTVIEWSTYLE, 0, LVS_EX_FULLROWSELECT);
+  // Show tooltips for clipped cells.
+  SendMessageW(_hwnd_HASH_LIST, LVM_SETEXTENDEDLISTVIEWSTYLE, 0, LVS_EX_FULLROWSELECT | LVS_EX_LABELTIP);
 
   const auto insert_column = [this](ColIndex index, StringId name_id, int width) {
     std::wstring name{GetString(name_id)};
