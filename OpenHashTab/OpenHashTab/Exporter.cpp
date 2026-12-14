@@ -49,6 +49,45 @@ static std::vector<const FileList::File*> HashedByName(std::span<const FileList:
   return hashed;
 }
 
+static std::string NameOf(const FileList::File& file, bool forward_slashes) {
+  auto name = utl::WideToUTF8(file.GetDisplayName());
+  if (forward_slashes)
+    std::ranges::replace(name, '\\', '/');
+  return name;
+}
+
+namespace {
+  struct LineStyle {
+    bool uppercase;
+    bool forward_slashes;
+    std::string_view separator;
+  };
+
+  // Fixed format required by corz .hash files.
+  constexpr LineStyle k_dot_hash_line_style{.uppercase = false, .forward_slashes = false, .separator = " *"};
+
+  LineStyle SumfileLineStyle(const Settings& settings) {
+    return {
+      .uppercase = settings.sumfile_uppercase,
+      .forward_slashes = settings.sumfile_slashes,
+      .separator = settings.sumfile_double_space ? "  " : " *",
+    };
+  }
+
+  std::string HashLine(const LineStyle& style, std::string_view name, const FileList::File& file, HashAlgorithm::Id algorithm) {
+    std::string line{HashAlgorithm::All()[algorithm].sumfile_prefix};
+    line += utl::HashBytesToString<char>(file.GetHash(algorithm), style.uppercase);
+    line += style.separator;
+    line += name;
+    return line;
+  }
+} // namespace
+
+std::string Exporter::GetSumfileLine(const Settings& settings, const FileList::File& file, HashAlgorithm::Id algorithm) {
+  const auto style = SumfileLineStyle(settings);
+  return HashLine(style, NameOf(file, style.forward_slashes), file, algorithm);
+}
+
 class SumfileExporter final : public Exporter {
   HashAlgorithm::Id idx;
 
@@ -102,11 +141,8 @@ std::string SFVExporter::GetExportString(
     out = Banner(settings, ';', line_end);
 
   for (const auto file : HashedByName(files)) {
-    auto filename = utl::WideToUTF8(file->GetDisplayName());
-    if (settings.sumfile_slashes)
-      std::ranges::replace(filename, '\\', '/');
     const auto hash = utl::HashBytesToString<char>(file->GetHash(HashAlgorithm::Crc32), settings.sumfile_uppercase);
-    std::format_to(std::back_inserter(out), "{} {}{}", filename, hash, line_end);
+    std::format_to(std::back_inserter(out), "{} {}{}", NameOf(*file, settings.sumfile_slashes), hash, line_end);
   }
 
   return out;
@@ -122,9 +158,7 @@ static std::string GetExportStringSumfile(
   const auto dot_hash = !algorithm;
   // corz .hash files always use CRLF.
   const std::string_view line_end = for_clipboard || dot_hash || !settings.sumfile_lf ? "\r\n" : "\n";
-  const std::string_view separator = (!dot_hash && settings.sumfile_double_space) ? "  " : " *";
-  const auto uppercase = !dot_hash && settings.sumfile_uppercase;
-  const auto forward_slashes = !dot_hash && settings.sumfile_slashes;
+  const auto style = dot_hash ? k_dot_hash_line_style : SumfileLineStyle(settings);
   const auto dot_hash_compatible = dot_hash || settings.sumfile_dot_hash;
 
   std::string out;
@@ -140,16 +174,13 @@ static std::string GetExportStringSumfile(
                               | std::ranges::to<std::string>();
 
   for (const auto file : HashedByName(files)) {
-    const auto filename_original = utl::WideToUTF8(file->GetDisplayName());
-    auto filename = filename_original;
-    if (forward_slashes)
-      std::ranges::replace(filename, '\\', '/');
+    const auto filename_original = NameOf(*file, false);
+    const auto filename = NameOf(*file, style.forward_slashes);
     const auto write_hash = [&](HashAlgorithm::Id idx) {
-      const auto hash = utl::HashBytesToString<char>(file->GetHash(idx), uppercase);
       // corz .hash expects a timestamp field; use a fixed placeholder.
       if (dot_hash_compatible)
         std::format_to(std::back_inserter(out), "#{}#{}#1970.01.01@00.00:00{}", dot_hash_names[idx], filename_original, line_end);
-      out.append(HashAlgorithm::All()[idx].sumfile_prefix).append(hash).append(separator).append(filename).append(line_end);
+      out.append(HashLine(style, filename, *file, idx)).append(line_end);
     };
     if (algorithm)
       write_hash(*algorithm);

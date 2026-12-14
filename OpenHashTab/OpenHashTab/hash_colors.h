@@ -16,7 +16,7 @@
 #pragma once
 #include "Settings.h"
 
-enum class HashColorType {
+enum class HashColorType : uint8_t {
   Error,
   Match,
   Insecure,

@@ -91,8 +91,3 @@
 
 EXTERN_C const IID LIBID_OpenHashTabLib;
 EXTERN_C const IID CLSID_OpenHashTabShlExt;
-
-// Redefine CONTAINING_RECORD to preserve cv-qualifiers via std::add_pointer_t.
-#undef CONTAINING_RECORD
-#define CONTAINING_RECORD(address, type, field) \
-  ((std::add_pointer_t<type>)((ULONG_PTR)(address) - offsetof(type, field)))

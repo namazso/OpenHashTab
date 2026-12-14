@@ -71,10 +71,6 @@ namespace {
   }
 } // namespace
 
-FileList::File::File() {
-  std::ranges::iota(_lparam_idx, uint8_t{0});
-}
-
 DWORD FileList::File::GetError() const {
   if (NT_SUCCESS(_status) && _status != STATUS_PENDING)
     return ERROR_SUCCESS;

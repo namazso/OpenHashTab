@@ -39,4 +39,7 @@ public:
 
   static constexpr auto k_count = HashAlgorithm::k_count + 2;
   static const std::array<const Exporter*, k_count> k_exporters;
+
+  // Formats a single sumfile line for the given file and algorithm (no trailing newline).
+  static std::string GetSumfileLine(const Settings& settings, const FileList::File& file, HashAlgorithm::Id algorithm);
 };

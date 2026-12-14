@@ -33,6 +33,29 @@ class MainDialog {
     ColIndex_Hash
   };
 
+  // Backing entry for the virtual (LVS_OWNERDATA) list view.
+  struct Row {
+    enum class Kind : uint8_t {
+      Hash,
+      Error,
+      VirusTotal,
+    };
+
+    uint32_t file{};
+    Kind kind{};
+    // Only used for Kind::Hash.
+    HashAlgorithm::Id algorithm{};
+    // nullopt for VirusTotal rows (uncolored, sorted first).
+    std::optional<HashColorType> color;
+    // Temporarily holds LVIS_SELECTED / LVIS_FOCUSED during sorting.
+    uint8_t state{};
+  };
+
+  struct VirusTotalCells {
+    std::wstring label;
+    std::wstring detail;
+  };
+
   HWND _hwnd{};
   utl::UniqueFont _font{utl::GetDPIScaledFont()};
   utl::UniqueFont _mono_font{utl::GetDPIScaledFont(L"Lucida Console")};
@@ -58,10 +81,11 @@ class MainDialog {
   MAKE_IDC_MEMBER(_hwnd, BUTTON_VT);
   MAKE_IDC_MEMBER(_hwnd, BUTTON_SUMMARY);
 
-  unsigned _count_error{};
-  unsigned _count_match{};
-  unsigned _count_mismatch{};
-  unsigned _count_unknown{};
+  std::vector<Row> _rows;
+  // Keyed by file index.
+  std::unordered_map<uint32_t, VirusTotalCells> _vt_cells;
+  const std::array<std::wstring, HashAlgorithm::k_count> _algorithm_names{AlgorithmNames()};
+  const std::wstring _error_label{utl::GetString(IDS_ERROR)};
 
   ColIndex _last_sort_col = ColIndex_Filename;
   bool _last_sort_asc = true;
@@ -77,21 +101,28 @@ class MainDialog {
   bool _closing{};
   HashAlgorithm::Id _vt_algorithm{};
 
+  static std::array<std::wstring, HashAlgorithm::k_count> AlgorithmNames();
+
   INT_PTR CustomDrawListView(LPARAM lparam) const;
   static LRESULT CALLBACK HashEditSubclassProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam, UINT_PTR id, DWORD_PTR ref);
 
   std::string GetSumfileAsString(const Exporter* exporter, bool for_clipboard);
   std::vector<std::vector<uint8_t>> FindHashes(std::wstring_view text) const;
-  void AddItemToFileList(LPCWSTR filename, LPCWSTR algorithm, LPCWSTR hash, LPARAM lparam);
   void CopyToClipboard(std::wstring_view text);
   void SetTempStatus(LPCWSTR status, UINT time);
   void UpdateDefaultStatus(bool force_reset = false);
 
+  const FileList::File& RowFile(const Row& row) const;
+  std::wstring_view RowLabel(const Row& row) const;
+  std::wstring RowText(const Row& row, ColIndex column) const;
+  // Handles LVN_ODFINDITEMW type-ahead search; returns -1 if not found.
+  int FindRow(const LVFINDINFOW& find, int start) const;
+  void AddFileRows();
+  void SortRows(ColIndex column, bool descending);
+
   void ListDoubleClick(int item, int subitem);
   void ListPopupMenu(POINT pt);
-  void ListSort(ColIndex col, bool desc);
 
-  void FileFinished(const FileList::File& file);
   void AllFilesFinished();
 
 public:
