@@ -195,7 +195,7 @@ std::wstring MainDialog::RowText(const Row& row, ColIndex column) const {
     case Row::Kind::Error:
       return utl::ErrorToString(RowFile(row).error);
     case Row::Kind::VirusTotal:
-      return _vt_cells.at(row.file).detail;
+      return _vt_cells.at(row.file).link.value_or(GetString(IDS_VT_NOT_FOUND));
     }
   }
   return {};
@@ -284,8 +284,15 @@ void MainDialog::ListDoubleClick(int item, int subitem) {
   if (item < 0 || static_cast<size_t>(item) >= _rows.size())
     return;
 
-  // Copy just the hash if that column was clicked; otherwise copy a full sumfile line.
   const auto& row = _rows[static_cast<size_t>(item)];
+  if (row.kind == Row::Kind::VirusTotal) {
+    if (const auto& link = _vt_cells.at(row.file).link) {
+      utl::OpenLink(_hwnd, link->c_str());
+      return;
+    }
+  }
+
+  // Copy just the hash if that column was clicked; otherwise copy a full sumfile line.
   if (row.kind == Row::Kind::Hash && subitem != ColIndex_Hash)
     CopyToClipboard(UTF8ToWide(ExportLine(GetExportOptions(_settings, true), RowFile(row), row.algorithm)));
   else
@@ -809,7 +816,7 @@ void MainDialog::OnVTFinished() {
       index,
       VirusTotalCells{
         .label = r.found ? std::format(L"VT ({}/{})", r.positives, r.total) : L"VT",
-        .detail = r.found ? UTF8ToWide(r.permalink) : GetString(IDS_VT_NOT_FOUND),
+        .link = r.found ? std::optional{UTF8ToWide(r.permalink)} : std::nullopt,
       }
     );
     _rows.push_back({.file = index, .kind = Row::Kind::VirusTotal, .algorithm = {}, .color = {}, .state = 0});

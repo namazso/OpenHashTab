@@ -57,6 +57,9 @@ namespace utl {
 
   std::wstring ErrorToString(DWORD error);
 
+  // Opens an https URL in the default browser; ignores other schemes.
+  void OpenLink(HWND hwnd, const wchar_t* url);
+
   // Returns an empty span if the resource is not found.
   std::span<const std::byte> GetResource(LPCWSTR name, LPCWSTR type);
 

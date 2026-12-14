@@ -183,6 +183,14 @@ std::wstring utl::ErrorToString(DWORD error) {
   return wstr;
 }
 
+void utl::OpenLink(HWND hwnd, const wchar_t* url) {
+  // Only allow https since URLs can be untrusted and ShellExecute can launch programs.
+  PARSEDURLW parsed{};
+  parsed.cbSize = sizeof(parsed);
+  if (SUCCEEDED(ParseURLW(url, &parsed)) && parsed.nScheme == URL_SCHEME_HTTPS)
+    ShellExecuteW(hwnd, L"open", url, nullptr, nullptr, SW_SHOWNORMAL);
+}
+
 std::span<const std::byte> utl::GetResource(LPCWSTR name, LPCWSTR type) {
   const auto rc = FindResourceW(GetInstance(), name, type);
   if (!rc)

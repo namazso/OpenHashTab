@@ -1558,7 +1558,7 @@
         }
     },
     "VT_NOT_FOUND": {
-        "context": "Text in the Hash column of the row that a VirusTotal lookup adds for each file (its Algorithm column reads \"VT\"), shown when VirusTotal has no report for the file. For a known file the cell holds the link to the report instead.",
+        "context": "Text in the Hash column of the row that a VirusTotal lookup adds for each file (its Algorithm column reads \"VT\"), shown when VirusTotal has no report for the file. For a known file the cell holds the link to the report instead, which a double-click opens in the browser.",
         "dimensions": "List cell in the Hash column, one line. The column is 1100 px wide at 96 DPI and scrolls horizontally, so there is no practical limit. Like the hashes in that column, text that is cut off at the edge of the window is shown in full in a tooltip when pointed at.",
         "strings": {
             "en": "Not found on VirusTotal",

@@ -53,7 +53,8 @@ class MainDialog {
 
   struct VirusTotalCells {
     std::wstring label;
-    std::wstring detail;
+    // nullopt when VirusTotal has no report for the file.
+    std::optional<std::wstring> link;
   };
 
   HWND _hwnd{};
