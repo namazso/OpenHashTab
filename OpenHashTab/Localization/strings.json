@@ -780,7 +780,7 @@
     },
     "NOMATCH": {
         "context": "Result line below the CHECK_AGAINST text box on the Hashes tab, shown when the box contains a hash that equals none of the calculated hashes. On a match the line shows the algorithm and the file name instead.",
-        "dimensions": "Label of 214 × 12 DLU (321 × 20 px at 96 DPI) that grows with the window. One line of at most 321 px at the smallest window size, about 58 characters. Longer text wraps to a second line that is cut off.",
+        "dimensions": "Label of 214 × 12 DLU (321 × 20 px at 96 DPI) that grows with the window. One line of at most 321 px at the smallest window size, about 58 characters. Longer text is cut off with an ellipsis.",
         "strings": {
             "en": "No match found.",
             "ar": "لم يتم العثور على أي تطابق.",

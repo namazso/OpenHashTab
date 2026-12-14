@@ -69,7 +69,8 @@ BEGIN
   // "Check against" controls (label aligned to the status text above)
   LTEXT           "IDS_CHECK_AGAINST",IDC_STATIC_CHECK_AGAINST,6,164,162,12
   EDITTEXT        IDC_EDIT_HASH,6,176,214,14,ES_AUTOHSCROLL | WS_DISABLED
-  LTEXT           "",IDC_STATIC_CHECK_RESULT,6,190,214,12,SS_NOPREFIX
+  // SS_PATHELLIPSIS doesn't truncate text without backslashes.
+  LTEXT           "",IDC_STATIC_CHECK_RESULT,6,190,214,12,SS_NOPREFIX | SS_ENDELLIPSIS
 
   // Export controls
   LTEXT           "IDS_EXPORT_TO",IDC_STATIC_EXPORT_TO,6,206,214,10
