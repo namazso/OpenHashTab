@@ -154,6 +154,8 @@ class MainDialog {
 
   void ListDoubleClick(int item, int subitem);
   void ListPopupMenu(POINT pt);
+  // Copies selected hashes, one per line.
+  void ListCopySelection();
 
   // False when embedded as a property page.
   bool IsStandalone() const;

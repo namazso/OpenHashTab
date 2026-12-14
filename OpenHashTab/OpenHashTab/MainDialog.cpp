@@ -357,6 +357,21 @@ void MainDialog::ListPopupMenu(POINT pt) {
     CopyToClipboard(RowText(row, selection == IDM_COPY_HASH ? ColIndex_Hash : ColIndex_Filename));
 }
 
+void MainDialog::ListCopySelection() {
+  const auto list = _hwnd_HASH_LIST;
+
+  std::wstring hashes;
+  for (auto i = ListView_GetNextItem(list, -1, LVNI_SELECTED); i != -1; i = ListView_GetNextItem(list, i, LVNI_SELECTED)) {
+    if (!hashes.empty())
+      hashes += L"\r\n";
+    hashes += RowText(_rows[static_cast<size_t>(i)], ColIndex_Hash);
+  }
+
+  // Don't clear the clipboard if nothing is selected.
+  if (!hashes.empty())
+    CopyToClipboard(hashes);
+}
+
 bool MainDialog::IsStandalone() const {
   return !(GetWindowStyle(_hwnd) & WS_CHILD);
 }
@@ -710,6 +725,12 @@ INT_PTR MainDialog::OnHashListNotify(LPARAM lparam) {
 
   case NM_RCLICK:
     ListPopupMenu(reinterpret_cast<LPNMITEMACTIVATE>(lparam)->ptAction);
+    break;
+
+  case LVN_KEYDOWN:
+    // Ignore AltGr+C, which also reports Ctrl as down.
+    if (reinterpret_cast<const NMLVKEYDOWN*>(lparam)->wVKey == 'C' && GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_MENU) >= 0)
+      ListCopySelection();
     break;
 
   case LVN_COLUMNCLICK: {

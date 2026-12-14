@@ -82,7 +82,7 @@
         }
     },
     "COPIED": {
-        "context": "Status text on the Hashes tab, shown for one second in place of PROCESSING or DONE after something was copied to the clipboard: by double-clicking a row of the hash list, from its right-click menu or with the EXPORT_COPY button.",
+        "context": "Status text on the Hashes tab, shown for one second in place of PROCESSING or DONE after something was copied to the clipboard: by double-clicking a row of the hash list, with Ctrl+C or the right-click menu in that list, or with the EXPORT_COPY button.",
         "dimensions": "Status label of 62 × 12 DLU (93 × 20 px at 96 DPI), shared by PROCESSING, DONE and COPIED, between the SUMFILE note and the icon buttons. One right-aligned line of at most 93 px, about 16 characters. Longer text wraps to a second line that is cut off.",
         "strings": {
             "en": "Copied",
