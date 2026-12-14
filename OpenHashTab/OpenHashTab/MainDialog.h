@@ -175,6 +175,7 @@ private:
   void OnHashEvents();
   void OnStatusUpdateTimer();
   INT_PTR OnHashListNotify(LPARAM lparam);
+  void OnExportFormatSelected();
   void OnExportClicked();
   void OnExportFinished();
   void OnCancelClicked();

@@ -45,6 +45,31 @@ void RegistrySettingStore::Write(const char* name, DWORD value) {
   );
 }
 
+std::wstring RegistrySettingStore::ReadString(const char* name) {
+  const auto value_name = UTF8ToWide(name);
+  std::wstring value;
+  DWORD size = 0;
+  if (RegGetValueW(HKEY_CURRENT_USER, k_reg_path, value_name.c_str(), RRF_RT_REG_SZ, nullptr, nullptr, &size) == ERROR_SUCCESS) {
+    value.resize(size / sizeof(wchar_t));
+    if (RegGetValueW(HKEY_CURRENT_USER, k_reg_path, value_name.c_str(), RRF_RT_REG_SZ, nullptr, value.data(), &size) != ERROR_SUCCESS)
+      value.clear();
+    // RegGetValueW includes the null terminator in size.
+    value.resize(wcslen(value.c_str()));
+  }
+  return value;
+}
+
+void RegistrySettingStore::WriteString(const char* name, const std::wstring& value) {
+  RegSetKeyValueW(
+    HKEY_CURRENT_USER,
+    k_reg_path,
+    UTF8ToWide(name).c_str(),
+    REG_SZ,
+    value.c_str(),
+    static_cast<DWORD>((value.size() + 1) * sizeof(wchar_t))
+  );
+}
+
 Settings::Settings() {
   HashAlgorithm::Selection defaults{};
   for (const auto id : {HashAlgorithm::Md5, HashAlgorithm::Sha1, HashAlgorithm::Sha256, HashAlgorithm::Sha512})
@@ -77,17 +102,7 @@ Settings::Settings() {
 }
 
 std::wstring GetLanguageOverride() {
-  static constexpr auto k_name = L"LanguageOverride";
-  std::wstring value;
-  DWORD size = 0;
-  if (RegGetValueW(HKEY_CURRENT_USER, k_reg_path, k_name, RRF_RT_REG_SZ, nullptr, nullptr, &size) == ERROR_SUCCESS) {
-    value.resize(size / sizeof(wchar_t));
-    if (RegGetValueW(HKEY_CURRENT_USER, k_reg_path, k_name, RRF_RT_REG_SZ, nullptr, value.data(), &size) != ERROR_SUCCESS)
-      value.clear();
-    // RegGetValueW's byte count includes the null terminator.
-    value.resize(wcslen(value.c_str()));
-  }
-  return value;
+  return RegistryStringSetting{"LanguageOverride"}.Get();
 }
 
 bool IsVirusTotalDisabledByPolicy() {

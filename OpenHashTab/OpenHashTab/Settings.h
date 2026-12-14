@@ -26,11 +26,14 @@ enum class HashColorType : uint8_t {
 
 inline constexpr size_t k_hash_color_types = std::to_underlying(HashColorType::Unknown) + 1;
 
-// Registry I/O helper for RegistrySetting (HKCU\Software\OpenHashTab).
+// Registry helper for settings under HKCU\Software\OpenHashTab.
 class RegistrySettingStore {
 protected:
   static DWORD Read(const char* name, DWORD default_value);
   static void Write(const char* name, DWORD value);
+  // Empty if unset.
+  static std::wstring ReadString(const char* name);
+  static void WriteString(const char* name, const std::wstring& value);
 };
 
 // Registry-backed integer/bool setting stored as a HKCU REG_DWORD.
@@ -68,6 +71,24 @@ public:
   }
 };
 
+// String setting stored as a HKCU REG_SZ (empty if unset).
+class RegistryStringSetting : RegistrySettingStore {
+  const char* _key;
+  std::wstring _value;
+
+public:
+  explicit RegistryStringSetting(const char* key)
+      : _key(key)
+      , _value(ReadString(key)) {}
+
+  [[nodiscard]] const std::wstring& Get() const { return _value; }
+
+  void Set(std::wstring v) {
+    _value = std::move(v);
+    WriteString(_key, _value);
+  }
+};
+
 struct ColorSetting {
   RegistrySetting<bool> fg_enabled;
   RegistrySetting<COLORREF> fg_color;
@@ -98,6 +119,9 @@ struct Settings {
   RegistrySetting<bool> check_strict{"CheckAgainstStruct", false};
   RegistrySetting<bool> hash_sumfile_too{"HashSumfileToo", false};
   RegistrySetting<bool> sumfile_algorithm_only{"SumfileAlgorithmOnly", true};
+
+  // Last used export format name.
+  RegistryStringSetting export_format{"ExportFormat"};
 
   // List column widths in 96-DPI pixels.
   RegistrySetting<int> column_width_name{"ColumnWidthName", 140};

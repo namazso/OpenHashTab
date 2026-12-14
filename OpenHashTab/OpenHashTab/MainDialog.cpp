@@ -532,6 +532,10 @@ INT_PTR MainDialog::OnCommand(WORD id, WORD code) {
     OnHashEditChanged();
     return TRUE;
   }
+  if (id == IDC_COMBO_EXPORT && code == CBN_SELCHANGE) {
+    OnExportFormatSelected();
+    return TRUE;
+  }
   if (code != BN_CLICKED)
     return FALSE;
 
@@ -624,7 +628,9 @@ void MainDialog::AllFilesFinished() {
   for (const auto& format : _export_formats)
     ComboBox_AddString(_hwnd_COMBO_EXPORT, UTF8ToWide(format.GetName()).c_str());
 
-  ComboBox_SetCurSel(_hwnd_COMBO_EXPORT, 0);
+  // Select the last used format, or fall back to the first one.
+  const auto last = ComboBox_FindStringExact(_hwnd_COMBO_EXPORT, -1, _settings.export_format.Get().c_str());
+  ComboBox_SetCurSel(_hwnd_COMBO_EXPORT, std::max(last, 0));
 
   if (_files.GetSumfile())
     SetWindowTextW(_hwnd_STATIC_SUMFILE, GetString(IDS_SUMFILE));
@@ -719,6 +725,11 @@ INT_PTR MainDialog::OnHashListNotify(LPARAM lparam) {
     break;
   }
   return FALSE;
+}
+
+void MainDialog::OnExportFormatSelected() {
+  if (const auto format = GetSelectedExportFormat())
+    _settings.export_format.Set(UTF8ToWide(format->GetName()));
 }
 
 void MainDialog::OnExportClicked() {
