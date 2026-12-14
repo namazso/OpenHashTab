@@ -32,12 +32,6 @@ FetchContent_Declare(
 )
 
 FetchContent_Declare(
-        tiny-json
-        URL https://github.com/rafagafe/tiny-json/archive/025cdde5f2574290d8b2a8524bc257db2829bb7c.tar.gz
-        URL_HASH SHA256=af663dcb8a49f472be11864e22b55e6501b4b6bbe7f7b0d8a51a20cfa9b2a522
-)
-
-FetchContent_Declare(
         googletest
         URL https://github.com/google/googletest/releases/download/v1.18.0/googletest-1.18.0.tar.gz
         URL_HASH SHA256=6e3191c1455468b3fc35a417fb565c1c5071aee1b7e7f85e30cf48a98d37d8b5
@@ -48,7 +42,7 @@ FetchContent_Declare(
 set(BUILD_GMOCK OFF)
 set(INSTALL_GTEST OFF)
 
-FetchContent_MakeAvailable(phnt tiny-json googletest)
+FetchContent_MakeAvailable(phnt googletest)
 
 # GTest suites use global constructors and exit-time destructors.
 target_compile_options(gtest INTERFACE -Wno-global-constructors -Wno-exit-time-destructors)
@@ -59,9 +53,6 @@ include(GoogleTest)
 set(CMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE PRE_TEST)
 
 target_compile_definitions(phnt INTERFACE PHNT_VERSION=PHNT_WINDOWS_7)
-
-add_library(tiny-json STATIC ${tiny-json_SOURCE_DIR}/tiny-json.c)
-target_include_directories(tiny-json SYSTEM PUBLIC ${tiny-json_SOURCE_DIR})
 
 set(WARNING_OPTIONS
         -Wall
@@ -92,6 +83,8 @@ add_compile_options(
 add_subdirectory(Localization)
 
 add_subdirectory(Version)
+
+add_subdirectory(Json)
 
 add_subdirectory(NtFile)
 

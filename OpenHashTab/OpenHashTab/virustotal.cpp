@@ -16,11 +16,11 @@
 #include "virustotal.h"
 
 #include "https.h"
-#include "json.h"
 #include "Settings.h"
 #include "utl.h"
-
 #include "virustotal_api.h"
+
+#include <Json.h>
 
 bool vt::CheckForToS(Settings& settings, HWND hwnd) {
   if (!settings.virustotal_tos) {
@@ -103,40 +103,25 @@ vt::Reports vt::Query(std::string_view query) {
     .body = query,
   });
 
-  const json_parser parser{reply};
-  const auto root = parser.root();
-
-  if (!root)
-    ThrowBadReply(reply);
-
-  const auto j_data = json_getProperty(root, "data");
-  if (!j_data || json_getType(j_data) != JSON_ARRAY)
-    ThrowBadReply(reply);
-
   Reports reports;
-  for (auto j_child = json_getChild(j_data); j_child; j_child = json_getSibling(j_child)) {
-    if (json_getType(j_child) != JSON_OBJ)
-      continue;
-    const auto j_found = json_getProperty(j_child, "found");
-    const auto j_hash = json_getProperty(j_child, "hash");
-    if (j_found && j_hash && json_getType(j_found) == JSON_BOOLEAN && json_getType(j_hash) == JSON_TEXT) {
-      Report res{};
-      if (json_getBoolean(j_found)) {
-        res.found = true;
-        const auto j_permalink = json_getProperty(j_child, "permalink");
-        const auto j_positives = json_getProperty(j_child, "positives");
-        const auto j_total = json_getProperty(j_child, "total");
+  std::string hash;
+  Report cur{};
 
-        if (j_permalink && json_getType(j_permalink) == JSON_TEXT)
-          res.permalink = json_getValue(j_permalink);
-        if (j_positives && json_getType(j_positives) == JSON_INTEGER)
-          res.positives = static_cast<int>(json_getInteger(j_positives));
-        if (j_total && json_getType(j_total) == JSON_INTEGER)
-          res.total = static_cast<int>(json_getInteger(j_total));
-      }
-      reports[json_getValue(j_hash)] = res;
-    }
-  }
+  const auto item = sj::object(
+    sj::member<"found">(sj::boolean(sj::into(cur.found))),
+    sj::member<"hash">(sj::string(sj::into(hash))),
+    sj::optional_member<"permalink">(sj::nullable(sj::string(sj::into(cur.permalink)))),
+    sj::optional_member<"positives">(sj::nullable(sj::integer(sj::into(cur.positives)))),
+    sj::optional_member<"total">(sj::nullable(sj::integer(sj::into(cur.total)))),
+    [&] { reports.insert_or_assign(std::move(hash), std::exchange(cur, {})); }
+  );
+
+  const auto shape = sj::object(
+    sj::member<"data">(sj::array(item))
+  );
+
+  if (!sj::parse(reply, shape))
+    ThrowBadReply(reply);
 
   return reports;
 }

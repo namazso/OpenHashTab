@@ -42,11 +42,11 @@ set_target_properties(OpenHashTab PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${PACKAGED
 target_link_libraries(OpenHashTab PRIVATE
         Algorithms
         HashEngine
+        Json
         Localization
         NtFile
         SumFile
         Version
-        tiny-json
         delayimp.lib
         ntdll.lib
         winhttp.lib

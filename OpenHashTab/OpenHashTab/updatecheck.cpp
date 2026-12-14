@@ -16,7 +16,8 @@
 #include "utl.h"
 
 #include "https.h"
-#include "json.h"
+
+#include <Json.h>
 
 // Parses a release tag like "v1.2.3" (ignoring any suffix after the patch number).
 static std::optional<utl::Version> ParseVersion(std::string_view tag) {
@@ -46,14 +47,11 @@ utl::Version utl::GetLatestVersion() {
     .body = {},
   });
 
-  const json_parser parser{reply};
-  const auto j_root = parser.root();
-  const auto j_tag = j_root && json_getType(j_root) == JSON_OBJ ? json_getProperty(j_root, "tag_name") : nullptr;
-  if (!j_tag || json_getType(j_tag) != JSON_TEXT)
-    ThrowBadReply(reply);
-
-  const auto version = ParseVersion(json_getValue(j_tag));
-  if (!version)
+  std::optional<utl::Version> version;
+  const auto shape = sj::object(
+    sj::member<"tag_name">(sj::string([&](std::string_view tag) { version = ParseVersion(tag); }))
+  );
+  if (!sj::parse(reply, shape) || !version)
     ThrowBadReply(reply);
   return *version;
 }
