@@ -56,7 +56,8 @@ STYLE DS_SETFONT | DS_FIXEDSYS | WS_CHILD | WS_DISABLED | WS_CAPTION
 CAPTION "OpenHashTab"
 FONT 8, "MS Shell Dlg", 0, 0, 0x1
 BEGIN
-  CONTROL         "",IDC_HASH_LIST,"SysListView32",LVS_REPORT | LVS_ALIGNLEFT | LVS_OWNERDATA | WS_BORDER | WS_TABSTOP,6,6,214,142
+  // LVS_SHOWSELALWAYS keeps the matched row highlighted while the hash box has focus.
+  CONTROL         "",IDC_HASH_LIST,"SysListView32",LVS_REPORT | LVS_ALIGNLEFT | LVS_OWNERDATA | LVS_SHOWSELALWAYS | WS_BORDER | WS_TABSTOP,6,6,214,142
 
   // Status row: sumfile label, status text, and summary / VT / settings icon buttons
   // Use SS_NOPREFIX on dynamic/status labels so '&' in filenames or text is not treated as a mnemonic.

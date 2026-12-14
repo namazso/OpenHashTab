@@ -151,6 +151,8 @@ class MainDialog {
   int FindRow(const LVFINDINFOW& find, int start) const;
   void AddFileRows();
   void SortRows(ColIndex column, bool descending);
+  // Selects only the matching row and scrolls it into view.
+  void SelectHashRow(uint32_t file, HashAlgorithm::Id algorithm);
 
   void ListDoubleClick(int item, int subitem);
   void ListPopupMenu(POINT pt);

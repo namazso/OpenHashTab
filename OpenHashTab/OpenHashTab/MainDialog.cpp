@@ -280,6 +280,20 @@ void MainDialog::SortRows(ColIndex column, bool descending) {
   InvalidateRect(list, nullptr, FALSE);
 }
 
+void MainDialog::SelectHashRow(uint32_t file, HashAlgorithm::Id algorithm) {
+  const auto list = _hwnd_HASH_LIST;
+  const auto row = std::ranges::find_if(_rows, [&](const Row& candidate) {
+    return candidate.kind == Row::Kind::Hash && candidate.file == file && candidate.algorithm == algorithm;
+  });
+  if (row == _rows.end())
+    return;
+
+  const auto item = static_cast<int>(row - _rows.begin());
+  SetItemState(list, -1, 0, LVIS_SELECTED);
+  SetItemState(list, item, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+  ListView_EnsureVisible(list, item, FALSE);
+}
+
 void MainDialog::ListDoubleClick(int item, int subitem) {
   if (item < 0 || static_cast<size_t>(item) >= _rows.size())
     return;
@@ -955,6 +969,7 @@ void MainDialog::OnHashEditChanged() {
   if (match_file) {
     color = match_algorithm->is_secure ? HashColorType::Match : HashColorType::Insecure;
     text = _algorithm_names[match_algorithm->id] + L" / " + match_file->name;
+    SelectHashRow(static_cast<uint32_t>(match_file - _files.GetFiles().data()), match_algorithm->id);
   } else if (!hashes.empty()) {
     color = HashColorType::Mismatch;
     text = GetString(IDS_NOMATCH);
