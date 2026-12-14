@@ -29,6 +29,12 @@ void DebugMsg(std::format_string<Args...> format, Args&&... args) {
     OutputDebugStringA(std::format(format, std::forward<Args>(args)...).c_str());
 }
 
+// Linker-defined symbol at the module's base address (HINSTANCE).
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wreserved-identifier"
+EXTERN_C IMAGE_DOS_HEADER __ImageBase;
+#pragma clang diagnostic pop
+
 namespace utl {
   inline HINSTANCE GetInstance() {
     const auto base = __builtin_assume_aligned((const char*)&__ImageBase, 0x1000);

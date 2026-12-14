@@ -47,6 +47,7 @@ target_link_libraries(OpenHashTab PRIVATE
         Version
         delayimp.lib
         ntdll.lib
+        shlwapi.lib
         winhttp.lib
         )
 

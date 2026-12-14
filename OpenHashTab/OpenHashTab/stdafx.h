@@ -15,7 +15,7 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
-// Precompiled header. Keep Windows/NT/ATL include order intact to avoid macro conflicts.
+// Precompiled header. Keep Windows/NT include order intact to avoid macro conflicts.
 
 #ifndef STRICT
 #define STRICT
@@ -37,12 +37,6 @@
 
 #define WIN32_NO_STATUS
 
-// ATL
-#define _ATL_APARTMENT_THREADED
-#define _ATL_NO_AUTOMATIC_NAMESPACE
-#define _ATL_CSTRING_EXPLICIT_CONSTRUCTORS
-#define ATL_NO_ASSERT_ON_DESTROY_NONEXISTENT_WINDOW
-
 #include "resource.h"
 
 // Windows
@@ -52,11 +46,10 @@
 
 #include <windowsx.h>
 
-#include <atlbase.h>
-#include <atlcom.h>
 #include <CommCtrl.h>
 #include <oaidl.h>
 #include <ocidl.h>
+#include <Shlwapi.h>
 #include <shobjidl.h>
 #include <winhttp.h>
 #include <WinUser.h>
@@ -87,6 +80,3 @@
 #include <utility>
 #include <variant>
 #include <vector>
-
-EXTERN_C const IID LIBID_OpenHashTabLib;
-EXTERN_C const IID CLSID_OpenHashTabShlExt;

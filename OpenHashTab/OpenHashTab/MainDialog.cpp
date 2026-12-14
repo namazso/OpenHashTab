@@ -874,7 +874,7 @@ void MainDialog::OnClipboardClicked() {
 
 void MainDialog::OnSettingsClicked() {
   DialogBoxParamW(
-    ATL::_AtlBaseModule.GetResourceInstance(),
+    utl::GetInstance(),
     MAKEINTRESOURCEW(IDD_SETTINGS),
     _hwnd,
     &wnd::DlgProcClassBinder<SettingsDialog, Settings>,
