@@ -14,6 +14,7 @@
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 
+#include "Localization.h"
 #include "MainDialog.h"
 #include "Standalone.h"
 #include "utl.h"
@@ -173,7 +174,7 @@ HRESULT STDMETHODCALLTYPE COpenHashTabShlExt::AddPages(
   if (_files_raw.empty())
     return S_OK;
 
-  const auto tab_name = utl::GetString(IDS_HASHES_TAB);
+  const auto tab_name = GetString(IDS_HASHES_TAB);
   auto paths = std::make_unique<PagePaths>(_files_raw);
 
   PROPSHEETPAGEW psp{};
@@ -181,7 +182,7 @@ HRESULT STDMETHODCALLTYPE COpenHashTabShlExt::AddPages(
   psp.dwFlags = PSP_USEREFPARENT | PSP_USETITLE | PSP_USECALLBACK;
   psp.hInstance = _AtlBaseModule.GetResourceInstance();
   psp.pszTemplate = MAKEINTRESOURCEW(IDD_OPENHASHTAB_PROPPAGE);
-  psp.pszTitle = tab_name.c_str();
+  psp.pszTitle = tab_name;
   psp.pfnDlgProc = &PropPageDlgProc;
   psp.lParam = reinterpret_cast<LPARAM>(paths.get());
   psp.pfnCallback = &PropPageCallback;
@@ -226,7 +227,7 @@ HRESULT COpenHashTabShlExt::QueryContextMenu(
     indexMenu,
     MF_BYPOSITION,
     idCmdFirst,
-    utl::GetString(IDS_HASHES_MENU).c_str()
+    GetString(IDS_HASHES_MENU)
   );
 
   return MAKE_HRESULT(SEVERITY_SUCCESS, FACILITY_NULL, 1);
@@ -269,7 +270,7 @@ HRESULT COpenHashTabShlExt::GetCommandString(
     return E_INVALIDARG;
 
   if (uType == GCS_HELPTEXTW) {
-    lstrcpynW(reinterpret_cast<LPWSTR>(pszName), utl::GetString(IDS_HASHES_HELP).c_str(), static_cast<int>(cchMax));
+    lstrcpynW(reinterpret_cast<LPWSTR>(pszName), GetString(IDS_HASHES_HELP), static_cast<int>(cchMax));
     return S_OK;
   }
 

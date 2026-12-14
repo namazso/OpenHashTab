@@ -14,6 +14,7 @@
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
+#include "Localization.h"
 
 #ifdef _DEBUG
 inline constexpr bool k_debug_build = true;
@@ -37,24 +38,9 @@ namespace utl {
   PTP_CALLBACK_ENVIRON GetCallbackEnvironment();
 
   // Shows a localized error dialog with the formatted Win32 error message.
-  void ErrorMessageBox(HWND hwnd, UINT string_id, DWORD error);
-
-  std::wstring GetString(UINT id);
-
-  // Formats a localized string resource; argument types are checked at compile time in utl.cpp.
-  template <typename... Args>
-  std::wstring FormatString(UINT id, const Args&... args) {
-    return std::vformat(GetString(id), std::make_wformat_args(args...));
-  }
-
-  // Loads a localized string with accelerator mnemonics (e.g. '&' or "(&X)") stripped.
-  std::wstring GetPlainString(UINT id);
+  void ErrorMessageBox(HWND hwnd, StringId string_id, DWORD error);
 
   std::wstring GetWindowTextString(HWND hwnd);
-
-  void SetWindowTextStringFromTable(HWND hwnd, UINT id);
-
-  long FloorIconSize(long size);
 
   DWORD SetClipboardText(HWND hwnd, std::wstring_view text);
 
@@ -90,14 +76,4 @@ namespace utl {
   void SetFontForChildren(HWND hwnd, HFONT font);
 
   int GetDPIScaledPixels(HWND hwnd, int px);
-
-  struct Version {
-    uint16_t major{};
-    uint16_t minor{};
-    uint16_t patch{};
-
-    constexpr auto operator<=>(const Version&) const = default;
-  };
-
-  Version GetLatestVersion();
 } // namespace utl

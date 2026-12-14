@@ -15,34 +15,11 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #include "Settings.h"
 
-#include "utl.h"
-
 #include <Utf8.h>
 
 static constexpr auto k_reg_path = L"Software\\OpenHashTab";
 
-// Reads a machine-wide policy DWORD from the 64-bit HKLM registry view.
-DWORD detail::GetMachineSettingDWORD(const char* name, DWORD default_value) {
-  HKEY key;
-  if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, k_reg_path, 0, KEY_QUERY_VALUE | KEY_WOW64_64KEY, &key) != ERROR_SUCCESS)
-    return default_value;
-
-  DWORD value;
-  DWORD size = sizeof(value);
-  const auto status = RegGetValueW(
-    key,
-    nullptr,
-    UTF8ToWide(name).c_str(),
-    RRF_RT_REG_DWORD,
-    nullptr,
-    &value,
-    &size
-  );
-  RegCloseKey(key);
-  return status == ERROR_SUCCESS ? value : default_value;
-}
-
-DWORD detail::GetSettingDWORD(const char* name, DWORD default_value) {
+DWORD RegistrySettingStore::Read(const char* name, DWORD default_value) {
   DWORD value;
   DWORD size = sizeof(value);
   const auto status = RegGetValueW(
@@ -57,29 +34,15 @@ DWORD detail::GetSettingDWORD(const char* name, DWORD default_value) {
   return status == ERROR_SUCCESS ? value : default_value;
 }
 
-void detail::SetSettingDWORD(const char* name, DWORD new_value) {
+void RegistrySettingStore::Write(const char* name, DWORD value) {
   RegSetKeyValueW(
     HKEY_CURRENT_USER,
     k_reg_path,
     UTF8ToWide(name).c_str(),
     REG_DWORD,
-    &new_value,
-    sizeof(new_value)
+    &value,
+    sizeof(value)
   );
-}
-
-std::wstring detail::GetSettingString(const char* name) {
-  const auto value_name = UTF8ToWide(name);
-  std::wstring value;
-  DWORD size = 0;
-  if (RegGetValueW(HKEY_CURRENT_USER, k_reg_path, value_name.c_str(), RRF_RT_REG_SZ, nullptr, nullptr, &size) == ERROR_SUCCESS) {
-    value.resize(size / sizeof(wchar_t));
-    if (RegGetValueW(HKEY_CURRENT_USER, k_reg_path, value_name.c_str(), RRF_RT_REG_SZ, nullptr, value.data(), &size) != ERROR_SUCCESS)
-      value.clear();
-    // RegGetValueW's byte count includes the null terminator.
-    value.resize(wcslen(value.c_str()));
-  }
-  return value;
 }
 
 Settings::Settings() {
@@ -88,4 +51,54 @@ Settings::Settings() {
     defaults[id] = true;
   for (const auto& algorithm : HashAlgorithm::All())
     algorithms[algorithm.id].Init(algorithm.name, defaults[algorithm.id]);
+
+  // clang-format off
+  Color(HashColorType::Unknown) = {
+    {"UnknownFgEnabled",  false}, {"UnknownFgColor",  RGB(  0,   0,   0)},
+    {"UnknownBgEnabled",  false}, {"UnknownBgColor",  RGB(255, 255, 255)},
+  };
+  Color(HashColorType::Match) = {
+    {"MatchFgEnabled",    true},  {"MatchFgColor",    RGB(255, 255, 255)},
+    {"MatchBgEnabled",    true},  {"MatchBgColor",    RGB( 45, 170,  23)},
+  };
+  Color(HashColorType::Insecure) = {
+    {"InsecureFgEnabled", true},  {"InsecureFgColor", RGB(255, 255, 255)},
+    {"InsecureBgEnabled", true},  {"InsecureBgColor", RGB(170,  82,  23)},
+  };
+  Color(HashColorType::Mismatch) = {
+    {"MismatchFgEnabled", true},  {"MismatchFgColor", RGB(255, 255, 255)},
+    {"MismatchBgEnabled", true},  {"MismatchBgColor", RGB(230,  55,  23)},
+  };
+  Color(HashColorType::Error) = {
+    {"ErrorFgEnabled",    true},  {"ErrorFgColor",    RGB(255,  55,  23)},
+    {"ErrorBgEnabled",    false}, {"ErrorBgColor",    RGB(255, 255, 255)},
+  };
+  // clang-format on
+}
+
+std::wstring GetLanguageOverride() {
+  static constexpr auto k_name = L"LanguageOverride";
+  std::wstring value;
+  DWORD size = 0;
+  if (RegGetValueW(HKEY_CURRENT_USER, k_reg_path, k_name, RRF_RT_REG_SZ, nullptr, nullptr, &size) == ERROR_SUCCESS) {
+    value.resize(size / sizeof(wchar_t));
+    if (RegGetValueW(HKEY_CURRENT_USER, k_reg_path, k_name, RRF_RT_REG_SZ, nullptr, value.data(), &size) != ERROR_SUCCESS)
+      value.clear();
+    // RegGetValueW's byte count includes the null terminator.
+    value.resize(wcslen(value.c_str()));
+  }
+  return value;
+}
+
+bool IsVirusTotalDisabledByPolicy() {
+  // Always read the 64-bit registry view for machine policy.
+  HKEY key;
+  if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, k_reg_path, 0, KEY_QUERY_VALUE | KEY_WOW64_64KEY, &key) != ERROR_SUCCESS)
+    return false;
+
+  DWORD value = 0;
+  DWORD size = sizeof(value);
+  const auto status = RegGetValueW(key, nullptr, L"ForceDisableVT", RRF_RT_REG_DWORD, nullptr, &value, &size);
+  RegCloseKey(key);
+  return status == ERROR_SUCCESS && value != 0;
 }

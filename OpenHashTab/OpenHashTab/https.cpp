@@ -15,6 +15,7 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #include "https.h"
 
+#include "Localization.h"
 #include "utl.h"
 
 #include <Utf8.h>
@@ -63,8 +64,8 @@ namespace {
     return reply.size() > k_max_size ? std::format("{}...", reply.substr(0, k_max_size)) : std::string{reply};
   }
 
-  std::runtime_error UserError(UINT string_id, std::wstring_view details) {
-    return std::runtime_error{WideToUTF8(std::format(L"{}\r\n\r\n{}", utl::GetString(string_id), details))};
+  std::runtime_error UserError(StringId string_id, std::wstring_view details) {
+    return std::runtime_error{WideToUTF8(std::format(L"{}\r\n\r\n{}", GetString(string_id), details))};
   }
 
   // Throws a user-facing error from GetLastError(); location identifies which WinHTTP step failed.

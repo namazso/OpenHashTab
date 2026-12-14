@@ -15,7 +15,7 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
-#include "hash_colors.h"
+#include "updatecheck.h"
 #include "wnd.h"
 
 struct Settings;
@@ -36,12 +36,10 @@ class SettingsDialog {
 
   MAKE_IDC_MEMBER(_hwnd, PROJECT_NAME);
 
-  HWND _samples[std::size(HASH_COLOR_SETTING_MAP)]{};
-
   Settings* _settings;
   utl::UniqueFont _font{utl::GetDPIScaledFont()};
   bool _done_setup = false;
-  std::future<utl::Version> _latest_version{};
+  std::future<Version> _latest_version{};
 
   void UpdateCheckboxAvailability();
   void UpdateColorItems();
@@ -49,10 +47,7 @@ class SettingsDialog {
 public:
   SettingsDialog(HWND handle, void* settings)
       : _hwnd(handle)
-      , _settings((Settings*)settings) {
-    for (auto&& [sample, entry] : std::views::zip(_samples, HASH_COLOR_SETTING_MAP))
-      sample = GetDlgItem(_hwnd, entry.settings_dlg_sample);
-  }
+      , _settings((Settings*)settings) {}
 
   INT_PTR DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam);
 };

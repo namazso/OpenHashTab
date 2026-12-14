@@ -16,25 +16,34 @@
 #pragma once
 #include <HashAlgorithm.h>
 
-namespace detail {
-  DWORD GetMachineSettingDWORD(const char* name, DWORD default_value);
-  DWORD GetSettingDWORD(const char* name, DWORD default_value);
-  void SetSettingDWORD(const char* name, DWORD new_value);
-  // Empty if the value does not exist or is not a string.
-  std::wstring GetSettingString(const char* name);
-}
+enum class HashColorType : uint8_t {
+  Error,
+  Match,
+  Insecure,
+  Mismatch,
+  Unknown
+};
+
+inline constexpr size_t k_hash_color_types = std::to_underlying(HashColorType::Unknown) + 1;
+
+// Registry I/O helper for RegistrySetting (HKCU\Software\OpenHashTab).
+class RegistrySettingStore {
+protected:
+  static DWORD Read(const char* name, DWORD default_value);
+  static void Write(const char* name, DWORD value);
+};
 
 // Registry-backed integer/bool setting stored as a HKCU REG_DWORD.
 template <typename T>
   requires std::integral<T> && (sizeof(T) <= sizeof(DWORD))
-class RegistrySetting {
+class RegistrySetting : RegistrySettingStore {
   const char* _key{};
   T _value{};
 
   // Any non-zero REG_DWORD value converts to true for bool settings.
-  void Load(T default_value) { _value = static_cast<T>(detail::GetSettingDWORD(_key, static_cast<DWORD>(default_value))); }
+  void Load(T default_value) { _value = static_cast<T>(Read(_key, static_cast<DWORD>(default_value))); }
 
-  void Store() { detail::SetSettingDWORD(_key, static_cast<DWORD>(_value)); }
+  void Store() { Write(_key, static_cast<DWORD>(_value)); }
 
 public:
   constexpr RegistrySetting() = default;
@@ -57,6 +66,13 @@ public:
     _value = v;
     Store();
   }
+};
+
+struct ColorSetting {
+  RegistrySetting<bool> fg_enabled;
+  RegistrySetting<COLORREF> fg_color;
+  RegistrySetting<bool> bg_enabled;
+  RegistrySetting<COLORREF> bg_color;
 };
 
 struct Settings {
@@ -83,35 +99,21 @@ struct Settings {
   RegistrySetting<bool> hash_sumfile_too{"HashSumfileToo", false};
   RegistrySetting<bool> sumfile_algorithm_only{"SumfileAlgorithmOnly", true};
 
-  // Row color settings. Defaults:
-  //   Unknown  - system colors
-  //   Match    - green bg, white text (matching secure algorithm)
-  //   Mismatch - red bg, white text (all algorithms)
-  //   Insecure - orange bg, white text (matching insecure algorithm)
+  // Indexed by HashColorType. Defaults:
+  //   Unknown  - system colors (no expected hash)
+  //   Match    - green bg, white text (matched secure algorithm)
+  //   Insecure - orange bg, white text (matched insecure algorithm)
+  //   Mismatch - red bg, white text (mismatched file)
   //   Error    - system bg, red text
+  std::array<ColorSetting, k_hash_color_types> colors;
 
-  RegistrySetting<bool> unknown_fg_enabled{"UnknownFgEnabled", false};
-  RegistrySetting<COLORREF> unknown_fg_color{"UnknownFgColor", RGB(0, 0, 0)};
-  RegistrySetting<bool> unknown_bg_enabled{"UnknownBgEnabled", false};
-  RegistrySetting<COLORREF> unknown_bg_color{"UnknownBgColor", RGB(255, 255, 255)};
+  [[nodiscard]] ColorSetting& Color(HashColorType type) { return colors[std::to_underlying(type)]; }
 
-  RegistrySetting<bool> match_fg_enabled{"MatchFgEnabled", true};
-  RegistrySetting<COLORREF> match_fg_color{"MatchFgColor", RGB(255, 255, 255)};
-  RegistrySetting<bool> match_bg_enabled{"MatchBgEnabled", true};
-  RegistrySetting<COLORREF> match_bg_color{"MatchBgColor", RGB(45, 170, 23)};
-
-  RegistrySetting<bool> mismatch_fg_enabled{"MismatchFgEnabled", true};
-  RegistrySetting<COLORREF> mismatch_fg_color{"MismatchFgColor", RGB(255, 255, 255)};
-  RegistrySetting<bool> mismatch_bg_enabled{"MismatchBgEnabled", true};
-  RegistrySetting<COLORREF> mismatch_bg_color{"MismatchBgColor", RGB(230, 55, 23)};
-
-  RegistrySetting<bool> insecure_fg_enabled{"InsecureFgEnabled", true};
-  RegistrySetting<COLORREF> insecure_fg_color{"InsecureFgColor", RGB(255, 255, 255)};
-  RegistrySetting<bool> insecure_bg_enabled{"InsecureBgEnabled", true};
-  RegistrySetting<COLORREF> insecure_bg_color{"InsecureBgColor", RGB(170, 82, 23)};
-
-  RegistrySetting<bool> error_fg_enabled{"ErrorFgEnabled", true};
-  RegistrySetting<COLORREF> error_fg_color{"ErrorFgColor", RGB(255, 55, 23)};
-  RegistrySetting<bool> error_bg_enabled{"ErrorBgEnabled", false};
-  RegistrySetting<COLORREF> error_bg_color{"ErrorBgColor", RGB(255, 255, 255)};
+  [[nodiscard]] const ColorSetting& Color(HashColorType type) const { return colors[std::to_underlying(type)]; }
 };
+
+// Reads HKCU\Software\OpenHashTab\LanguageOverride, or empty if unset.
+std::wstring GetLanguageOverride();
+
+// Checks HKLM\Software\OpenHashTab\ForceDisableVT.
+bool IsVirusTotalDisabledByPolicy();

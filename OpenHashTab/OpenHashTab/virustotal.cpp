@@ -16,6 +16,7 @@
 #include "virustotal.h"
 
 #include "https.h"
+#include "Localization.h"
 #include "Settings.h"
 #include "utl.h"
 #include "virustotal_api.h"
@@ -28,8 +29,8 @@ bool vt::CheckForToS(Settings& settings, HWND hwnd) {
   if (!settings.virustotal_tos) {
     const auto answer = MessageBoxW(
       hwnd,
-      utl::GetString(IDS_VT_TOS).c_str(),
-      utl::GetString(IDS_VT_TOS_TITLE).c_str(),
+      GetString(IDS_VT_TOS),
+      GetString(IDS_VT_TOS_TITLE),
       MB_YESNO
     );
 

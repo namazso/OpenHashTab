@@ -15,6 +15,7 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #include "SettingsDialog.h"
 
+#include "Localization.h"
 #include "Settings.h"
 #include "utl.h"
 #include "Version.h"
@@ -24,7 +25,7 @@
 struct SettingCheckbox {
   RegistrySetting<bool> Settings::* setting;
   int control_id;
-  UINT string_id;
+  StringId string_id;
 };
 
 #define CTLSTR(name) IDC_CHECK_##name, IDS_##name
@@ -54,7 +55,31 @@ static constexpr SettingCheckbox s_boxes[] =
 
 #undef CTLSTR
 
-static constexpr utl::Version k_current_version{OHT_VERSION_MAJOR, OHT_VERSION_MINOR, OHT_VERSION_PATCH};
+struct ColorControls {
+  HashColorType type;
+  int group;
+  int fg_check;
+  int fg_button;
+  int bg_check;
+  int bg_button;
+  int sample;
+  StringId group_name;
+};
+
+#define COLOR_CONTROLS(type, name) \
+  {type, IDC_##name##_GROUP, IDC_##name##_FG_CHECK, IDC_##name##_FG_BTN, IDC_##name##_BG_CHECK, IDC_##name##_BG_BTN, IDC_##name##_SAMPLE, IDS_##name##_GROUP}
+
+static constexpr ColorControls s_colors[] = {
+  COLOR_CONTROLS(HashColorType::Unknown, UNKNOWN),
+  COLOR_CONTROLS(HashColorType::Match, MATCH),
+  COLOR_CONTROLS(HashColorType::Mismatch, MISMATCH),
+  COLOR_CONTROLS(HashColorType::Insecure, INSECURE),
+  COLOR_CONTROLS(HashColorType::Error, ERROR),
+};
+
+#undef COLOR_CONTROLS
+
+static constexpr Version k_current_version{OHT_VERSION_MAJOR, OHT_VERSION_MINOR, OHT_VERSION_PATCH};
 
 static bool DoColorButton(HWND owner, RegistrySetting<COLORREF>& setting) {
   static COLORREF defcolors[16] = {
@@ -103,12 +128,13 @@ void SettingsDialog::UpdateCheckboxAvailability() {
 }
 
 void SettingsDialog::UpdateColorItems() {
-  for (const auto& e : HASH_COLOR_SETTING_MAP) {
-    Button_SetCheck(GetDlgItem(_hwnd, e.settings_dlg_fg_check), _settings->*e.fg_enabled ? BST_CHECKED : 0);
-    Button_SetCheck(GetDlgItem(_hwnd, e.settings_dlg_bg_check), _settings->*e.bg_enabled ? BST_CHECKED : 0);
-    SetWindowTextW(GetDlgItem(_hwnd, e.settings_dlg_fg_btn), FormatColor((_settings->*e.fg_color).Get()).c_str());
-    SetWindowTextW(GetDlgItem(_hwnd, e.settings_dlg_bg_btn), FormatColor((_settings->*e.bg_color).Get()).c_str());
-    RedrawWindow(GetDlgItem(_hwnd, e.settings_dlg_sample), nullptr, nullptr, RDW_INVALIDATE);
+  for (const auto& e : s_colors) {
+    const auto& color = _settings->Color(e.type);
+    Button_SetCheck(GetDlgItem(_hwnd, e.fg_check), color.fg_enabled ? BST_CHECKED : 0);
+    Button_SetCheck(GetDlgItem(_hwnd, e.bg_check), color.bg_enabled ? BST_CHECKED : 0);
+    SetWindowTextW(GetDlgItem(_hwnd, e.fg_button), FormatColor(color.fg_color).c_str());
+    SetWindowTextW(GetDlgItem(_hwnd, e.bg_button), FormatColor(color.bg_color).c_str());
+    RedrawWindow(GetDlgItem(_hwnd, e.sample), nullptr, nullptr, RDW_INVALIDATE);
   }
 }
 
@@ -121,18 +147,13 @@ INT_PTR SettingsDialog::DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam) {
 
     SetWindowTextW(_hwnd_PROJECT_NAME, L"OpenHashTab " OHT_VERSION);
 
-    utl::SetWindowTextStringFromTable(_hwnd, IDS_SETTINGS_TITLE);
-    utl::SetWindowTextStringFromTable(_hwnd_BUTTON_CHECK_FOR_UPDATES, IDS_UPDATE_CHECK);
+    SetWindowTextW(_hwnd, GetString(IDS_SETTINGS_TITLE));
+    SetWindowTextW(_hwnd_BUTTON_CHECK_FOR_UPDATES, GetString(IDS_UPDATE_CHECK));
 
-    const auto fg_text = utl::GetString(IDS_FOREGROUND);
-    const auto bg_text = utl::GetString(IDS_BACKGROUND);
-
-    for (const auto& e : HASH_COLOR_SETTING_MAP) {
-      const auto wnd = GetDlgItem(_hwnd, e.settings_dlg_group);
-      const auto str = utl::GetString(e.settings_dlg_group_str);
-      SetWindowTextW(wnd, str.c_str());
-      SetWindowTextW(GetDlgItem(_hwnd, e.settings_dlg_fg_check), fg_text.c_str());
-      SetWindowTextW(GetDlgItem(_hwnd, e.settings_dlg_bg_check), bg_text.c_str());
+    for (const auto& e : s_colors) {
+      SetWindowTextW(GetDlgItem(_hwnd, e.group), GetString(e.group_name));
+      SetWindowTextW(GetDlgItem(_hwnd, e.fg_check), GetString(IDS_FOREGROUND));
+      SetWindowTextW(GetDlgItem(_hwnd, e.bg_check), GetString(IDS_BACKGROUND));
     }
 
     UpdateColorItems();
@@ -163,7 +184,7 @@ INT_PTR SettingsDialog::DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam) {
     for (const auto& ctl : s_boxes) {
       const auto ctl_hwnd = GetDlgItem(_hwnd, ctl.control_id);
       Button_SetCheck(ctl_hwnd, _settings->*ctl.setting);
-      SetWindowTextW(ctl_hwnd, utl::GetString(ctl.string_id).c_str());
+      SetWindowTextW(ctl_hwnd, GetString(ctl.string_id));
     }
 
     UpdateCheckboxAvailability();
@@ -181,16 +202,16 @@ INT_PTR SettingsDialog::DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam) {
     }
     if (code == BN_CLICKED && id == IDC_BUTTON_CHECK_FOR_UPDATES) {
       // Unversioned dev builds have version 0.0.0.
-      if constexpr (k_current_version == utl::Version{}) {
+      if constexpr (k_current_version == Version{}) {
         MessageBoxW(
           _hwnd,
-          utl::GetString(IDS_UPDATE_DEV_BUILD).c_str(),
-          utl::GetString(IDS_ERROR).c_str(),
+          GetString(IDS_UPDATE_DEV_BUILD),
+          GetString(IDS_ERROR),
           MB_OK | MB_ICONERROR
         );
       } else {
         Button_Enable(_hwnd_BUTTON_CHECK_FOR_UPDATES, false);
-        _latest_version = wnd::RunInBackground(_hwnd, wnd::WM_APP_UPDATE_CHECK_FINISHED, &utl::GetLatestVersion);
+        _latest_version = wnd::RunInBackground(_hwnd, wnd::WM_APP_UPDATE_CHECK_FINISHED, &GetLatestVersion);
       }
       break;
     }
@@ -201,16 +222,17 @@ INT_PTR SettingsDialog::DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam) {
 
       UpdateCheckboxAvailability();
 
-      for (const auto& e : HASH_COLOR_SETTING_MAP) {
+      for (const auto& e : s_colors) {
+        auto& color = _settings->Color(e.type);
         bool changed = true;
-        if (id == e.settings_dlg_fg_check)
-          (_settings->*e.fg_enabled).Set(BST_CHECKED == Button_GetCheck(GetDlgItem(_hwnd, e.settings_dlg_fg_check)));
-        else if (id == e.settings_dlg_bg_check)
-          (_settings->*e.bg_enabled).Set(BST_CHECKED == Button_GetCheck(GetDlgItem(_hwnd, e.settings_dlg_bg_check)));
-        else if (id == e.settings_dlg_fg_btn)
-          changed = DoColorButton(_hwnd, _settings->*e.fg_color);
-        else if (id == e.settings_dlg_bg_btn)
-          changed = DoColorButton(_hwnd, _settings->*e.bg_color);
+        if (id == e.fg_check)
+          color.fg_enabled.Set(BST_CHECKED == Button_GetCheck(GetDlgItem(_hwnd, e.fg_check)));
+        else if (id == e.bg_check)
+          color.bg_enabled.Set(BST_CHECKED == Button_GetCheck(GetDlgItem(_hwnd, e.bg_check)));
+        else if (id == e.fg_button)
+          changed = DoColorButton(_hwnd, color.fg_color);
+        else if (id == e.bg_button)
+          changed = DoColorButton(_hwnd, color.bg_color);
         else
           changed = false;
 
@@ -258,14 +280,14 @@ INT_PTR SettingsDialog::DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam) {
         if (const auto v = _latest_version.get(); v > k_current_version)
           MessageBoxW(
             _hwnd,
-            utl::FormatString(IDS_UPDATE_AVAILABLE, v.major, v.minor, v.patch).c_str(),
+            FormatString(IDS_UPDATE_AVAILABLE, v.major, v.minor, v.patch).c_str(),
             L"OpenHashTab",
             MB_OK | MB_ICONINFORMATION
           );
         else
           MessageBoxW(
             _hwnd,
-            utl::GetString(IDS_UPDATE_NEWEST).c_str(),
+            GetString(IDS_UPDATE_NEWEST),
             L"OpenHashTab",
             MB_OK
           );
@@ -273,7 +295,7 @@ INT_PTR SettingsDialog::DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam) {
         MessageBoxW(
           _hwnd,
           UTF8ToWide(e.what()).c_str(),
-          utl::GetString(IDS_ERROR).c_str(),
+          GetString(IDS_ERROR),
           MB_ICONERROR | MB_OK
         );
       }
@@ -281,20 +303,12 @@ INT_PTR SettingsDialog::DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam) {
     break;
 
   case WM_CTLCOLORSTATIC:
-    for (const auto [e, sample] : std::views::zip(HASH_COLOR_SETTING_MAP, _samples)) {
-      if ((HWND)lParam == sample) {
+    for (const auto& e : s_colors) {
+      if (GetDlgCtrlID((HWND)lParam) == e.sample) {
+        const auto& color = _settings->Color(e.type);
         auto hdc = (HDC)wParam;
-
-        if (_settings->*e.fg_enabled)
-          SetTextColor(hdc, _settings->*e.fg_color);
-        else
-          SetTextColor(hdc, GetSysColor(COLOR_WINDOWTEXT));
-
-        if (_settings->*e.bg_enabled)
-          SetBkColor(hdc, _settings->*e.bg_color);
-        else
-          SetBkColor(hdc, GetSysColor(COLOR_WINDOW));
-
+        SetTextColor(hdc, color.fg_enabled ? color.fg_color : GetSysColor(COLOR_WINDOWTEXT));
+        SetBkColor(hdc, color.bg_enabled ? color.bg_color : GetSysColor(COLOR_WINDOW));
         return (INT_PTR)GetSysColorBrush(COLOR_WINDOW);
       }
     }

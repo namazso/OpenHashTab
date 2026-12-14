@@ -14,7 +14,6 @@
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
-#include "hash_colors.h"
 #include "Settings.h"
 #include "utl.h"
 #include "virustotal.h"
@@ -91,7 +90,6 @@ class MainDialog {
   // Keyed by file index.
   std::unordered_map<uint32_t, VirusTotalCells> _vt_cells;
   const std::array<std::wstring, HashAlgorithm::k_count> _algorithm_names{AlgorithmNames()};
-  const std::wstring _error_label{utl::GetString(IDS_ERROR)};
 
   ColIndex _last_sort_col = ColIndex_Filename;
   bool _last_sort_asc = true;

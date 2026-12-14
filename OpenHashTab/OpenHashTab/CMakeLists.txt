@@ -15,6 +15,7 @@
 # along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 
 add_library(OpenHashTab SHARED
+        Localization.cpp
         MainDialog.cpp
         OpenHashTab.cpp
         Settings.cpp

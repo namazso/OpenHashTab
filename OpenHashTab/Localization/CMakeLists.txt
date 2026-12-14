@@ -43,10 +43,12 @@ string(JSON KEY_COUNT LENGTH "${STRINGS_JSON}")
 math(EXPR KEY_MAX "${KEY_COUNT} - 1")
 
 set(LOCALES "${DEFAULT_LOCALE}")
+set(STRING_IDS "")
 
 foreach (KEY_IDX RANGE ${KEY_MAX})
     string(JSON KEY MEMBER "${STRINGS_JSON}" ${KEY_IDX})
     string(JSON STRINGS GET "${STRINGS_JSON}" "${KEY}" strings)
+    string(APPEND STRING_IDS "  IDS_${KEY},\n")
 
     string(JSON DEFAULT_VALUE ERROR_VARIABLE VALUE_ERROR GET "${STRINGS}" "${DEFAULT_LOCALE}")
     if ((NOT "${VALUE_ERROR}" STREQUAL "NOTFOUND") OR ("${DEFAULT_VALUE}" STREQUAL ""))
@@ -79,7 +81,8 @@ set(LOCALE_TABLE "")
 
 foreach (LOCALE ${LOCALES})
     string(MAKE_C_IDENTIFIER "${LOCALE}" IDENTIFIER)
-    string(APPEND LOCALE_INCLUDE_CONTENT "static constexpr const wchar_t* strings_${IDENTIFIER}(UINT id) {\n  switch (id) {\n${CASES_${LOCALE}}  default:\n    return nullptr;\n  }\n}\n\n")
+    # Cast to unsigned so compilers don't warn on missing enum cases.
+    string(APPEND LOCALE_INCLUDE_CONTENT "static constexpr const wchar_t* strings_${IDENTIFIER}(StringId id) {\n  switch (static_cast<unsigned>(id)) {\n${CASES_${LOCALE}}  default:\n    return nullptr;\n  }\n}\n\n")
     string(APPEND LOCALE_TABLE "  {L\"${LOCALE}\", strings_${IDENTIFIER}},\n")
 endforeach ()
 
@@ -88,6 +91,9 @@ string(APPEND LOCALE_INCLUDE_CONTENT "static constexpr Locale k_locales[] = {\n$
 set(LOCALE_INCLUDE_DIR "${CMAKE_CURRENT_BINARY_DIR}/locale")
 
 file(CONFIGURE OUTPUT "${LOCALE_INCLUDE_DIR}/Localization.inc" CONTENT "${LOCALE_INCLUDE_CONTENT}" @ONLY)
+
+# Generate StringId enum from the keys in strings.json.
+file(CONFIGURE OUTPUT "${LOCALE_INCLUDE_DIR}/StringIds.h" CONTENT "#pragma once\n\nenum StringId : unsigned {\n${STRING_IDS}};\n" @ONLY)
 
 add_library(Localization INTERFACE)
 

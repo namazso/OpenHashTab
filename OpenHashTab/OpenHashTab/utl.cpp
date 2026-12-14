@@ -15,79 +15,7 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #include "utl.h"
 
-#include "Settings.h"
-
-namespace {
-  struct Locale {
-    // Windows BCP-47 tag (e.g. "en-US" or "en").
-    const wchar_t* name;
-    // Returns nullptr if the string is missing in this locale.
-    const wchar_t* (*string)(UINT id);
-  };
-
-// Generated from ../Localization/strings.json; k_locales[0] is English (complete fallback).
-#include <Localization.inc>
-
-  using LocaleList = std::array<const Locale*, std::size(k_locales)>;
-
-  // Fails compilation if any translation's format string doesn't match Args.
-  template <typename... Args>
-  consteval bool IsFormatStringFor(UINT id) {
-    for (const auto& locale : k_locales)
-      if (const auto text = locale.string(id))
-        (void)std::wformat_string<Args...>{text};
-    return true;
-  }
-
-  // Validate all format strings passed to utl::FormatString across every locale.
-  static_assert(IsFormatStringFor<std::wstring, unsigned>(IDS_SUMMARY_LINE));
-  static_assert(IsFormatStringFor<uint16_t, uint16_t, uint16_t>(IDS_UPDATE_AVAILABLE));
-} // namespace
-
-static std::vector<std::wstring> PreferredLanguages() {
-  std::vector<std::wstring> languages;
-
-  // Walk parent locales for LanguageOverride just like MUI does, guarding against custom-locale cycles.
-  auto name = detail::GetSettingString("LanguageOverride");
-  while (!name.empty() && !std::ranges::contains(languages, name)) {
-    languages.push_back(name);
-    wchar_t parent[LOCALE_NAME_MAX_LENGTH];
-    if (!GetLocaleInfoEx(name.c_str(), LOCALE_SPARENT, parent, static_cast<int>(std::size(parent))))
-      break;
-    name = parent;
-  }
-
-  // Match the Windows resource loader's full fallback chain, including neutral languages.
-  constexpr DWORD flags = MUI_LANGUAGE_NAME | MUI_MERGE_USER_FALLBACK | MUI_MERGE_SYSTEM_FALLBACK;
-  ULONG count = 0;
-  ULONG size = 0;
-  if (GetThreadPreferredUILanguages(flags, &count, nullptr, &size)) {
-    std::wstring buffer(size, L'\0');
-    if (GetThreadPreferredUILanguages(flags, &count, buffer.data(), &size))
-      for (auto language = buffer.c_str(); *language; language += wcslen(language) + 1)
-        languages.emplace_back(language);
-  }
-
-  return languages;
-}
-
-// Build the fallback locale list in preference order, ending with English.
-static LocaleList PickLocales() {
-  LocaleList picked{};
-  auto end = picked.begin();
-  const auto pick = [&](const Locale& locale) {
-    if (!std::ranges::contains(picked.begin(), end, &locale))
-      *end++ = &locale;
-  };
-
-  for (const auto& language : PreferredLanguages())
-    for (const auto& locale : k_locales)
-      if (_wcsicmp(language.c_str(), locale.name) == 0)
-        pick(locale);
-  pick(k_locales[0]);
-
-  return picked;
-}
+#include "Localization.h"
 
 // Pin this DLL while threadpool callbacks run so COM doesn't unload it underneath them.
 PTP_CALLBACK_ENVIRON utl::GetCallbackEnvironment() {
@@ -100,26 +28,9 @@ PTP_CALLBACK_ENVIRON utl::GetCallbackEnvironment() {
   return &environment;
 }
 
-void utl::ErrorMessageBox(HWND hwnd, UINT string_id, DWORD error) {
+void utl::ErrorMessageBox(HWND hwnd, StringId string_id, DWORD error) {
   const auto text = std::format(L"{}\r\n\r\n{} (0x{:08X})", GetString(string_id), ErrorToString(error), error);
-  MessageBoxW(hwnd, text.c_str(), GetString(IDS_ERROR).c_str(), MB_ICONERROR | MB_OK);
-}
-
-std::wstring utl::GetString(UINT id) {
-  static const auto locales = PickLocales();
-  for (const auto locale : locales)
-    if (locale)
-      if (const auto text = locale->string(id))
-        return text;
-  return {};
-}
-
-std::wstring utl::GetPlainString(UINT id) {
-  auto text = GetString(id);
-  // Strips both '&' markers and East Asian "(&X)" access-key suffixes.
-  SHStripMneumonicW(text.data());
-  text.resize(wcslen(text.c_str()));
-  return text;
+  MessageBoxW(hwnd, text.c_str(), GetString(IDS_ERROR), MB_ICONERROR | MB_OK);
 }
 
 std::wstring utl::GetWindowTextString(HWND hwnd) {
@@ -136,11 +47,7 @@ std::wstring utl::GetWindowTextString(HWND hwnd) {
   return text;
 }
 
-void utl::SetWindowTextStringFromTable(HWND hwnd, UINT id) {
-  SetWindowTextW(hwnd, utl::GetString(id).c_str());
-}
-
-long utl::FloorIconSize(long size) {
+static long FloorIconSize(long size) {
   static constexpr long icon_sizes[] = {256, 192, 128, 96, 64, 48, 40, 32, 24, 16};
   for (auto v : icon_sizes)
     if (size >= v) {

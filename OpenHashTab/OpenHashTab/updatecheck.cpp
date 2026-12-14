@@ -13,17 +13,17 @@
 //
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
-#include "utl.h"
+#include "updatecheck.h"
 
 #include "https.h"
 
 #include <Json.h>
 
 // Parses a release tag like "v1.2.3" (ignoring any suffix after the patch number).
-static std::optional<utl::Version> ParseVersion(std::string_view tag) {
+static std::optional<Version> ParseVersion(std::string_view tag) {
   if (tag.starts_with('v'))
     tag.remove_prefix(1);
-  utl::Version version;
+  Version version;
   auto next = tag.data();
   const auto end = tag.data() + tag.size();
   for (const auto part : {&version.major, &version.minor, &version.patch}) {
@@ -37,7 +37,7 @@ static std::optional<utl::Version> ParseVersion(std::string_view tag) {
   return version;
 }
 
-utl::Version utl::GetLatestVersion() {
+Version GetLatestVersion() {
   const auto reply = DoHTTPS({
     .user_agent = L"OpenHashTab_Update_Checker",
     .server_name = L"api.github.com",
@@ -47,7 +47,7 @@ utl::Version utl::GetLatestVersion() {
     .body = {},
   });
 
-  std::optional<utl::Version> version;
+  std::optional<Version> version;
   const auto shape = sj::object(
     sj::member<"tag_name">(sj::string([&](std::string_view tag) { version = ParseVersion(tag); }))
   );

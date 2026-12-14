@@ -15,7 +15,7 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #include "MainDialog.h"
 
-#include "hash_colors.h"
+#include "Localization.h"
 #include "Settings.h"
 #include "SettingsDialog.h"
 #include "utl.h"
@@ -28,17 +28,12 @@
 #include <Utf8.h>
 
 static bool ColorLine(const Settings& settings, LPNMLVCUSTOMDRAW plvcd, HashColorType type) {
-  auto& entry = HASH_COLOR_SETTING_MAP[std::to_underlying(type)];
-  bool was_set = false;
-  if (settings.*entry.fg_enabled) {
-    was_set = true;
-    plvcd->clrText = settings.*entry.fg_color;
-  }
-  if (settings.*entry.bg_enabled) {
-    was_set = true;
-    plvcd->clrTextBk = settings.*entry.bg_color;
-  }
-  return was_set;
+  const auto& color = settings.Color(type);
+  if (color.fg_enabled)
+    plvcd->clrText = color.fg_color;
+  if (color.bg_enabled)
+    plvcd->clrTextBk = color.bg_color;
+  return color.fg_enabled || color.bg_enabled;
 }
 
 static HashColorType HashColorTypeForFile(const FileList::File& file, HashAlgorithm::Id algorithm) {
@@ -166,7 +161,7 @@ std::wstring_view MainDialog::RowLabel(const Row& row) const {
   case Row::Kind::Hash:
     return _algorithm_names[row.algorithm];
   case Row::Kind::Error:
-    return _error_label;
+    return GetString(IDS_ERROR);
   case Row::Kind::VirusTotal:
     return _vt_cells.at(row.file).label;
   }
@@ -298,14 +293,14 @@ void MainDialog::ListPopupMenu(POINT pt) {
   MapWindowPoints(list, HWND_DESKTOP, &pt, 1);
   const auto menu = CreatePopupMenu();
 
-  static constexpr std::pair<UINT, UINT> k_commands[] = {
+  static constexpr std::pair<UINT, StringId> k_commands[] = {
     {IDM_COPY_HASH, IDS_COPY_HASH},
     {IDM_COPY_LINE, IDS_COPY_LINE},
     {IDM_COPY_NAME, IDS_COPY_NAME},
     { IDM_COPY_ALL,  IDS_COPY_ALL},
   };
   for (const auto [command, string_id] : k_commands)
-    AppendMenuW(menu, MF_STRING, command, utl::GetString(string_id).c_str());
+    AppendMenuW(menu, MF_STRING, command, GetString(string_id));
 
   const auto selection = (int)TrackPopupMenuEx(
     menu,
@@ -387,7 +382,7 @@ std::vector<std::vector<uint8_t>> MainDialog::FindHashes(std::wstring_view text,
 void MainDialog::CopyToClipboard(std::wstring_view text) {
   const auto error = utl::SetClipboardText(_hwnd, text);
   if (error == ERROR_SUCCESS)
-    SetTempStatus(utl::GetString(IDS_COPIED).c_str(), 1000);
+    SetTempStatus(GetString(IDS_COPIED), 1000);
   else
     utl::ErrorMessageBox(_hwnd, IDS_COPY_FAILED, error);
 }
@@ -402,10 +397,8 @@ void MainDialog::UpdateDefaultStatus(bool force_reset) {
   if (force_reset)
     _temporary_status = false;
 
-  if (!_temporary_status) {
-    const UINT msg = _files.IsFinished() ? IDS_DONE : IDS_PROCESSING;
-    SetWindowTextW(_hwnd_STATIC_PROCESSING, utl::GetString(msg).c_str());
-  }
+  if (!_temporary_status)
+    SetWindowTextW(_hwnd_STATIC_PROCESSING, GetString(_files.IsFinished() ? IDS_DONE : IDS_PROCESSING));
 }
 
 LRESULT CALLBACK MainDialog::HashEditSubclassProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam, UINT_PTR id, DWORD_PTR ref) {
@@ -465,22 +458,22 @@ INT_PTR MainDialog::OnInitDialog(UINT, WPARAM, LPARAM) {
   _settings_icon = utl::SetIconButton(_hwnd_BUTTON_SETTINGS, IDI_ICON_COG);
 
   // Icon-only buttons still get text for screen readers.
-  utl::SetWindowTextStringFromTable(_hwnd_BUTTON_SUMMARY, IDS_SUMMARY_BTN);
-  utl::SetWindowTextStringFromTable(_hwnd_BUTTON_VT, IDS_VT_BTN);
-  utl::SetWindowTextStringFromTable(_hwnd_BUTTON_SETTINGS, IDS_SETTINGS_BTN);
+  SetWindowTextW(_hwnd_BUTTON_SUMMARY, GetString(IDS_SUMMARY_BTN));
+  SetWindowTextW(_hwnd_BUTTON_VT, GetString(IDS_VT_BTN));
+  SetWindowTextW(_hwnd_BUTTON_SETTINGS, GetString(IDS_SETTINGS_BTN));
 
-  utl::SetWindowTextStringFromTable(_hwnd_STATIC_CHECK_AGAINST, IDS_CHECK_AGAINST);
-  utl::SetWindowTextStringFromTable(_hwnd_STATIC_EXPORT_TO, IDS_EXPORT_TO);
-  utl::SetWindowTextStringFromTable(_hwnd_BUTTON_EXPORT, IDS_EXPORT_BTN);
-  utl::SetWindowTextStringFromTable(_hwnd_STATIC_PROCESSING, IDS_PROCESSING);
-  utl::SetWindowTextStringFromTable(_hwnd_BUTTON_CLIPBOARD, IDS_EXPORT_COPY);
-  utl::SetWindowTextStringFromTable(_hwnd_BUTTON_CANCEL, IDS_STOP);
+  SetWindowTextW(_hwnd_STATIC_CHECK_AGAINST, GetString(IDS_CHECK_AGAINST));
+  SetWindowTextW(_hwnd_STATIC_EXPORT_TO, GetString(IDS_EXPORT_TO));
+  SetWindowTextW(_hwnd_BUTTON_EXPORT, GetString(IDS_EXPORT_BTN));
+  SetWindowTextW(_hwnd_STATIC_PROCESSING, GetString(IDS_PROCESSING));
+  SetWindowTextW(_hwnd_BUTTON_CLIPBOARD, GetString(IDS_EXPORT_COPY));
+  SetWindowTextW(_hwnd_BUTTON_CANCEL, GetString(IDS_STOP));
 
   SendMessageW(_hwnd_HASH_LIST, LVM_SETTEXTBKCOLOR, 0, static_cast<LPARAM>(CLR_NONE));
   SendMessageW(_hwnd_HASH_LIST, LVM_SETEXTENDEDLISTVIEWSTYLE, 0, LVS_EX_FULLROWSELECT);
 
-  const auto insert_column = [this](ColIndex index, UINT name_id, int width) {
-    auto name = utl::GetString(name_id);
+  const auto insert_column = [this](ColIndex index, StringId name_id, int width) {
+    std::wstring name{GetString(name_id)};
     LVCOLUMNW col{};
     col.mask = LVCF_FMT | LVCF_WIDTH | LVCF_TEXT;
     col.fmt = LVCFMT_LEFT;
@@ -524,7 +517,7 @@ void MainDialog::AllFilesFinished() {
   ComboBox_SetCurSel(_hwnd_COMBO_EXPORT, 0);
 
   if (_files.GetSumfile())
-    utl::SetWindowTextStringFromTable(_hwnd_STATIC_SUMFILE, IDS_SUMFILE);
+    SetWindowTextW(_hwnd_STATIC_SUMFILE, GetString(IDS_SUMFILE));
 
   if (_files.GetFiles().size() == 1)
     ListView_SetColumnWidth(_hwnd_HASH_LIST, ColIndex_Filename, 0);
@@ -538,7 +531,7 @@ void MainDialog::AllFilesFinished() {
   Button_Enable(_hwnd_BUTTON_CLIPBOARD, true);
 
   const auto is_hashed = [](const FileList::File& file) { return file.error == ERROR_SUCCESS; };
-  if (std::ranges::any_of(_files.GetFiles(), is_hashed) && detail::GetMachineSettingDWORD("ForceDisableVT", 0) == 0)
+  if (std::ranges::any_of(_files.GetFiles(), is_hashed) && !IsVirusTotalDisabledByPolicy())
     Button_Enable(_hwnd_BUTTON_VT, true);
 
   Button_Enable(_hwnd_BUTTON_SUMMARY, true);
@@ -682,8 +675,8 @@ INT_PTR MainDialog::OnVTClicked(UINT, WPARAM, LPARAM) {
     if (algo == std::end(algos)) {
       MessageBoxW(
         _hwnd,
-        utl::GetString(IDS_VT_NO_HASH).c_str(),
-        utl::GetString(IDS_ERROR).c_str(),
+        GetString(IDS_VT_NO_HASH),
+        GetString(IDS_ERROR),
         MB_ICONERROR | MB_OK
       );
     } else {
@@ -717,7 +710,7 @@ INT_PTR MainDialog::OnVTFinished(UINT, WPARAM, LPARAM) {
         index,
         VirusTotalCells{
           .label = r.found ? std::format(L"VT ({}/{})", r.positives, r.total) : L"VT",
-          .detail = r.found ? UTF8ToWide(r.permalink) : utl::GetString(IDS_VT_NOT_FOUND),
+          .detail = r.found ? UTF8ToWide(r.permalink) : GetString(IDS_VT_NOT_FOUND),
         }
       );
       _rows.push_back({.file = index, .kind = Row::Kind::VirusTotal, .algorithm = {}, .color = {}, .state = 0});
@@ -728,7 +721,7 @@ INT_PTR MainDialog::OnVTFinished(UINT, WPARAM, LPARAM) {
     MessageBoxW(
       _hwnd,
       UTF8ToWide(e.what()).c_str(),
-      utl::GetString(IDS_ERROR).c_str(),
+      GetString(IDS_ERROR),
       MB_ICONERROR | MB_OK
     );
   }
@@ -759,7 +752,7 @@ INT_PTR MainDialog::OnSummaryClicked(UINT, WPARAM, LPARAM) {
     }
   }
 
-  const std::pair<UINT, unsigned> categories[] = {
+  const std::pair<StringId, unsigned> categories[] = {
     {   IDS_MATCH_GROUP,    match},
     {IDS_MISMATCH_GROUP, mismatch},
     { IDS_UNKNOWN_GROUP,  unknown},
@@ -770,9 +763,9 @@ INT_PTR MainDialog::OnSummaryClicked(UINT, WPARAM, LPARAM) {
   for (const auto& [label, count] : categories) {
     if (!msg.empty())
       msg += L"\r\n";
-    msg += utl::FormatString(IDS_SUMMARY_LINE, utl::GetPlainString(label), count);
+    msg += FormatString(IDS_SUMMARY_LINE, GetPlainString(label), count);
   }
-  MessageBoxW(_hwnd, msg.c_str(), utl::GetString(IDS_SUMMARY).c_str(), MB_OK);
+  MessageBoxW(_hwnd, msg.c_str(), GetString(IDS_SUMMARY), MB_OK);
   return TRUE;
 }
 
@@ -824,7 +817,7 @@ INT_PTR MainDialog::OnHashEditChanged(UINT, WPARAM, LPARAM) {
     text = _algorithm_names[match_algorithm->id] + L" / " + match_file->name;
   } else if (!hashes.empty()) {
     color = HashColorType::Mismatch;
-    text = utl::GetString(IDS_NOMATCH);
+    text = GetString(IDS_NOMATCH);
   }
 
   SetWindowTextW(_hwnd_STATIC_CHECK_RESULT, text.c_str());
@@ -838,18 +831,14 @@ INT_PTR MainDialog::OnEditColor(UINT, WPARAM wparam, LPARAM lparam) {
   const auto dc = (HDC)wparam;
   const auto wnd = (HWND)lparam;
   if (wnd == _hwnd_EDIT_HASH) {
-    const auto& color = HASH_COLOR_SETTING_MAP[std::to_underlying(_check_against_color)];
-    const auto bg_enabled = (_settings.*(color.bg_enabled)).Get();
-    const auto bg_color = (_settings.*(color.bg_color)).Get();
-    const auto fg_enabled = (_settings.*(color.fg_enabled)).Get();
-    const auto fg_color = (_settings.*(color.fg_color)).Get();
+    const auto& color = _settings.Color(_check_against_color);
 
     SetBkMode(dc, TRANSPARENT);
     // DC_BRUSH defaults to white; fall back to COLOR_WINDOW when no background is set.
-    SetDCBrushColor(dc, bg_enabled ? bg_color : GetSysColor(COLOR_WINDOW));
+    SetDCBrushColor(dc, color.bg_enabled ? color.bg_color : GetSysColor(COLOR_WINDOW));
 
-    if (fg_enabled)
-      SetTextColor(dc, fg_color);
+    if (color.fg_enabled)
+      SetTextColor(dc, color.fg_color);
 
     return (INT_PTR)GetStockBrush(DC_BRUSH);
   }
