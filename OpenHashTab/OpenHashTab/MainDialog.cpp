@@ -587,6 +587,10 @@ INT_PTR MainDialog::OnCommand(WORD id, WORD code) {
   case IDC_BUTTON_SUMMARY:
     OnSummaryClicked();
     return TRUE;
+  case IDCANCEL:
+    // Escape in standalone mode; property sheets handle it themselves.
+    OnClose();
+    return TRUE;
   default:
     return FALSE;
   }
