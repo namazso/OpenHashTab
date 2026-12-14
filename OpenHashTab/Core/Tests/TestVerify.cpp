@@ -13,58 +13,15 @@
 //
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
-#include "../Verify.h"
+#include "Harness.h"
 
-#include <gtest/gtest.h>
-
-#include <algorithm>
-#include <initializer_list>
-#include <memory>
-#include <ostream>
-#include <utility>
-
-// GTest printer (ADL).
-void PrintTo(const Verification& verification, std::ostream* out);
-
-void PrintTo(const Verification& verification, std::ostream* out) {
-  *out << "matched {";
-  for (const auto& algorithm : HashAlgorithm::All())
-    if (verification.matched[algorithm.id])
-      *out << ' ' << algorithm.name;
-  *out << " }" << (verification.mismatched ? ", mismatched" : "");
-}
+using namespace test;
 
 namespace {
   using Verdict = Verification::Verdict;
 
-  // Builds Digests filled with one repeated byte per algorithm.
-  engine::Digests Digests(std::initializer_list<std::pair<HashAlgorithm::Id, uint8_t>> filled) {
-    uint32_t stored = 0;
-    size_t size = 0;
-    for (const auto& [id, byte] : filled) {
-      stored |= 1u << id;
-      size += HashAlgorithm::All()[id].digest_size;
-    }
-
-    auto bytes = std::make_shared<uint8_t[]>(size);
-    auto next = bytes.get();
-    for (const auto& algorithm : HashAlgorithm::All())
-      for (const auto& [id, byte] : filled)
-        if (id == algorithm.id)
-          next = std::fill_n(next, algorithm.digest_size, byte);
-    return {stored, stored, std::move(bytes)};
-  }
-
   ExpectedHash Expected(size_t size, uint8_t byte, std::optional<HashAlgorithm::Id> algorithm = {}) {
     return {std::vector<uint8_t>(size, byte), algorithm};
-  }
-
-  Verification Matched(std::initializer_list<HashAlgorithm::Id> algorithms, bool mismatched = false) {
-    Verification verification;
-    for (const auto id : algorithms)
-      verification.matched[id] = true;
-    verification.mismatched = mismatched;
-    return verification;
   }
 
   void Check(

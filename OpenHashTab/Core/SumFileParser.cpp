@@ -15,8 +15,13 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #include "SumFileParser.h"
 
+#include <Windows.h>
+
 #include <HashAlgorithm.h>
 #include <SumFile.h>
+
+#include <optional>
+#include <ranges>
 
 namespace {
   struct KnownAlgorithm {

@@ -19,6 +19,8 @@
 #include "utl.h"
 #include "Version.h"
 
+#include <Utf8.h>
+
 struct SettingCheckbox {
   RegistrySetting<bool> Settings::* setting;
   int control_id;
@@ -141,7 +143,7 @@ INT_PTR SettingsDialog::DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam) {
     ListView_SetExtendedListViewStyleEx(list, LVS_EX_CHECKBOXES, LVS_EX_CHECKBOXES);
     auto width = 0;
     for (const auto& algorithm : HashAlgorithm::All()) {
-      auto name = utl::UTF8ToWide(algorithm.name);
+      auto name = UTF8ToWide(algorithm.name);
       width = std::max(width, ListView_GetStringWidth(list, name.c_str()));
       LVITEMW lvitem{};
       lvitem.mask = LVIF_PARAM;
@@ -270,7 +272,7 @@ INT_PTR SettingsDialog::DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam) {
       } catch (const std::runtime_error& e) {
         MessageBoxW(
           _hwnd,
-          utl::UTF8ToWide(e.what()).c_str(),
+          UTF8ToWide(e.what()).c_str(),
           utl::GetString(IDS_ERROR).c_str(),
           MB_ICONERROR | MB_OK
         );

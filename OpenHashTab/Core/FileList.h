@@ -20,6 +20,14 @@
 #include <HashEngine.h>
 #include <NtFile.h>
 
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
 struct FileListOptions {
   // Load expected hashes from sidecar sumfiles (e.g. foo.bin.sha256).
   bool look_for_sumfiles{};
@@ -33,35 +41,18 @@ struct FileListOptions {
 // Drives an async HashEngine session; call Process() when notified to drain events without blocking.
 class FileList {
 public:
-  class File {
-    friend class FileList;
-
-    nt::Path _path;
-    std::wstring _name;
-    std::vector<ExpectedHash> _expected_hashes;
-    engine::Digests _digests;
-    NTSTATUS _status{STATUS_PENDING};
-    uint64_t _size{};
-    int64_t _creation_time{};
-    Verification _verification;
-
-  public:
+  struct File {
     // Path relative to GetBase(), or full Win32 path if outside the base directory.
-    const std::wstring& GetDisplayName() const { return _name; }
-
-    DWORD GetError() const;
-
-    uint64_t GetSize() const { return _size; }
-
-    FILETIME GetCreationTime() const;
-
-    // Empty if the file was not hashed with this algorithm.
-    std::span<const uint8_t> GetHash(HashAlgorithm::Id algorithm) const { return _digests[algorithm]; }
-
-    const std::vector<ExpectedHash>& GetExpectedHashes() const { return _expected_hashes; }
-
+    std::wstring name;
+    // ERROR_SUCCESS if hashed.
+    DWORD error{};
+    uint64_t size{};
+    FILETIME creation_time{};
+    // Empty spans for algorithms not hashed.
+    engine::Digests digests;
+    std::vector<ExpectedHash> expected;
     // Empty if the file failed to hash.
-    const Verification& GetVerification() const { return _verification; }
+    Verification verification;
   };
 
   struct Sumfile {
@@ -81,7 +72,7 @@ private:
     Kind kind{};
     bool located{};
     std::vector<ExpectedHash> expected;
-    // Target index in _files for Kind::Sumfile.
+    // Target index in _entries for Kind::Sumfile.
     size_t file{};
   };
 
@@ -100,9 +91,19 @@ private:
   // In-flight discovered files keyed by engine ItemId.
   std::unordered_map<engine::ItemId, Found> _items;
 
-  std::deque<File> _files;
+  // In-progress file state; finalized into _files by Finish().
+  struct Entry {
+    File file;
+    // Empty if path resolution failed (name is already set).
+    nt::Path path;
+    NTSTATUS status{STATUS_PENDING};
+  };
+
+  std::vector<Entry> _entries;
   // Deduplicates files by canonical path.
   std::unordered_map<std::wstring, size_t> _by_path;
+  // Finalized results, populated by Finish().
+  std::vector<File> _files;
 
   // Uppercase path -> file index and deferred sidecar sumfiles for directory scans.
   std::unordered_map<std::wstring, size_t> _found;
@@ -160,7 +161,8 @@ public:
 
   unsigned GetProgress(unsigned resolution) const;
 
-  const std::deque<File>& GetFiles() const { return _files; }
+  // Empty until finished.
+  const std::vector<File>& GetFiles() const { return _files; }
 
   // Effective algorithm selection (may include extras required by a sumfile).
   const HashAlgorithm::Selection& GetAlgorithms() const { return _algorithms; }

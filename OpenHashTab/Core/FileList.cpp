@@ -13,9 +13,18 @@
 //
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
+#include <phnt_windows.h>
+
+#include <phnt.h>
+
 #include "FileList.h"
 
+#include "AlgorithmSelection.h"
 #include "SumFileParser.h"
+
+#include <algorithm>
+#include <iterator>
+#include <utility>
 
 namespace {
   // Cap sumfile reads since the whole file is buffered in memory.
@@ -69,20 +78,18 @@ namespace {
     }
     return common;
   }
+
+  DWORD ErrorOf(NTSTATUS status) {
+    // Still-pending files when the session closes count as cancelled.
+    if (status == STATUS_CANCELLED || status == STATUS_PENDING)
+      return ERROR_CANCELLED;
+    return NT_SUCCESS(status) ? ERROR_SUCCESS : RtlNtStatusToDosError(status);
+  }
+
+  FILETIME ToFileTime(int64_t ticks) {
+    return {static_cast<DWORD>(ticks), static_cast<DWORD>(ticks >> 32)};
+  }
 } // namespace
-
-DWORD FileList::File::GetError() const {
-  if (NT_SUCCESS(_status) && _status != STATUS_PENDING)
-    return ERROR_SUCCESS;
-  // Still-pending files when the session closes count as cancelled.
-  if (_status == STATUS_CANCELLED || _status == STATUS_PENDING)
-    return ERROR_CANCELLED;
-  return RtlNtStatusToDosError(_status);
-}
-
-FILETIME FileList::File::GetCreationTime() const {
-  return {static_cast<DWORD>(_creation_time), static_cast<DWORD>(_creation_time >> 32)};
-}
 
 FileList::FileList(
   std::span<const nt::Path> paths,
@@ -116,17 +123,17 @@ engine::ItemId FileList::Submit(const nt::Path& path, const engine::Request& req
 }
 
 size_t FileList::List(const nt::Path& path) {
-  const auto [entry, added] = _by_path.try_emplace(path.String(), _files.size());
+  const auto [known, added] = _by_path.try_emplace(path.String(), _entries.size());
   if (added)
-    _files.emplace_back()._path = path;
-  return entry->second;
+    _entries.emplace_back().path = path;
+  return known->second;
 }
 
 void FileList::ListFailure(std::wstring name, NTSTATUS status, std::vector<ExpectedHash> expected) {
-  auto& file = _files.emplace_back();
-  file._name = std::move(name);
-  file._status = status;
-  file._expected_hashes = std::move(expected);
+  auto& entry = _entries.emplace_back();
+  entry.file.name = std::move(name);
+  entry.file.expected = std::move(expected);
+  entry.status = status;
 }
 
 bool FileList::Process() {
@@ -154,9 +161,9 @@ bool FileList::Process() {
         // Sumfiles list files, not directories; cancel traversal and report the error.
         _session.Cancel(entered->item);
         submitted.kind = Submitted::Kind::Dropped;
-        auto& file = _files[List(entered->path)];
-        file._status = STATUS_FILE_IS_A_DIRECTORY;
-        std::ranges::move(submitted.expected, std::back_inserter(file._expected_hashes));
+        auto& entry = _entries[List(entered->path)];
+        entry.status = STATUS_FILE_IS_A_DIRECTORY;
+        std::ranges::move(submitted.expected, std::back_inserter(entry.file.expected));
       }
     } else if (const auto idle = std::get_if<engine::SessionIdle>(&event)) {
       // Ignore stale idle events if new work was submitted since.
@@ -191,11 +198,11 @@ void FileList::OnDiscovered(engine::FileDiscovered& event) {
   }
 
   const auto index = List(event.path);
-  auto& file = _files[index];
-  file._size = event.size;
-  file._creation_time = event.creation_time;
+  auto& file = _entries[index].file;
+  file.size = event.size;
+  file.creation_time = ToFileTime(event.creation_time);
   if (itself)
-    std::ranges::move(std::exchange(submitted.expected, {}), std::back_inserter(file._expected_hashes));
+    std::ranges::move(std::exchange(submitted.expected, {}), std::back_inserter(file.expected));
   _items.emplace(event.item, Found{index, event.size});
 
   // Don't load sidecar sumfiles for paths listed inside another sumfile.
@@ -218,24 +225,24 @@ void FileList::OnFinished(engine::FileFinished& event) {
 
     // Not a sumfile; record it as a normal file.
     const auto index = List(discovered.path);
-    auto& file = _files[index];
-    file._size = event.bytes;
-    file._creation_time = discovered.creation_time;
-    file._status = event.status;
-    file._digests = std::move(event.digests);
+    auto& entry = _entries[index];
+    entry.file.size = event.bytes;
+    entry.file.creation_time = ToFileTime(discovered.creation_time);
+    entry.file.digests = std::move(event.digests);
+    entry.status = event.status;
     if (_options.look_for_sumfiles && !_cancelled)
       LookForSumfiles(index, discovered.path, false);
     return;
   }
 
   if (const auto found = _items.find(event.item); found != _items.end()) {
-    auto& file = _files[found->second.file];
+    auto& entry = _entries[found->second.file];
     // Reconcile progress total if the file size changed or hashing stopped early.
     _bytes_total += event.bytes - found->second.size;
     if (NT_SUCCESS(event.status))
-      file._size = event.bytes;
-    file._status = event.status;
-    file._digests = std::move(event.digests);
+      entry.file.size = event.bytes;
+    entry.file.digests = std::move(event.digests);
+    entry.status = event.status;
     _items.erase(found);
     return;
   }
@@ -244,9 +251,9 @@ void FileList::OnFinished(engine::FileFinished& event) {
   const auto submitted = _submitted.find(event.item);
   if (submitted == _submitted.end() || submitted->second.kind != Submitted::Kind::Sumfile || !event.content)
     return;
-  auto& file = _files[submitted->second.file];
+  auto& file = _entries[submitted->second.file].file;
   for (auto& sum : ParseSumFile(*event.content, true))
-    file._expected_hashes.push_back(std::move(sum.expected));
+    file.expected.push_back(std::move(sum.expected));
 }
 
 void FileList::OnFailed(engine::PathFailed& event) {
@@ -261,9 +268,9 @@ void FileList::OnFailed(engine::PathFailed& event) {
     _single.reset();
   }
 
-  auto& file = _files[List(event.path)];
-  file._status = event.status;
-  std::ranges::move(std::exchange(submitted.expected, {}), std::back_inserter(file._expected_hashes));
+  auto& entry = _entries[List(event.path)];
+  entry.status = event.status;
+  std::ranges::move(std::exchange(submitted.expected, {}), std::back_inserter(entry.file.expected));
 }
 
 // Parses a single input as a sumfile and queues its listed files. Returns false if it isn't one.
@@ -279,25 +286,27 @@ bool FileList::TakeAsSumfile(const nt::Path& path, std::span<const uint8_t> cont
   _sumfile = by_extension.value_or(Sumfile{});
 
   // Auto-enable algorithms needed by the sumfile (explicit algorithm, or all matching digest sizes).
-  HashAlgorithm::Selection algorithm_expected{};
-  bool size_expected[HashAlgorithm::k_max_digest_size + 1]{};
+  HashAlgorithm::Selection named{};
+  DigestSizes sizes;
   for (const auto& sum : sums) {
     if (!has_name(sum))
       continue;
     if (sum.expected.algorithm)
-      algorithm_expected[*sum.expected.algorithm] = true;
-    else if (sum.expected.hash.size() < std::size(size_expected))
-      size_expected[sum.expected.hash.size()] = true;
+      named[*sum.expected.algorithm] = true;
+    else
+      sizes.Add(sum.expected.hash.size());
   }
   if (const auto algorithm = _sumfile->algorithm) {
     if (_options.sumfile_algorithm_only)
       _algorithms.fill(false);
     _algorithms[*algorithm] = true;
-    size_expected[HashAlgorithm::All()[*algorithm].digest_size] = false;
+    // Attribute unnamed hashes of this digest size to the sumfile's algorithm.
+    sizes.Remove(HashAlgorithm::All()[*algorithm].digest_size);
   }
   for (const auto& algorithm : HashAlgorithm::All())
-    if (algorithm_expected[algorithm.id] || size_expected[algorithm.digest_size])
+    if (named[algorithm.id])
       _algorithms[algorithm.id] = true;
+  EnableBySize(_algorithms, sizes);
 
   // Resolve paths relative to the sumfile's directory and merge duplicate entries.
   const auto directory = path.Parent();
@@ -410,12 +419,16 @@ void FileList::Finish() {
   _sumfiles_of.clear();
 
   _base = CommonDirectory(_inputs);
-  for (auto& file : _files) {
-    if (!file._path.IsEmpty()) {
-      const auto relative = file._path.RelativeTo(_base);
-      file._name = relative ? std::wstring{*relative} : file._path.ToWin32();
+  _files.reserve(_entries.size());
+  for (auto& [file, path, status] : _entries) {
+    if (!path.IsEmpty()) {
+      const auto relative = path.RelativeTo(_base);
+      file.name = relative ? std::wstring{*relative} : path.ToWin32();
     }
-    if (file.GetError() == ERROR_SUCCESS)
-      file._verification = Verify(file._digests, file._expected_hashes);
+    file.error = ErrorOf(status);
+    if (file.error == ERROR_SUCCESS)
+      file.verification = Verify(file.digests, file.expected);
+    _files.push_back(std::move(file));
   }
+  _entries = {};
 }

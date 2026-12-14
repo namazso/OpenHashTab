@@ -92,6 +92,8 @@ add_subdirectory(HashEngine)
 
 add_subdirectory(SumFile)
 
+add_subdirectory(Core)
+
 add_subdirectory(Benchmark)
 
 add_subdirectory(OpenHashTab)

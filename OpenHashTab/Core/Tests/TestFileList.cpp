@@ -13,9 +13,9 @@
 //
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
-#include "../FileList.h"
+#include "Harness.h"
 
-#include <gtest/gtest.h>
+#include <FileList.h>
 
 #include <cctype>
 #include <cstdio>
@@ -23,6 +23,8 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+
+using namespace test;
 
 namespace {
   // Dummy 64-char hex digest that won't match real content.
@@ -136,45 +138,37 @@ namespace {
   Listed ByName(const FileList& list) {
     Listed files;
     for (const auto& file : list.GetFiles())
-      EXPECT_TRUE(files.emplace(file.GetDisplayName(), &file).second) << "a file is listed once";
+      EXPECT_TRUE(files.emplace(file.name, &file).second) << "a file is listed once";
     return files;
   }
 
   bool IsHashed(const Listed& files, const std::wstring& name, std::string_view content = "content") {
     const auto file = files.find(name);
-    if (file == files.end() || file->second->GetError() != ERROR_SUCCESS)
+    if (file == files.end() || file->second->error != ERROR_SUCCESS)
       return false;
-    const auto hash = file->second->GetHash(HashAlgorithm::Sha256);
+    const auto hash = file->second->digests[HashAlgorithm::Sha256];
     std::string text;
     for (const auto byte : hash) {
       char hex[3];
       std::snprintf(hex, sizeof(hex), "%02x", byte);
       text += hex;
     }
-    return text == Sha256Of(content) && file->second->GetSize() == content.size();
+    return text == Sha256Of(content) && file->second->size == content.size();
   }
 
   DWORD Error(const Listed& files, const std::wstring& name) {
     const auto file = files.find(name);
-    return file == files.end() ? static_cast<DWORD>(-1) : file->second->GetError();
+    return file == files.end() ? static_cast<DWORD>(-1) : file->second->error;
   }
 
   size_t Expected(const Listed& files, const std::wstring& name) {
     const auto file = files.find(name);
-    return file == files.end() ? static_cast<size_t>(-1) : file->second->GetExpectedHashes().size();
+    return file == files.end() ? static_cast<size_t>(-1) : file->second->expected.size();
   }
 
   std::optional<Verification> Verified(const Listed& files, const std::wstring& name) {
     const auto file = files.find(name);
-    return file == files.end() ? std::nullopt : std::optional{file->second->GetVerification()};
-  }
-
-  Verification Matched(std::initializer_list<HashAlgorithm::Id> algorithms, bool mismatched = false) {
-    Verification verification;
-    for (const auto id : algorithms)
-      verification.matched[id] = true;
-    verification.mismatched = mismatched;
-    return verification;
+    return file == files.end() ? std::nullopt : std::optional{file->second->verification};
   }
 
   const auto k_matched_sha256 = Matched({HashAlgorithm::Sha256});
@@ -273,7 +267,7 @@ namespace {
     EXPECT_TRUE(Error(files, L"missing.txt") == ERROR_FILE_NOT_FOUND && Expected(files, L"missing.txt") == 1) << "sumfile: missing file";
     EXPECT_TRUE(Error(files, L"Sub") == ERROR_ACCESS_DENIED && Expected(files, L"Sub") == 1) << "sumfile: directory is no file";
     for (const auto& file : list->GetFiles())
-      for (const auto& expected : file.GetExpectedHashes())
+      for (const auto& expected : file.expected)
         EXPECT_TRUE(!expected.algorithm && expected.hash.size() == 32) << "sumfile: hashes are of no algorithm in particular";
 
     list = ListFiles({tree.Path(L"Dir\\sums.sha256")}, {.look_for_sumfiles = false, .hash_sumfile_too = true, .sumfile_algorithm_only = false}, Sha256());
@@ -314,7 +308,7 @@ namespace {
     auto list = ListFiles({tree.Path(L"sums.sha256")}, {}, md5);
     auto files = ByName(*list);
     EXPECT_TRUE(list->GetAlgorithms()[HashAlgorithm::Md5] && list->GetAlgorithms()[HashAlgorithm::Sha256]) << "algorithm of the sumfile: with what was asked for";
-    EXPECT_TRUE(files.size() == 1 && !files.begin()->second->GetHash(HashAlgorithm::Md5).empty()) << "algorithm of the sumfile: hashed with both";
+    EXPECT_TRUE(files.size() == 1 && !files.begin()->second->digests[HashAlgorithm::Md5].empty()) << "algorithm of the sumfile: hashed with both";
     EXPECT_EQ(Verified(files, L"a.txt"), k_matched_sha256) << "algorithm of the sumfile: matches";
 
     list = ListFiles({tree.Path(L"sums.sha256")}, only, md5);
@@ -322,7 +316,7 @@ namespace {
     HashAlgorithm::Selection expected{};
     expected[HashAlgorithm::Sha256] = true;
     EXPECT_EQ(list->GetAlgorithms(), expected) << "algorithm of the sumfile only";
-    EXPECT_TRUE(files.size() == 1 && files.begin()->second->GetHash(HashAlgorithm::Md5).empty()) << "algorithm of the sumfile only: hashed with it alone";
+    EXPECT_TRUE(files.size() == 1 && files.begin()->second->digests[HashAlgorithm::Md5].empty()) << "algorithm of the sumfile only: hashed with it alone";
     EXPECT_EQ(Verified(files, L"a.txt"), k_matched_sha256) << "algorithm of the sumfile only: matches";
 
     // Generic sumfile: enable all algorithms matching the digest length.
@@ -452,8 +446,8 @@ namespace {
       size_t hashed = 0;
       size_t cancelled = 0;
       for (const auto& file : list->GetFiles()) {
-        hashed += file.GetError() == ERROR_SUCCESS && file.GetHash(HashAlgorithm::Sha256).size() == 32;
-        cancelled += file.GetError() == ERROR_CANCELLED && file.GetHash(HashAlgorithm::Sha256).empty();
+        hashed += file.error == ERROR_SUCCESS && file.digests[HashAlgorithm::Sha256].size() == 32;
+        cancelled += file.error == ERROR_CANCELLED && file.digests[HashAlgorithm::Sha256].empty();
       }
       // Allow one extra entry for the directory itself if enumeration was interrupted.
       EXPECT_TRUE(list->IsFinished() && hashed + cancelled >= list->GetFiles().size() - 1) << "cancelled: finished";
@@ -468,7 +462,7 @@ namespace {
       list.Close();
       EXPECT_TRUE(list.IsFinished() && list.Process()) << "closed: finished with what there is";
       for (const auto& file : list.GetFiles())
-        EXPECT_TRUE(file.GetError() == ERROR_SUCCESS || file.GetError() == ERROR_CANCELLED) << "closed: each file is hashed or was given up on";
+        EXPECT_TRUE(file.error == ERROR_SUCCESS || file.error == ERROR_CANCELLED) << "closed: each file is hashed or was given up on";
       CloseHandle(event);
     }
   }

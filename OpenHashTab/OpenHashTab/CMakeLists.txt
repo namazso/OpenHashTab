@@ -15,15 +15,11 @@
 # along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 
 add_library(OpenHashTab SHARED
-        Exporter.cpp
-        FileList.cpp
         MainDialog.cpp
         OpenHashTab.cpp
         Settings.cpp
         SettingsDialog.cpp
         Standalone.cpp
-        SumFileParser.cpp
-        Verify.cpp
         https.cpp
         updatecheck.cpp
         utl.cpp
@@ -41,6 +37,7 @@ set_target_properties(OpenHashTab PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${PACKAGED
 
 target_link_libraries(OpenHashTab PRIVATE
         Algorithms
+        Core
         HashEngine
         Json
         Localization
@@ -68,5 +65,3 @@ target_link_options(OpenHashTab PRIVATE
         )
 
 target_precompile_headers(OpenHashTab PRIVATE stdafx.h)
-
-add_subdirectory(Tests)

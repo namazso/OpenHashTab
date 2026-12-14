@@ -14,14 +14,14 @@
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
-#include "FileList.h"
 #include "hash_colors.h"
 #include "Settings.h"
 #include "utl.h"
 #include "virustotal.h"
 #include "wnd.h"
 
-class Exporter;
+#include <Exporter.h>
+#include <FileList.h>
 
 // Main hashing UI, hosted either as an Explorer property page or a standalone window.
 class MainDialog {

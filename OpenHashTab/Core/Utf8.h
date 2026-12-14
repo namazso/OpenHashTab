@@ -14,18 +14,9 @@
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
-#include "Verify.h"
-
 #include <string>
+#include <string_view>
 
-struct FileSum {
-  // Empty if the line had no filename.
-  std::wstring name;
-  ExpectedHash expected;
-};
-
-using FileSumList = std::vector<FileSum>;
-
-// Parses checksum file bytes into entries; returns empty if the file is not a valid sumfile.
-// Lenient mode (for known sumfile extensions) skips unrecognized lines instead of failing.
-FileSumList ParseSumFile(std::span<const uint8_t> data, bool lenient);
+// Invalid sequences are replaced with U+FFFD.
+std::wstring UTF8ToWide(std::string_view utf8);
+std::string WideToUTF8(std::wstring_view wide);

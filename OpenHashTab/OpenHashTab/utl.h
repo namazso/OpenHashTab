@@ -34,46 +34,6 @@ namespace utl {
     return (HINSTANCE)base;
   }
 
-  template <typename Char>
-  std::basic_string<Char> HashBytesToString(std::span<const uint8_t> hash, bool upper = true) {
-    const auto digits = upper ? "0123456789ABCDEF" : "0123456789abcdef";
-    std::basic_string<Char> str;
-    str.reserve(hash.size() * 2);
-    for (const auto byte : hash) {
-      str.push_back(static_cast<Char>(digits[byte >> 4]));
-      str.push_back(static_cast<Char>(digits[byte & 0xF]));
-    }
-    return str;
-  }
-
-  // Parses hex byte pairs (allowing spaces between bytes); returns empty on invalid input.
-  template <typename Char>
-  std::vector<uint8_t> HashStringToBytes(std::basic_string_view<Char> str) {
-    const auto digit = [](Char ch) -> int {
-      if (ch >= '0' && ch <= '9')
-        return ch - '0';
-      if (ch >= 'a' && ch <= 'f')
-        return ch - 'a' + 0xA;
-      if (ch >= 'A' && ch <= 'F')
-        return ch - 'A' + 0xA;
-      return -1;
-    };
-
-    std::vector<uint8_t> res;
-    size_t i = 0;
-    while ((i = str.find_first_not_of(Char(' '), i)) != str.npos) {
-      if (str.size() - i < 2)
-        return {};
-      const auto high = digit(str[i]);
-      const auto low = digit(str[i + 1]);
-      if (high < 0 || low < 0)
-        return {};
-      res.push_back(static_cast<uint8_t>(high << 4 | low));
-      i += 2;
-    }
-    return res;
-  }
-
   PTP_CALLBACK_ENVIRON GetCallbackEnvironment();
 
   // Shows a localized error dialog with the formatted Win32 error message.
@@ -102,9 +62,6 @@ namespace utl {
 
   // Shows a Save dialog starting in directory. Returns empty on cancel or error (after alerting).
   nt::Path SaveDialog(HWND hwnd, const nt::Path& directory, const wchar_t* defname);
-
-  std::wstring UTF8ToWide(std::string_view utf8);
-  std::string WideToUTF8(std::wstring_view wide);
 
   std::wstring ErrorToString(DWORD error);
 

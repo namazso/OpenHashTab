@@ -15,7 +15,7 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
-#include "FileList.h"
+#include <FileList.h>
 
 struct Settings;
 
@@ -31,7 +31,7 @@ namespace vt {
 
   using Reports = std::unordered_map<std::string, Report>;
 
-  std::string MakeQuery(std::span<const FileList::File* const> files, HashAlgorithm::Id algo);
+  std::string MakeQuery(std::span<const FileList::File> files, HashAlgorithm::Id algo);
 
   Reports Query(std::string_view query);
-}
+} // namespace vt

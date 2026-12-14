@@ -14,11 +14,30 @@
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
-#include <HashAlgorithm.h>
-
 #include "FileList.h"
 
-struct Settings;
+#include <HashAlgorithm.h>
+
+#include <array>
+#include <ctime>
+#include <optional>
+#include <span>
+#include <string>
+
+struct ExportOptions {
+  bool uppercase{};
+  // Use LF instead of CRLF.
+  bool lf{};
+  // Use "  " instead of " *" separator.
+  bool double_space{};
+  bool forward_slashes{};
+  // Include corz .hash comment lines in single-algorithm sumfiles.
+  bool dot_hash{};
+  // Prepend a generator banner comment.
+  bool banner{};
+  // Optional timestamp to include in the banner.
+  std::optional<time_t> banner_date;
+};
 
 // Formats hashed file lists into checksum files (per-algorithm sumfiles, .hash, and SFV).
 class Exporter {
@@ -31,15 +50,12 @@ public:
   [[nodiscard]] virtual const char* GetName() const = 0;
   [[nodiscard]] virtual const char* GetExtension() const = 0;
   virtual bool IsEnabled(const HashAlgorithm::Selection& algorithms) const = 0;
-  virtual std::string GetExportString(
-    const Settings& settings,
-    bool for_clipboard,
-    std::span<const FileList::File* const> files
-  ) const = 0;
+  // Formats all hashed files sorted by name.
+  virtual std::string GetExportString(const ExportOptions& options, std::span<const FileList::File> files) const = 0;
 
   static constexpr auto k_count = HashAlgorithm::k_count + 2;
   static const std::array<const Exporter*, k_count> k_exporters;
 
   // Formats a single sumfile line for the given file and algorithm (no trailing newline).
-  static std::string GetSumfileLine(const Settings& settings, const FileList::File& file, HashAlgorithm::Id algorithm);
+  static std::string GetSumfileLine(const ExportOptions& options, const FileList::File& file, HashAlgorithm::Id algorithm);
 };

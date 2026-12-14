@@ -15,7 +15,6 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #include "MainDialog.h"
 
-#include "Exporter.h"
 #include "hash_colors.h"
 #include "Settings.h"
 #include "SettingsDialog.h"
@@ -23,7 +22,10 @@
 #include "virustotal.h"
 #include "wnd.h"
 
+#include <AlgorithmSelection.h>
+#include <Hex.h>
 #include <SumFile.h>
+#include <Utf8.h>
 
 static bool ColorLine(const Settings& settings, LPNMLVCUSTOMDRAW plvcd, HashColorType type) {
   auto& entry = HASH_COLOR_SETTING_MAP[std::to_underlying(type)];
@@ -40,10 +42,10 @@ static bool ColorLine(const Settings& settings, LPNMLVCUSTOMDRAW plvcd, HashColo
 }
 
 static HashColorType HashColorTypeForFile(const FileList::File& file, HashAlgorithm::Id algorithm) {
-  if (file.GetError() != ERROR_SUCCESS)
+  if (file.error != ERROR_SUCCESS)
     return HashColorType::Error;
 
-  const auto& verification = file.GetVerification();
+  const auto& verification = file.verification;
   if (verification.matched[algorithm])
     return HashAlgorithm::All()[algorithm].is_secure ? HashColorType::Match : HashColorType::Insecure;
 
@@ -52,6 +54,19 @@ static HashColorType HashColorTypeForFile(const FileList::File& file, HashAlgori
     return HashColorType::Mismatch;
 
   return HashColorType::Unknown;
+}
+
+// Clipboard output always uses CRLF and omits the banner.
+static ExportOptions GetExportOptions(const Settings& settings, bool for_clipboard) {
+  return {
+    .uppercase = settings.sumfile_uppercase,
+    .lf = !for_clipboard && settings.sumfile_lf,
+    .double_space = settings.sumfile_double_space,
+    .forward_slashes = settings.sumfile_slashes,
+    .dot_hash = settings.sumfile_dot_hash,
+    .banner = !for_clipboard && settings.sumfile_banner,
+    .banner_date = settings.sumfile_banner_date ? std::optional{time(nullptr)} : std::nullopt,
+  };
 }
 
 static const Exporter* GetSelectedExporter(HWND combo) {
@@ -72,7 +87,7 @@ static void SetItemState(HWND list, int item, UINT state, UINT mask) {
 std::array<std::wstring, HashAlgorithm::k_count> MainDialog::AlgorithmNames() {
   std::array<std::wstring, HashAlgorithm::k_count> names;
   for (const auto& algorithm : HashAlgorithm::All())
-    names[algorithm.id] = utl::UTF8ToWide(algorithm.name);
+    names[algorithm.id] = UTF8ToWide(algorithm.name);
   return names;
 }
 
@@ -87,26 +102,10 @@ HashAlgorithm::Selection MainDialog::InitialAlgorithms(HWND hwnd, const Settings
   if (clip.size() >= std::numeric_limits<short>::max())
     return enabled;
 
-  const auto algorithms = HashAlgorithm::All();
-  bool size_found[HashAlgorithm::k_max_digest_size + 1]{};
-  bool size_enabled[HashAlgorithm::k_max_digest_size + 1]{};
+  DigestSizes found;
   for (const auto& hash : FindHashes(clip, settings.check_strict))
-    if (hash.size() < std::size(size_found))
-      size_found[hash.size()] = true;
-  for (const auto& algo : algorithms)
-    if (enabled[algo.id])
-      size_enabled[algo.digest_size] = true;
-  const auto autoenable = [&](const HashAlgorithm& algo) {
-    return size_found[algo.digest_size] && !(settings.autoenable_if_none && size_enabled[algo.digest_size]);
-  };
-  if (std::ranges::any_of(algorithms, autoenable))
-    for (const auto& algo : algorithms) {
-      if (autoenable(algo))
-        enabled[algo.id] = true;
-      else if (settings.autoenable_exclusive && !size_found[algo.digest_size])
-        enabled[algo.id] = false;
-    }
-  return enabled;
+    found.Add(hash.size());
+  return AutoEnable(enabled, found, {.if_none = settings.autoenable_if_none, .exclusive = settings.autoenable_exclusive});
 }
 
 MainDialog::MainDialog(HWND hwnd, void* paths)
@@ -184,7 +183,7 @@ std::wstring_view MainDialog::RowLabel(const Row& row) const {
 std::wstring MainDialog::RowText(const Row& row, ColIndex column) const {
   switch (column) {
   case ColIndex_Filename:
-    return RowFile(row).GetDisplayName();
+    return RowFile(row).name;
 
   case ColIndex_Algorithm:
     return std::wstring{RowLabel(row)};
@@ -192,9 +191,9 @@ std::wstring MainDialog::RowText(const Row& row, ColIndex column) const {
   case ColIndex_Hash:
     switch (row.kind) {
     case Row::Kind::Hash:
-      return utl::HashBytesToString<wchar_t>(RowFile(row).GetHash(row.algorithm), _settings.display_uppercase);
+      return HashBytesToString<wchar_t>(RowFile(row).digests[row.algorithm], _settings.display_uppercase);
     case Row::Kind::Error:
-      return utl::ErrorToString(RowFile(row).GetError());
+      return utl::ErrorToString(RowFile(row).error);
     case Row::Kind::VirusTotal:
       return _vt_cells.at(row.file).detail;
     }
@@ -209,7 +208,7 @@ int MainDialog::FindRow(const LVFINDINFOW& find, int start) const {
 
   const std::wstring_view text{find.psz};
   const auto is_wanted = [&](const Row& row) {
-    const std::wstring_view name{RowFile(row).GetDisplayName()};
+    const std::wstring_view name{RowFile(row).name};
     if (find.flags & k_begins_with ? name.size() < text.size() : name.size() != text.size())
       return false;
     const auto size = static_cast<int>(text.size());
@@ -232,13 +231,13 @@ void MainDialog::AddFileRows() {
   const auto& files = _files.GetFiles();
   for (uint32_t index = 0; index < files.size(); ++index) {
     const auto& file = files[index];
-    if (file.GetError() != ERROR_SUCCESS) {
+    if (file.error != ERROR_SUCCESS) {
       _rows.push_back({.file = index, .kind = Row::Kind::Error, .algorithm = {}, .color = HashColorType::Error, .state = 0});
       continue;
     }
 
     for (const auto& algorithm : HashAlgorithm::All())
-      if (!file.GetHash(algorithm.id).empty())
+      if (!file.digests[algorithm.id].empty())
         _rows.push_back({
           .file = index,
           .kind = Row::Kind::Hash,
@@ -263,7 +262,7 @@ void MainDialog::SortRows(ColIndex column, bool descending) {
   const auto order = [&](const Row& a, const Row& b) -> std::strong_ordering {
     switch (column) {
     case ColIndex_Filename:
-      return RowFile(a).GetDisplayName() <=> RowFile(b).GetDisplayName();
+      return RowFile(a).name <=> RowFile(b).name;
     case ColIndex_Algorithm:
       return RowLabel(a) <=> RowLabel(b);
     case ColIndex_Hash:
@@ -288,7 +287,7 @@ void MainDialog::ListDoubleClick(int item, int subitem) {
   // Copy just the hash if that column was clicked; otherwise copy a full sumfile line.
   const auto& row = _rows[static_cast<size_t>(item)];
   if (row.kind == Row::Kind::Hash && subitem != ColIndex_Hash)
-    CopyToClipboard(utl::UTF8ToWide(Exporter::GetSumfileLine(_settings, RowFile(row), row.algorithm)));
+    CopyToClipboard(UTF8ToWide(Exporter::GetSumfileLine(GetExportOptions(_settings, true), RowFile(row), row.algorithm)));
   else
     CopyToClipboard(RowText(row, ColIndex_Hash));
 }
@@ -352,10 +351,7 @@ void MainDialog::ListPopupMenu(POINT pt) {
 }
 
 std::string MainDialog::GetSumfileAsString(const Exporter* exporter, bool for_clipboard) {
-  const auto files = _files.GetFiles()
-                     | std::views::transform([](const FileList::File& file) { return &file; })
-                     | std::ranges::to<std::vector>();
-  return exporter->GetExportString(_settings, for_clipboard, files);
+  return exporter->GetExportString(GetExportOptions(_settings, for_clipboard), _files.GetFiles());
 }
 
 std::wstring MainDialog::ExportBaseName() const {
@@ -363,7 +359,7 @@ std::wstring MainDialog::ExportBaseName() const {
   if (files.size() != 1)
     return L"checksums";
   // Extract the filename; npos + 1 wraps to 0 when there is no backslash.
-  const auto& name = files.front().GetDisplayName();
+  const auto& name = files.front().name;
   return name.substr(name.rfind(L'\\') + 1);
 }
 
@@ -382,7 +378,7 @@ std::vector<std::vector<uint8_t>> MainDialog::FindHashes(std::wstring_view text,
   const auto begin = text.find_first_not_of(whitespace);
   if (begin == text.npos)
     return hashes;
-  auto hash = utl::HashStringToBytes(text.substr(begin, text.find_last_not_of(whitespace) + 1 - begin));
+  auto hash = HashStringToBytes(text.substr(begin, text.find_last_not_of(whitespace) + 1 - begin));
   if (!hash.empty())
     hashes.push_back(std::move(hash));
   return hashes;
@@ -523,7 +519,7 @@ void MainDialog::AllFilesFinished() {
   // Populate exporters now that any extra sumfile algorithms are known.
   for (const auto& exporter : Exporter::k_exporters)
     if (exporter->IsEnabled(_files.GetAlgorithms())) {
-      const auto item = ComboBox_AddString(_hwnd_COMBO_EXPORT, utl::UTF8ToWide(exporter->GetName()).c_str());
+      const auto item = ComboBox_AddString(_hwnd_COMBO_EXPORT, UTF8ToWide(exporter->GetName()).c_str());
       ComboBox_SetItemData(_hwnd_COMBO_EXPORT, item, exporter);
     }
 
@@ -543,7 +539,7 @@ void MainDialog::AllFilesFinished() {
   Button_Enable(_hwnd_BUTTON_EXPORT, true);
   Button_Enable(_hwnd_BUTTON_CLIPBOARD, true);
 
-  const auto is_hashed = [](const FileList::File& file) { return file.GetError() == ERROR_SUCCESS; };
+  const auto is_hashed = [](const FileList::File& file) { return file.error == ERROR_SUCCESS; };
   if (std::ranges::any_of(_files.GetFiles(), is_hashed) && detail::GetMachineSettingDWORD("ForceDisableVT", 0) == 0)
     Button_Enable(_hwnd_BUTTON_VT, true);
 
@@ -628,7 +624,7 @@ INT_PTR MainDialog::OnHashListNotify(UINT, WPARAM, LPARAM lparam) {
 INT_PTR MainDialog::OnExportClicked(UINT, WPARAM, LPARAM) {
   const auto exporter = GetSelectedExporter(_hwnd_COMBO_EXPORT);
   if (exporter && !_files.GetFiles().empty()) {
-    const auto ext = utl::UTF8ToWide(exporter->GetExtension());
+    const auto ext = UTF8ToWide(exporter->GetExtension());
     // Empty if the files share no common root.
     const auto& directory = _files.GetBase();
     const auto name = ExportBaseName() + L"." + ext;
@@ -674,18 +670,16 @@ INT_PTR MainDialog::OnCancelClicked(UINT, WPARAM, LPARAM) {
 
 INT_PTR MainDialog::OnVTClicked(UINT, WPARAM, LPARAM) {
   if (vt::CheckForToS(_settings, _hwnd)) {
-    const auto l = _files.GetFiles()
-                   | std::views::filter([](const FileList::File& f) { return f.GetError() == ERROR_SUCCESS; })
-                   | std::views::transform([](const FileList::File& f) { return &f; })
-                   | std::ranges::to<std::vector>();
+    const auto& files = _files.GetFiles();
     const HashAlgorithm::Id algos[] = {
       HashAlgorithm::Sha256,
       HashAlgorithm::Sha1,
       HashAlgorithm::Md5
     };
+    // Pick the strongest algorithm computed for all hashed files.
     const auto algo = std::ranges::find_if(algos, [&](const HashAlgorithm::Id v) {
-      const auto has_hash = [v](const FileList::File* f) { return !f->GetHash(v).empty(); };
-      return std::ranges::all_of(l, has_hash);
+      const auto has_hash = [v](const FileList::File& f) { return f.error != ERROR_SUCCESS || !f.digests[v].empty(); };
+      return std::ranges::all_of(files, has_hash);
     });
     if (algo == std::end(algos)) {
       MessageBoxW(
@@ -697,7 +691,7 @@ INT_PTR MainDialog::OnVTClicked(UINT, WPARAM, LPARAM) {
     } else {
       Button_Enable(_hwnd_BUTTON_VT, false);
       _vt_algorithm = *algo;
-      _vt_reports = wnd::RunInBackground(_hwnd, wnd::WM_APP_VT_FINISHED, [query = vt::MakeQuery(l, _vt_algorithm)] {
+      _vt_reports = wnd::RunInBackground(_hwnd, wnd::WM_APP_VT_FINISHED, [query = vt::MakeQuery(files, _vt_algorithm)] {
         return vt::Query(query);
       });
     }
@@ -715,9 +709,9 @@ INT_PTR MainDialog::OnVTFinished(UINT, WPARAM, LPARAM) {
     const auto& files = _files.GetFiles();
     for (uint32_t index = 0; index < files.size(); ++index) {
       const auto& file = files[index];
-      if (file.GetError())
+      if (file.error != ERROR_SUCCESS)
         continue;
-      const auto report = reports.find(utl::HashBytesToString<char>(file.GetHash(_vt_algorithm)));
+      const auto report = reports.find(HashBytesToString<char>(file.digests[_vt_algorithm]));
       if (report == reports.end())
         continue;
       const auto& r = report->second;
@@ -725,7 +719,7 @@ INT_PTR MainDialog::OnVTFinished(UINT, WPARAM, LPARAM) {
         index,
         VirusTotalCells{
           .label = r.found ? std::format(L"VT ({}/{})", r.positives, r.total) : L"VT",
-          .detail = r.found ? utl::UTF8ToWide(r.permalink) : utl::GetString(IDS_VT_NOT_FOUND),
+          .detail = r.found ? UTF8ToWide(r.permalink) : utl::GetString(IDS_VT_NOT_FOUND),
         }
       );
       _rows.push_back({.file = index, .kind = Row::Kind::VirusTotal, .algorithm = {}, .color = {}, .state = 0});
@@ -735,7 +729,7 @@ INT_PTR MainDialog::OnVTFinished(UINT, WPARAM, LPARAM) {
     Button_Enable(_hwnd_BUTTON_VT, true);
     MessageBoxW(
       _hwnd,
-      utl::UTF8ToWide(e.what()).c_str(),
+      UTF8ToWide(e.what()).c_str(),
       utl::GetString(IDS_ERROR).c_str(),
       MB_ICONERROR | MB_OK
     );
@@ -750,11 +744,11 @@ INT_PTR MainDialog::OnSummaryClicked(UINT, WPARAM, LPARAM) {
   unsigned unknown = 0;
   unsigned error = 0;
   for (const auto& file : _files.GetFiles()) {
-    if (file.GetError() != ERROR_SUCCESS) {
+    if (file.error != ERROR_SUCCESS) {
       ++error;
       continue;
     }
-    switch (file.GetVerification().GetVerdict()) {
+    switch (file.verification.GetVerdict()) {
     case Verification::Verdict::Unchecked:
       ++unknown;
       break;
@@ -809,7 +803,7 @@ INT_PTR MainDialog::OnHashEditChanged(UINT, WPARAM, LPARAM) {
   const HashAlgorithm* match_algorithm = nullptr;
   for (const auto& file : _files.GetFiles())
     for (const auto& algorithm : HashAlgorithm::All()) {
-      const auto result = file.GetHash(algorithm.id);
+      const auto result = file.digests[algorithm.id];
       const auto is_result = [&](const std::vector<uint8_t>& hash) { return std::ranges::equal(hash, result); };
       if (result.empty() || std::ranges::none_of(hashes, is_result))
         continue;
@@ -821,15 +815,15 @@ INT_PTR MainDialog::OnHashEditChanged(UINT, WPARAM, LPARAM) {
 
   if (!hashes.empty() && _settings.check_autoformat && _pasting) {
     _pasting = false;
-    const auto hash = match_file ? match_file->GetHash(match_algorithm->id) : std::span<const uint8_t>{hashes.front()};
-    const auto hash_str = utl::HashBytesToString<wchar_t>(hash, _settings.display_uppercase);
+    const auto hash = match_file ? match_file->digests[match_algorithm->id] : std::span<const uint8_t>{hashes.front()};
+    const auto hash_str = HashBytesToString<wchar_t>(hash, _settings.display_uppercase);
     SetWindowTextW(_hwnd_EDIT_HASH, hash_str.c_str());
   }
   HashColorType color = HashColorType::Unknown;
   std::wstring text{};
   if (match_file) {
     color = match_algorithm->is_secure ? HashColorType::Match : HashColorType::Insecure;
-    text = _algorithm_names[match_algorithm->id] + L" / " + match_file->GetDisplayName();
+    text = _algorithm_names[match_algorithm->id] + L" / " + match_file->name;
   } else if (!hashes.empty()) {
     color = HashColorType::Mismatch;
     text = utl::GetString(IDS_NOMATCH);
@@ -869,7 +863,7 @@ INT_PTR MainDialog::OnClipboardClicked(UINT, WPARAM, LPARAM) {
   const auto exporter = GetSelectedExporter(_hwnd_COMBO_EXPORT);
   if (!_files.GetFiles().empty() && exporter) {
     const auto str = GetSumfileAsString(exporter, true);
-    CopyToClipboard(utl::UTF8ToWide(str));
+    CopyToClipboard(UTF8ToWide(str));
   }
 
   return FALSE;

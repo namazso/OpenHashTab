@@ -17,6 +17,8 @@
 
 #include "utl.h"
 
+#include <Utf8.h>
+
 static constexpr auto k_reg_path = L"Software\\OpenHashTab";
 
 // Reads a machine-wide policy DWORD from the 64-bit HKLM registry view.
@@ -30,7 +32,7 @@ DWORD detail::GetMachineSettingDWORD(const char* name, DWORD default_value) {
   const auto status = RegGetValueW(
     key,
     nullptr,
-    utl::UTF8ToWide(name).c_str(),
+    UTF8ToWide(name).c_str(),
     RRF_RT_REG_DWORD,
     nullptr,
     &value,
@@ -46,7 +48,7 @@ DWORD detail::GetSettingDWORD(const char* name, DWORD default_value) {
   const auto status = RegGetValueW(
     HKEY_CURRENT_USER,
     k_reg_path,
-    utl::UTF8ToWide(name).c_str(),
+    UTF8ToWide(name).c_str(),
     RRF_RT_REG_DWORD,
     nullptr,
     &value,
@@ -59,7 +61,7 @@ void detail::SetSettingDWORD(const char* name, DWORD new_value) {
   RegSetKeyValueW(
     HKEY_CURRENT_USER,
     k_reg_path,
-    utl::UTF8ToWide(name).c_str(),
+    UTF8ToWide(name).c_str(),
     REG_DWORD,
     &new_value,
     sizeof(new_value)
@@ -67,7 +69,7 @@ void detail::SetSettingDWORD(const char* name, DWORD new_value) {
 }
 
 std::wstring detail::GetSettingString(const char* name) {
-  const auto value_name = utl::UTF8ToWide(name);
+  const auto value_name = UTF8ToWide(name);
   std::wstring value;
   DWORD size = 0;
   if (RegGetValueW(HKEY_CURRENT_USER, k_reg_path, value_name.c_str(), RRF_RT_REG_SZ, nullptr, nullptr, &size) == ERROR_SUCCESS) {

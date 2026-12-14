@@ -20,7 +20,9 @@
 #include "utl.h"
 #include "virustotal_api.h"
 
+#include <Hex.h>
 #include <Json.h>
+#include <Utf8.h>
 
 bool vt::CheckForToS(Settings& settings, HWND hwnd) {
   if (!settings.virustotal_tos) {
@@ -54,11 +56,11 @@ static std::string EscapeJsonString(std::string_view str) {
 }
 
 // Builds a JSON array in the format expected by VT's Sysinternals file-reports API.
-std::string vt::MakeQuery(std::span<const FileList::File* const> files, HashAlgorithm::Id algo) {
+std::string vt::MakeQuery(std::span<const FileList::File> files, HashAlgorithm::Id algo) {
   std::string query = "[";
   bool first = true;
-  for (const auto h : files) {
-    if (h->GetError() != ERROR_SUCCESS)
+  for (const auto& file : files) {
+    if (file.error != ERROR_SUCCESS)
       continue;
 
     if (first)
@@ -66,9 +68,8 @@ std::string vt::MakeQuery(std::span<const FileList::File* const> files, HashAlgo
     else
       query += ',';
 
-    const auto ft = h->GetCreationTime();
     SYSTEMTIME st{};
-    FileTimeToSystemTime(&ft, &st);
+    FileTimeToSystemTime(&file.creation_time, &st);
 
     std::format_to(
       std::back_inserter(query),
@@ -79,8 +80,8 @@ std::string vt::MakeQuery(std::span<const FileList::File* const> files, HashAlgo
         "image_path": "{}",
         "creation_datetime": "{:04}-{:02}-{:02} {:02}:{:02}:{:02}"
         }})",
-      utl::HashBytesToString<char>(h->GetHash(algo)),
-      EscapeJsonString(utl::WideToUTF8(h->GetDisplayName())),
+      HashBytesToString<char>(file.digests[algo]),
+      EscapeJsonString(WideToUTF8(file.name)),
       st.wYear,
       st.wMonth,
       st.wDay,

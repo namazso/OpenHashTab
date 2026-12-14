@@ -246,30 +246,6 @@ nt::Path utl::SaveDialog(HWND hwnd, const nt::Path& directory, const wchar_t* de
   return path;
 }
 
-std::wstring utl::UTF8ToWide(std::string_view utf8) {
-  const auto utf8_size = static_cast<int>(utf8.size());
-  // MultiByteToWideChar returns 0 for empty input as well as errors.
-  const auto size = MultiByteToWideChar(CP_UTF8, 0, utf8.data(), utf8_size, nullptr, 0);
-  std::wstring wide;
-  if (size > 0)
-    wide.resize_and_overwrite(static_cast<size_t>(size), [&](wchar_t* buffer, size_t buffer_size) {
-      return MultiByteToWideChar(CP_UTF8, 0, utf8.data(), utf8_size, buffer, static_cast<int>(buffer_size));
-    });
-  return wide;
-}
-
-std::string utl::WideToUTF8(std::wstring_view wide) {
-  const auto wide_size = static_cast<int>(wide.size());
-  // WideCharToMultiByte returns 0 for empty input as well as errors.
-  const auto size = WideCharToMultiByte(CP_UTF8, 0, wide.data(), wide_size, nullptr, 0, nullptr, nullptr);
-  std::string utf8;
-  if (size > 0)
-    utf8.resize_and_overwrite(static_cast<size_t>(size), [&](char* buffer, size_t buffer_size) {
-      return WideCharToMultiByte(CP_UTF8, 0, wide.data(), wide_size, buffer, static_cast<int>(buffer_size), nullptr, nullptr);
-    });
-  return utf8;
-}
-
 std::wstring utl::ErrorToString(DWORD error) {
   std::wstring wstr{};
 

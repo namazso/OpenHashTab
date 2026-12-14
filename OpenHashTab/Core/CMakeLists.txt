@@ -14,28 +14,17 @@
 # You should have received a copy of the GNU General Public License
 # along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 
-# Rebuild the tested units directly since the DLL doesn't export them.
-add_executable(FileListTests
-        TestFileList.cpp
-        TestVerify.cpp
-        ../FileList.cpp
-        ../SumFileParser.cpp
-        ../Verify.cpp
+add_library(Core STATIC
+        AlgorithmSelection.cpp
+        Exporter.cpp
+        FileList.cpp
+        SumFileParser.cpp
+        Utf8.cpp
+        Verify.cpp
         )
 
-target_link_libraries(FileListTests PRIVATE
-        Algorithms
-        HashEngine
-        NtFile
-        SumFile
-        GTest::gtest_main
-        )
+target_include_directories(Core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
-target_compile_definitions(FileListTests PRIVATE
-        UNICODE
-        _UNICODE
-        )
+target_link_libraries(Core PRIVATE phnt SumFile Version PUBLIC Algorithms HashEngine NtFile)
 
-target_precompile_headers(FileListTests PRIVATE ../stdafx.h)
-
-gtest_discover_tests(FileListTests)
+add_subdirectory(Tests)

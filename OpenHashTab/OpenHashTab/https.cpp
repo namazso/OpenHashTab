@@ -17,6 +17,8 @@
 
 #include "utl.h"
 
+#include <Utf8.h>
+
 extern "C" NTSTATUS NTAPI RtlGetVersion(PRTL_OSVERSIONINFOW version);
 
 namespace {
@@ -62,7 +64,7 @@ namespace {
   }
 
   std::runtime_error UserError(UINT string_id, std::wstring_view details) {
-    return std::runtime_error{utl::WideToUTF8(std::format(L"{}\r\n\r\n{}", utl::GetString(string_id), details))};
+    return std::runtime_error{WideToUTF8(std::format(L"{}\r\n\r\n{}", utl::GetString(string_id), details))};
   }
 
   // Throws a user-facing error from GetLastError(); location identifies which WinHTTP step failed.
@@ -134,11 +136,11 @@ std::string DoHTTPS(const HTTPRequest& r) {
   }
 
   if (http_code != 200)
-    throw UserError(IDS_NET_SERVER_ERROR, std::format(L"HTTP {}: {}", http_code, utl::UTF8ToWide(Excerpt(reply))));
+    throw UserError(IDS_NET_SERVER_ERROR, std::format(L"HTTP {}: {}", http_code, UTF8ToWide(Excerpt(reply))));
 
   return reply;
 }
 
 void ThrowBadReply(std::string_view reply) {
-  throw UserError(IDS_NET_BAD_REPLY, utl::UTF8ToWide(Excerpt(reply)));
+  throw UserError(IDS_NET_BAD_REPLY, UTF8ToWide(Excerpt(reply)));
 }
