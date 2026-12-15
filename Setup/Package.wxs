@@ -33,7 +33,8 @@
         Scope="$(var.InstallerScope)"
         UpgradeCode="$(var.ProductUpgradeCode)">
 
-        <MajorUpgrade AllowSameVersionUpgrades="yes"
+        <!-- Remove the old version inside the transaction so a failed upgrade rolls back -->
+        <MajorUpgrade AllowSameVersionUpgrades="yes" Schedule="afterInstallInitialize"
             DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
 
         <!-- Only close apps using the DLL if they can all be restarted -->
