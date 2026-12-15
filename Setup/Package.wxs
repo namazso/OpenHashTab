@@ -36,6 +36,9 @@
         <MajorUpgrade AllowSameVersionUpgrades="yes"
             DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
 
+        <!-- Only close apps using the DLL if they can all be restarted -->
+        <Property Id="MSIRMSHUTDOWN" Value="2" />
+
         <Property Id="ARPHELPLINK" Value="$(var.ProductHelpLink)" />
         <?if $(sys.BUILDARCH) != x86?>
         <Property Id="PACKAGE_IS_WIN64" Value="1" Secure="yes" />
