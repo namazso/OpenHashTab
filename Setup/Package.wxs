@@ -5,10 +5,13 @@
 
 <?if $(sys.BUILDARCH) = x86?>
     <?define ExpectedNativeMachine = "332"?>
+    <?define NativeSystemFolder = "SystemFolder"?>
 <?elseif $(sys.BUILDARCH) = x64?>
     <?define ExpectedNativeMachine = "34404"?>
+    <?define NativeSystemFolder = "System64Folder"?>
 <?else?>
     <?define ExpectedNativeMachine = "43620"?>
+    <?define NativeSystemFolder = "System64Folder"?>
 <?endif?>
 
 <?if $(var.InstallerScope) = "perMachine"?>
@@ -58,6 +61,16 @@
         <Launch
             Condition="(NOT WIX_NATIVE_MACHINE OR WIX_NATIVE_MACHINE = $(var.ExpectedNativeMachine)) AND (VersionNT64 IMP PACKAGE_IS_WIN64)"
             Message="This architecture is not supported by this install package!" />
+
+        <!-- Older Windows versions only have the Universal CRT if updated -->
+        <Property Id="UCRT_FOUND">
+            <DirectorySearch Id="UcrtFolderSearch" Path="[$(var.NativeSystemFolder)]" Depth="0">
+                <FileSearch Id="UcrtSearch" Name="ucrtbase.dll" />
+            </DirectorySearch>
+        </Property>
+
+        <Launch Condition="Installed OR UCRT_FOUND"
+            Message="[ProductName] needs the Universal C Runtime, which this version of Windows does not have yet. Install the update KB2999226 from Microsoft and run this installer again." />
 
         <!-- Catches both MSI and InnoSetup installs in the other scope -->
         <Property Id="OTHER_SCOPE_INSTALL">
