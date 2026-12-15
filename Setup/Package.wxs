@@ -14,10 +14,14 @@
 <?if $(var.InstallerScope) = "perMachine"?>
     <?define ProductUpgradeCode = "c0e09c23-c511-4ac2-885c-fed34f0dc35f"?>
     <?define MyHKMU = "HKLM"?>
+    <?define OtherHKMU = "HKCU"?>
+    <?define OtherScope = "the current user"?>
     <?define Impersonate = "no"?>
 <?else?>
     <?define ProductUpgradeCode = "23575320-6571-41ae-b38a-e43a773f645a"?>
     <?define MyHKMU = "HKCU"?>
+    <?define OtherHKMU = "HKLM"?>
+    <?define OtherScope = "all users"?>
     <?define Impersonate = "yes"?>
 <?endif?>
 
@@ -54,6 +58,15 @@
         <Launch
             Condition="(NOT WIX_NATIVE_MACHINE OR WIX_NATIVE_MACHINE = $(var.ExpectedNativeMachine)) AND (VersionNT64 IMP PACKAGE_IS_WIN64)"
             Message="This architecture is not supported by this install package!" />
+
+        <!-- Catches both MSI and InnoSetup installs in the other scope -->
+        <Property Id="OTHER_SCOPE_INSTALL">
+            <RegistrySearch Id="OtherScopeSearch" Root="$(var.OtherHKMU)"
+                Key="Software\Classes\CLSID\$(var.CLSID)\InprocServer32" Type="file" />
+        </Property>
+
+        <Launch Condition="Installed OR NOT OTHER_SCOPE_INSTALL"
+            Message="[ProductName] is already installed for $(var.OtherScope). Uninstall it first, or use the installer for $(var.OtherScope) to update it." />
 
         <MediaTemplate EmbedCab="yes" />
 
