@@ -134,13 +134,13 @@
             <?endif?>
 
             <Component Id="StandaloneStub" Directory="INSTALLDIR">
-                <File Id="StandaloneStub.exe" Source="$(var.BuildDirectory)\StandaloneStub.exe" />
+                <File Id="OpenHashTab.exe" Source="$(var.BuildDirectory)\OpenHashTab.exe" />
 
-                <RegistryKey Root="HKCR" Key="Applications\StandaloneStub.exe">
+                <RegistryKey Root="HKCR" Key="Applications\OpenHashTab.exe">
                     <RegistryValue Name="FriendlyAppName" Value="$(var.ProductName)" Type="string" />
                     <!-- Windows ignores this key unless it has an open command -->
                     <RegistryValue Key="shell\open\command"
-                        Value="&quot;[#StandaloneStub.exe]&quot; &quot;%1&quot;" Type="string" />
+                        Value="&quot;[#OpenHashTab.exe]&quot; &quot;%1&quot;" Type="string" />
                 </RegistryKey>
             </Component>
         </Feature>

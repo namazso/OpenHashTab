@@ -23,4 +23,6 @@ target_link_options(StandaloneStub PRIVATE
         /MANIFEST:NO
         )
 
+set_target_properties(StandaloneStub PROPERTIES OUTPUT_NAME "OpenHashTab")
+
 set_target_properties(StandaloneStub PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${PACKAGED_OUTPUT_DIRECTORY})

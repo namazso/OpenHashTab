@@ -2,15 +2,15 @@
     <?foreach Extension in $(var.Extensions)?>
     <RegistryKey Root="HKCR" Key="OpenHashTab.$(var.Extension)">
         <RegistryValue Value="$(var.Description)" Type="string" />
-        <RegistryValue Key="DefaultIcon" Value="&quot;[INSTALLDIR]StandaloneStub.exe&quot;,0"
+        <RegistryValue Key="DefaultIcon" Value="&quot;[INSTALLDIR]OpenHashTab.exe&quot;,0"
             Type="string" />
         <RegistryValue Key="shell\open\command"
-            Value="&quot;[INSTALLDIR]StandaloneStub.exe&quot; &quot;%1&quot;" Type="string" />
+            Value="&quot;[INSTALLDIR]OpenHashTab.exe&quot; &quot;%1&quot;" Type="string" />
     </RegistryKey>
     <!-- Leave the default handler alone since uninstall can't restore it. -->
     <RegistryValue Root="HKCR" Key=".$(var.Extension)\OpenWithProgids"
         Name="OpenHashTab.$(var.Extension)" Value="" Type="string" />
-    <RegistryValue Root="HKCR" Key="Applications\StandaloneStub.exe\SupportedTypes"
+    <RegistryValue Root="HKCR" Key="Applications\OpenHashTab.exe\SupportedTypes"
         Name=".$(var.Extension)" Value="" Type="string" />
     <?endforeach?>
     <?undef Description?>

@@ -43,9 +43,9 @@ BEGIN
       VALUE "CompanyName", "namazso"
       VALUE "FileDescription", "OpenHashTab"
       VALUE "FileVersion", OHT_VERSION_NUMBER
-      VALUE "InternalName", "StandaloneStub.exe"
+      VALUE "InternalName", "OpenHashTab.exe"
       VALUE "LegalCopyright", "(c) namazso. Licensed under GNU GPLv3 or (at your option) later."
-      VALUE "OriginalFilename", "StandaloneStub.exe"
+      VALUE "OriginalFilename", "OpenHashTab.exe"
       VALUE "ProductName", "OpenHashTab"
       VALUE "ProductVersion", OHT_VERSION
     END
