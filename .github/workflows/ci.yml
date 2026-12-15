@@ -33,8 +33,10 @@ jobs:
 
       - name: Install WiX
         run: |
-          dotnet tool install --global wix --version 6.0.1
-          wix extension add --global WixToolset.UI.wixext/6.0.1 WixToolset.Util.wixext/6.0.1
+          dotnet tool install --global wix --version 7.*
+          wix eula accept wix7
+          $WixVersion = (wix --version) -replace '\+.*'
+          wix extension add --global WixToolset.UI.wixext/$WixVersion WixToolset.Util.wixext/$WixVersion
 
       - name: Build
         run: .\build_all.ps1
