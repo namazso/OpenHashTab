@@ -308,10 +308,11 @@
             Title="Add Property Sheet Page"
             Description="Adds a hashes tab to file and folder Properties."
             Level="1">
-            <Component Id="PropSheet" Directory="INSTALLDIR"
-                Guid="fc351dfa-326e-495c-b86c-38aa820a6490">
-                <RegistryKey ForceCreateOnInstall="yes" ForceDeleteOnUninstall="yes" Root="HKCR"
-                    Key="AllFilesystemObjects\shellex\PropertySheetHandlers\$(var.CLSID)" />
+            <Component Id="PropSheet" Directory="INSTALLDIR">
+                <!-- Explorer only uses the key name; the value is just the key path -->
+                <RegistryValue Root="HKCR"
+                    Key="AllFilesystemObjects\shellex\PropertySheetHandlers\$(var.CLSID)"
+                    Value="$(var.ProductName)" Type="string" />
             </Component>
         </Feature>
 
@@ -319,10 +320,10 @@
             Title="Add Context Menu"
             Description="Adds a right-click menu option to view file and folder hashes."
             Level="1">
-            <Component Id="ContextMenu" Directory="INSTALLDIR"
-                Guid="93c15a80-e087-4f29-bc07-b0d45099da79">
-                <RegistryKey ForceCreateOnInstall="yes" ForceDeleteOnUninstall="yes" Root="HKCR"
-                    Key="AllFilesystemObjects\shellex\ContextMenuHandlers\$(var.CLSID)" />
+            <Component Id="ContextMenu" Directory="INSTALLDIR">
+                <RegistryValue Root="HKCR"
+                    Key="AllFilesystemObjects\shellex\ContextMenuHandlers\$(var.CLSID)"
+                    Value="$(var.ProductName)" Type="string" />
             </Component>
         </Feature>
     </Package>
