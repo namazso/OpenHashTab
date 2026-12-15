@@ -136,8 +136,12 @@
             <Component Id="StandaloneStub" Directory="INSTALLDIR">
                 <File Id="StandaloneStub.exe" Source="$(var.BuildDirectory)\StandaloneStub.exe" />
 
-                <RegistryValue Root="HKCR" Key="Applications\StandaloneStub.exe"
-                    Name="FriendlyAppName" Value="$(var.ProductName)" Type="string" />
+                <RegistryKey Root="HKCR" Key="Applications\StandaloneStub.exe">
+                    <RegistryValue Name="FriendlyAppName" Value="$(var.ProductName)" Type="string" />
+                    <!-- Windows ignores this key unless it has an open command -->
+                    <RegistryValue Key="shell\open\command"
+                        Value="&quot;[#StandaloneStub.exe]&quot; &quot;%1&quot;" Type="string" />
+                </RegistryKey>
             </Component>
         </Feature>
 
