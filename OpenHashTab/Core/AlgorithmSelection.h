@@ -41,7 +41,7 @@ public:
 // Enables all algorithms whose digest size is in sizes.
 void EnableBySize(HashAlgorithm::Selection& algorithms, const DigestSizes& sizes);
 
-struct AutoEnableOptions {
+struct AutoenableOptions {
   // Skip sizes that already have an enabled algorithm.
   bool if_none{};
   // Disable algorithms whose digest size wasn't found.
@@ -50,8 +50,8 @@ struct AutoEnableOptions {
 
 // Auto-enables algorithms matching found digest sizes (e.g. from the clipboard).
 // No-op (even with exclusive) if nothing new would be enabled.
-[[nodiscard]] HashAlgorithm::Selection AutoEnable(
+[[nodiscard]] HashAlgorithm::Selection Autoenable(
   HashAlgorithm::Selection algorithms,
   const DigestSizes& found,
-  const AutoEnableOptions& options
+  const AutoenableOptions& options
 );

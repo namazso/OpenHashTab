@@ -17,15 +17,15 @@
 
 #include <Utf8.h>
 
-static constexpr auto k_reg_path = L"Software\\OpenHashTab";
+static constexpr auto k_registry_path = L"Software\\OpenHashTab";
 
 DWORD RegistrySettingStore::Read(const char* name, DWORD default_value) {
   DWORD value;
   DWORD size = sizeof(value);
   const auto status = RegGetValueW(
     HKEY_CURRENT_USER,
-    k_reg_path,
-    UTF8ToWide(name).c_str(),
+    k_registry_path,
+    Utf8ToWide(name).c_str(),
     RRF_RT_REG_DWORD,
     nullptr,
     &value,
@@ -37,8 +37,8 @@ DWORD RegistrySettingStore::Read(const char* name, DWORD default_value) {
 void RegistrySettingStore::Write(const char* name, DWORD value) {
   RegSetKeyValueW(
     HKEY_CURRENT_USER,
-    k_reg_path,
-    UTF8ToWide(name).c_str(),
+    k_registry_path,
+    Utf8ToWide(name).c_str(),
     REG_DWORD,
     &value,
     sizeof(value)
@@ -46,12 +46,12 @@ void RegistrySettingStore::Write(const char* name, DWORD value) {
 }
 
 std::wstring RegistrySettingStore::ReadString(const char* name) {
-  const auto value_name = UTF8ToWide(name);
+  const auto value_name = Utf8ToWide(name);
   std::wstring value;
   DWORD size = 0;
-  if (RegGetValueW(HKEY_CURRENT_USER, k_reg_path, value_name.c_str(), RRF_RT_REG_SZ, nullptr, nullptr, &size) == ERROR_SUCCESS) {
+  if (RegGetValueW(HKEY_CURRENT_USER, k_registry_path, value_name.c_str(), RRF_RT_REG_SZ, nullptr, nullptr, &size) == ERROR_SUCCESS) {
     value.resize(size / sizeof(wchar_t));
-    if (RegGetValueW(HKEY_CURRENT_USER, k_reg_path, value_name.c_str(), RRF_RT_REG_SZ, nullptr, value.data(), &size) != ERROR_SUCCESS)
+    if (RegGetValueW(HKEY_CURRENT_USER, k_registry_path, value_name.c_str(), RRF_RT_REG_SZ, nullptr, value.data(), &size) != ERROR_SUCCESS)
       value.clear();
     // RegGetValueW includes the null terminator in size.
     value.resize(wcslen(value.c_str()));
@@ -62,8 +62,8 @@ std::wstring RegistrySettingStore::ReadString(const char* name) {
 void RegistrySettingStore::WriteString(const char* name, const std::wstring& value) {
   RegSetKeyValueW(
     HKEY_CURRENT_USER,
-    k_reg_path,
-    UTF8ToWide(name).c_str(),
+    k_registry_path,
+    Utf8ToWide(name).c_str(),
     REG_SZ,
     value.c_str(),
     static_cast<DWORD>((value.size() + 1) * sizeof(wchar_t))
@@ -108,7 +108,7 @@ std::wstring GetLanguageOverride() {
 bool IsVirusTotalDisabledByPolicy() {
   // Always read the 64-bit registry view for machine policy.
   HKEY key;
-  if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, k_reg_path, 0, KEY_QUERY_VALUE | KEY_WOW64_64KEY, &key) != ERROR_SUCCESS)
+  if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, k_registry_path, 0, KEY_QUERY_VALUE | KEY_WOW64_64KEY, &key) != ERROR_SUCCESS)
     return false;
 
   DWORD value = 0;

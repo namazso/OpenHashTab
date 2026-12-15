@@ -20,8 +20,8 @@ int RunStandaloneDialog(const std::vector<nt::Path>& paths, HWND parent, int sho
 
 // rundll32 OpenHashTab.dll,StandaloneEntry <args>
 extern "C" int APIENTRY StandaloneEntryW(
-  _In_opt_ HWND hWnd,
-  _In_ HINSTANCE hRunDLLInstance,
-  _In_ LPCWSTR lpCmdLine,
-  _In_ int nShowCmd
+  _In_opt_ HWND parent,
+  _In_ HINSTANCE instance,
+  _In_ LPCWSTR command_line,
+  _In_ int show_cmd
 );

@@ -18,7 +18,7 @@ add_library(Core STATIC
         AlgorithmSelection.cpp
         Export.cpp
         FileList.cpp
-        SumFileParser.cpp
+        SumfileParser.cpp
         Utf8.cpp
         Verify.cpp
         )

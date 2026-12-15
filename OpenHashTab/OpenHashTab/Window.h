@@ -14,16 +14,16 @@
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
-#include "utl.h"
+#include "Utilities.h"
 
 namespace wnd {
   // Guard against stray private messages from other windows/shell extensions.
   static constexpr auto k_user_magic_wparam = (WPARAM)0x1c725fcfdcbf5843;
 
   // Start at WM_APP; dialogs reserve low WM_USER values (DM_GETDEFID, etc.).
-  enum AppWindowMessages : UINT {
+  enum AppMessage : UINT {
     WM_APP_HASH_EVENTS = WM_APP,
-    WM_APP_VT_FINISHED,
+    WM_APP_VIRUSTOTAL_FINISHED,
     WM_APP_UPDATE_CHECK_FINISHED,
     WM_APP_EXPORT_FINISHED
   };
@@ -97,54 +97,54 @@ namespace wnd {
       GetClientRect(_hwnd, &client);
       const auto gained_x = client.right - _original.right;
       const auto gained_y = client.bottom - _original.bottom;
-      const auto hdwp = BeginDeferWindowPos(static_cast<int>(_items.size()));
+      const auto positions = BeginDeferWindowPos(static_cast<int>(_items.size()));
       for (const auto& [hwnd, original, layout] : _items) {
         // Clamp to non-negative coordinates and sizes.
         const auto x = std::max(0l, original.left + (layout.horizontal == Follow::Move ? gained_x : 0));
         const auto y = std::max(0l, original.top + (layout.vertical == Follow::Move ? gained_y : 0));
-        const auto w = std::max(0l, original.right - original.left + (layout.horizontal == Follow::Grow ? gained_x : 0));
-        const auto h = std::max(0l, original.bottom - original.top + (layout.vertical == Follow::Grow ? gained_y : 0));
+        const auto width = std::max(0l, original.right - original.left + (layout.horizontal == Follow::Grow ? gained_x : 0));
+        const auto height = std::max(0l, original.bottom - original.top + (layout.vertical == Follow::Grow ? gained_y : 0));
         const auto flags = SWP_NOZORDER | SWP_NOREPOSITION | SWP_NOACTIVATE | SWP_NOCOPYBITS;
-        DeferWindowPos(hdwp, hwnd, HWND_TOP, x, y, w, h, flags);
+        DeferWindowPos(positions, hwnd, HWND_TOP, x, y, width, height, flags);
       }
-      EndDeferWindowPos(hdwp);
+      EndDeferWindowPos(positions);
     }
   };
 
-  // Binds a Win32 DLGPROC to a C++ class T(HWND, Param&); lParam on WM_INITDIALOG must be Param*.
+  // Binds a Win32 DLGPROC to a C++ class T(HWND, Param&); lparam on WM_INITDIALOG must be Param*.
   // Allocates T on WM_INITDIALOG and deletes it on WM_NCDESTROY.
   template <typename T, typename Param>
-  INT_PTR CALLBACK DlgProcClassBinder(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lParam) {
-    T* p;
-    if (uMsg == WM_INITDIALOG) {
-      p = new T(hDlg, *reinterpret_cast<Param*>(lParam));
-      SetWindowLongPtrW(hDlg, GWLP_USERDATA, (LONG_PTR)p);
+  INT_PTR CALLBACK DialogProcClassBinder(HWND dialog, UINT msg, WPARAM wparam, LPARAM lparam) {
+    T* instance;
+    if (msg == WM_INITDIALOG) {
+      instance = new T(dialog, *reinterpret_cast<Param*>(lparam));
+      SetWindowLongPtrW(dialog, GWLP_USERDATA, (LONG_PTR)instance);
     } else {
-      p = (T*)GetWindowLongPtrW(hDlg, GWLP_USERDATA);
+      instance = (T*)GetWindowLongPtrW(dialog, GWLP_USERDATA);
     }
     // Messages can arrive before WM_INITDIALOG.
-    const INT_PTR ret = p ? p->DlgProc(uMsg, wParam, lParam) : (INT_PTR)FALSE;
-    if (uMsg == WM_NCDESTROY) {
-      delete p;
+    const INT_PTR result = instance ? instance->DialogProc(msg, wparam, lparam) : (INT_PTR)FALSE;
+    if (msg == WM_NCDESTROY) {
+      delete instance;
       // Clear user data in case any message arrives after WM_NCDESTROY.
-      SetWindowLongPtrW(hDlg, GWLP_USERDATA, 0);
+      SetWindowLongPtrW(dialog, GWLP_USERDATA, 0);
     }
-    return ret;
+    return result;
   }
 
   // Creates a top-level resizable dialog from a child DIALOGEX template (such as a property page).
   inline HWND CreateDialogFromChildDialogResourceParam(
     _In_ LPCWSTR template_name,
     _In_opt_ HWND parent,
-    _In_opt_ DLGPROC dialog_func,
+    _In_opt_ DLGPROC dialog_proc,
     _In_ LPARAM init_param
   ) {
     // Prefix of DLGTEMPLATEEX (not defined in Windows SDK headers).
     struct DialogTemplateEx {
-      WORD dlgVer;
+      WORD version;
       WORD signature;
-      DWORD helpID;
-      DWORD exStyle;
+      DWORD help_id;
+      DWORD ex_style;
       DWORD style;
     };
 
@@ -158,13 +158,13 @@ namespace wnd {
     const auto dialog = reinterpret_cast<DialogTemplateEx*>(copy.get());
     assert(dialog->signature == 0xFFFF);
     dialog->style = WS_POPUPWINDOW | WS_CAPTION | WS_THICKFRAME | DS_SHELLFONT;
-    dialog->exStyle = WS_EX_OVERLAPPEDWINDOW | WS_EX_APPWINDOW;
+    dialog->ex_style = WS_EX_OVERLAPPEDWINDOW | WS_EX_APPWINDOW;
 
     return CreateDialogIndirectParamW(
       utl::GetInstance(),
       reinterpret_cast<const DLGTEMPLATE*>(dialog),
       parent,
-      dialog_func,
+      dialog_proc,
       init_param
     );
   }

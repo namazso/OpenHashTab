@@ -15,8 +15,8 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
-#include "updatecheck.h"
-#include "wnd.h"
+#include "UpdateCheck.h"
+#include "Window.h"
 
 struct Settings;
 
@@ -25,7 +25,7 @@ class SettingsDialog {
   HWND _hwnd;
 
   MAKE_IDC_MEMBER(_hwnd, BUTTON_CHECK_FOR_UPDATES);
-  MAKE_IDC_MEMBER(_hwnd, ALGORITHM_LIST);
+  MAKE_IDC_MEMBER(_hwnd, LIST_ALGORITHM);
 
   MAKE_IDC_MEMBER(_hwnd, CHECK_SUMFILE_BANNER);
   MAKE_IDC_MEMBER(_hwnd, CHECK_SUMFILE_BANNER_DATE);
@@ -34,10 +34,10 @@ class SettingsDialog {
   MAKE_IDC_MEMBER(_hwnd, CHECK_AUTOENABLE_IF_NONE);
   MAKE_IDC_MEMBER(_hwnd, CHECK_AUTOENABLE_EXCLUSIVE);
 
-  MAKE_IDC_MEMBER(_hwnd, PROJECT_NAME);
+  MAKE_IDC_MEMBER(_hwnd, STATIC_PROJECT_NAME);
 
   Settings* _settings;
-  utl::UniqueFont _font{utl::GetDPIScaledFont()};
+  utl::UniqueFont _font{utl::GetDpiScaledFont()};
   bool _done_setup = false;
   std::future<NetworkResult<Version>> _latest_version{};
 
@@ -45,9 +45,9 @@ class SettingsDialog {
   void UpdateColorItems();
 
 public:
-  SettingsDialog(HWND handle, Settings& settings)
-      : _hwnd(handle)
+  SettingsDialog(HWND hwnd, Settings& settings)
+      : _hwnd(hwnd)
       , _settings(&settings) {}
 
-  INT_PTR DlgProc(UINT uMsg, WPARAM wParam, LPARAM lParam);
+  INT_PTR DialogProc(UINT msg, WPARAM wparam, LPARAM lparam);
 };

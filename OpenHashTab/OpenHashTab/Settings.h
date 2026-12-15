@@ -40,24 +40,24 @@ protected:
 template <typename T>
   requires std::integral<T> && (sizeof(T) <= sizeof(DWORD))
 class RegistrySetting : RegistrySettingStore {
-  const char* _key{};
+  const char* _name{};
   T _value{};
 
   // Any non-zero REG_DWORD value converts to true for bool settings.
-  void Load(T default_value) { _value = static_cast<T>(Read(_key, static_cast<DWORD>(default_value))); }
+  void Load(T default_value) { _value = static_cast<T>(Read(_name, static_cast<DWORD>(default_value))); }
 
-  void Store() { Write(_key, static_cast<DWORD>(_value)); }
+  void Store() { Write(_name, static_cast<DWORD>(_value)); }
 
 public:
   constexpr RegistrySetting() = default;
 
-  RegistrySetting(const char* key, T default_value)
-      : _key(key) {
+  RegistrySetting(const char* name, T default_value)
+      : _name(name) {
     Load(default_value);
   }
 
-  void Init(const char* key, T default_value) {
-    _key = key;
+  void Init(const char* name, T default_value) {
+    _name = name;
     Load(default_value);
   }
 
@@ -65,27 +65,27 @@ public:
 
   [[nodiscard]] T Get() const { return _value; }
 
-  void Set(T v) {
-    _value = v;
+  void Set(T value) {
+    _value = value;
     Store();
   }
 };
 
 // String setting stored as a HKCU REG_SZ (empty if unset).
 class RegistryStringSetting : RegistrySettingStore {
-  const char* _key;
+  const char* _name;
   std::wstring _value;
 
 public:
-  explicit RegistryStringSetting(const char* key)
-      : _key(key)
-      , _value(ReadString(key)) {}
+  explicit RegistryStringSetting(const char* name)
+      : _name(name)
+      , _value(ReadString(name)) {}
 
   [[nodiscard]] const std::wstring& Get() const { return _value; }
 
-  void Set(std::wstring v) {
-    _value = std::move(v);
-    WriteString(_key, _value);
+  void Set(std::wstring value) {
+    _value = std::move(value);
+    WriteString(_name, _value);
   }
 };
 

@@ -18,33 +18,33 @@
 #include "Localization.h"
 #include "Settings.h"
 #include "SettingsDialog.h"
-#include "utl.h"
-#include "virustotal.h"
-#include "wnd.h"
+#include "Utilities.h"
+#include "VirusTotal.h"
+#include "Window.h"
 
 #include <AlgorithmSelection.h>
 #include <Hex.h>
 #include <SumFile.h>
 #include <Utf8.h>
 
-struct Column {
+struct ColumnHeader {
   StringId title;
   RegistrySetting<int> Settings::* width;
 };
 
-// Matches ColIndex order.
-static constexpr Column k_columns[] = {
+// Indexed by Column.
+static constexpr ColumnHeader k_columns[] = {
   { IDS_FILENAME,      &Settings::column_width_name},
   {IDS_ALGORITHM, &Settings::column_width_algorithm},
   {     IDS_HASH,      &Settings::column_width_hash},
 };
 
-static bool ColorLine(const Settings& settings, LPNMLVCUSTOMDRAW plvcd, HashColorType type) {
+static bool ColorLine(const Settings& settings, LPNMLVCUSTOMDRAW draw, HashColorType type) {
   const auto& color = settings.Color(type);
   if (color.fg_enabled)
-    plvcd->clrText = color.fg_color;
+    draw->clrText = color.fg_color;
   if (color.bg_enabled)
-    plvcd->clrTextBk = color.bg_color;
+    draw->clrTextBk = color.bg_color;
   return color.fg_enabled || color.bg_enabled;
 }
 
@@ -78,16 +78,16 @@ static ExportOptions GetExportOptions(const Settings& settings, bool for_clipboa
 
 // Avoids the extra semicolon in the ListView_SetItemState macro (item == -1 applies to all).
 static void SetItemState(HWND list, int item, UINT state, UINT mask) {
-  LVITEMW lvitem{};
-  lvitem.state = state;
-  lvitem.stateMask = mask;
-  SendMessageW(list, LVM_SETITEMSTATE, static_cast<WPARAM>(item), reinterpret_cast<LPARAM>(&lvitem));
+  LVITEMW change{};
+  change.state = state;
+  change.stateMask = mask;
+  SendMessageW(list, LVM_SETITEMSTATE, static_cast<WPARAM>(item), reinterpret_cast<LPARAM>(&change));
 }
 
 std::array<std::wstring, HashAlgorithm::k_count> MainDialog::AlgorithmNames() {
   std::array<std::wstring, HashAlgorithm::k_count> names;
   for (const auto& algorithm : HashAlgorithm::All())
-    names[algorithm.id] = UTF8ToWide(algorithm.name);
+    names[algorithm.id] = Utf8ToWide(algorithm.name);
   return names;
 }
 
@@ -97,15 +97,15 @@ HashAlgorithm::Selection MainDialog::InitialAlgorithms(HWND hwnd, const Settings
   if (!settings.autoenable)
     return enabled;
 
-  const auto clip = utl::GetClipboardText(hwnd);
+  const auto clipboard = utl::GetClipboardText(hwnd);
   // Ignore oversized clipboard contents.
-  if (clip.size() >= std::numeric_limits<short>::max())
+  if (clipboard.size() >= std::numeric_limits<short>::max())
     return enabled;
 
   DigestSizes found;
-  for (const auto& hash : FindHashes(clip, settings.check_strict))
+  for (const auto& hash : FindHashes(clipboard, settings.check_strict))
     found.Add(hash.size());
-  return AutoEnable(enabled, found, {.if_none = settings.autoenable_if_none, .exclusive = settings.autoenable_exclusive});
+  return Autoenable(enabled, found, {.if_none = settings.autoenable_if_none, .exclusive = settings.autoenable_exclusive});
 }
 
 MainDialog::MainDialog(HWND hwnd, const std::vector<nt::Path>& paths)
@@ -123,9 +123,9 @@ MainDialog::MainDialog(HWND hwnd, const std::vector<nt::Path>& paths)
 
 // Applies result colors and optional monospace font to the hash column.
 INT_PTR MainDialog::CustomDrawListView(LPARAM lparam) const {
-  const auto lplvcd = reinterpret_cast<LPNMLVCUSTOMDRAW>(lparam);
+  const auto draw = reinterpret_cast<LPNMLVCUSTOMDRAW>(lparam);
 
-  switch (lplvcd->nmcd.dwDrawStage) {
+  switch (draw->nmcd.dwDrawStage) {
   case CDDS_PREPAINT: // NOLINT(bugprone-branch-clone)
     return CDRF_NOTIFYITEMDRAW;
 
@@ -135,17 +135,17 @@ INT_PTR MainDialog::CustomDrawListView(LPARAM lparam) const {
   case CDDS_SUBITEM | CDDS_ITEMPREPAINT: {
     INT_PTR flags = CDRF_DODEFAULT;
 
-    switch (lplvcd->iSubItem) {
-    case ColIndex_Hash: {
-      const auto index = lplvcd->nmcd.dwItemSpec;
+    switch (draw->iSubItem) {
+    case std::to_underlying(Column::Hash): {
+      const auto index = draw->nmcd.dwItemSpec;
       if (index >= _rows.size() || !_rows[index].color)
         break;
 
-      if (ColorLine(_settings, lplvcd, *_rows[index].color))
+      if (ColorLine(_settings, draw, *_rows[index].color))
         flags |= CDRF_NEWFONT;
 
       if (_settings.display_monospace.Get()) {
-        SelectObject(lplvcd->nmcd.hdc, _mono_font.get());
+        SelectObject(draw->nmcd.hdc, _monospace_font.get());
         flags |= CDRF_NEWFONT;
       }
 
@@ -175,27 +175,27 @@ std::wstring_view MainDialog::RowLabel(const Row& row) const {
   case Row::Kind::Error:
     return GetString(IDS_ERROR);
   case Row::Kind::VirusTotal:
-    return _vt_cells.at(row.file).label;
+    return _virustotal_cells.at(row.file).label;
   }
   return {};
 }
 
-std::wstring MainDialog::RowText(const Row& row, ColIndex column) const {
+std::wstring MainDialog::RowText(const Row& row, Column column) const {
   switch (column) {
-  case ColIndex_Filename:
+  case Column::Filename:
     return RowFile(row).name;
 
-  case ColIndex_Algorithm:
+  case Column::Algorithm:
     return std::wstring{RowLabel(row)};
 
-  case ColIndex_Hash:
+  case Column::Hash:
     switch (row.kind) {
     case Row::Kind::Hash:
       return HashBytesToString<wchar_t>(RowFile(row).digests[row.algorithm], _settings.display_uppercase);
     case Row::Kind::Error:
       return utl::ErrorToString(RowFile(row).error);
     case Row::Kind::VirusTotal:
-      return _vt_cells.at(row.file).link.value_or(GetString(IDS_VT_NOT_FOUND));
+      return _virustotal_cells.at(row.file).link.value_or(GetString(IDS_VT_NOT_FOUND));
     }
   }
   return {};
@@ -246,11 +246,11 @@ void MainDialog::AddFileRows() {
           .state = 0,
         });
   }
-  ListView_SetItemCountEx(_hwnd_HASH_LIST, _rows.size(), LVSICF_NOSCROLL);
+  ListView_SetItemCountEx(_hwnd_LIST_HASH, _rows.size(), LVSICF_NOSCROLL);
 }
 
-void MainDialog::SortRows(ColIndex column, bool descending) {
-  const auto list = _hwnd_HASH_LIST;
+void MainDialog::SortRows(Column column, bool descending) {
+  const auto list = _hwnd_LIST_HASH;
   constexpr UINT k_carried = LVIS_SELECTED | LVIS_FOCUSED;
 
   // Virtual list views track selection/focus by index, so carry them on the rows across the sort.
@@ -261,11 +261,11 @@ void MainDialog::SortRows(ColIndex column, bool descending) {
 
   const auto order = [&](const Row& a, const Row& b) -> std::strong_ordering {
     switch (column) {
-    case ColIndex_Filename:
+    case Column::Filename:
       return RowFile(a).name <=> RowFile(b).name;
-    case ColIndex_Algorithm:
+    case Column::Algorithm:
       return RowLabel(a) <=> RowLabel(b);
-    case ColIndex_Hash:
+    case Column::Hash:
       return a.color <=> b.color;
     }
     return std::strong_ordering::equal;
@@ -281,7 +281,7 @@ void MainDialog::SortRows(ColIndex column, bool descending) {
 }
 
 void MainDialog::SelectHashRow(uint32_t file, HashAlgorithm::Id algorithm) {
-  const auto list = _hwnd_HASH_LIST;
+  const auto list = _hwnd_LIST_HASH;
   const auto row = std::ranges::find_if(_rows, [&](const Row& candidate) {
     return candidate.kind == Row::Kind::Hash && candidate.file == file && candidate.algorithm == algorithm;
   });
@@ -300,30 +300,30 @@ void MainDialog::ListDoubleClick(int item, int subitem) {
 
   const auto& row = _rows[static_cast<size_t>(item)];
   if (row.kind == Row::Kind::VirusTotal) {
-    if (const auto& link = _vt_cells.at(row.file).link) {
+    if (const auto& link = _virustotal_cells.at(row.file).link) {
       utl::OpenLink(_hwnd, link->c_str());
       return;
     }
   }
 
   // Copy just the hash if that column was clicked; otherwise copy a full sumfile line.
-  if (row.kind == Row::Kind::Hash && subitem != ColIndex_Hash)
-    CopyToClipboard(UTF8ToWide(ExportLine(GetExportOptions(_settings, true), RowFile(row), row.algorithm)));
+  if (row.kind == Row::Kind::Hash && subitem != std::to_underlying(Column::Hash))
+    CopyToClipboard(Utf8ToWide(ExportLine(GetExportOptions(_settings, true), RowFile(row), row.algorithm)));
   else
-    CopyToClipboard(RowText(row, ColIndex_Hash));
+    CopyToClipboard(RowText(row, Column::Hash));
 }
 
-void MainDialog::ListPopupMenu(POINT pt) {
-  const auto list = _hwnd_HASH_LIST;
+void MainDialog::ListPopupMenu(POINT point) {
+  const auto list = _hwnd_LIST_HASH;
 
   if (_rows.empty())
     return;
 
-  LVHITTESTINFO lvhtinfo{};
-  lvhtinfo.pt = pt;
-  const auto item = ListView_HitTest(list, &lvhtinfo);
+  LVHITTESTINFO hit{};
+  hit.pt = point;
+  const auto item = ListView_HitTest(list, &hit);
 
-  MapWindowPoints(list, HWND_DESKTOP, &pt, 1);
+  MapWindowPoints(list, HWND_DESKTOP, &point, 1);
   const auto menu = CreatePopupMenu();
 
   static constexpr std::pair<UINT, StringId> k_commands[] = {
@@ -338,8 +338,8 @@ void MainDialog::ListPopupMenu(POINT pt) {
   const auto selection = (int)TrackPopupMenuEx(
     menu,
     TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RETURNCMD,
-    pt.x,
-    pt.y,
+    point.x,
+    point.y,
     _hwnd,
     nullptr
   );
@@ -350,7 +350,7 @@ void MainDialog::ListPopupMenu(POINT pt) {
     return;
 
   const auto line = [this](const Row& row) {
-    return std::format(L"{}\t{}\t{}", RowText(row, ColIndex_Filename), RowLabel(row), RowText(row, ColIndex_Hash));
+    return std::format(L"{}\t{}\t{}", RowText(row, Column::Filename), RowLabel(row), RowText(row, Column::Hash));
   };
 
   if (selection == IDM_COPY_ALL) {
@@ -368,17 +368,17 @@ void MainDialog::ListPopupMenu(POINT pt) {
   if (selection == IDM_COPY_LINE)
     CopyToClipboard(line(row));
   else
-    CopyToClipboard(RowText(row, selection == IDM_COPY_HASH ? ColIndex_Hash : ColIndex_Filename));
+    CopyToClipboard(RowText(row, selection == IDM_COPY_HASH ? Column::Hash : Column::Filename));
 }
 
 void MainDialog::ListCopySelection() {
-  const auto list = _hwnd_HASH_LIST;
+  const auto list = _hwnd_LIST_HASH;
 
   std::wstring hashes;
   for (auto i = ListView_GetNextItem(list, -1, LVNI_SELECTED); i != -1; i = ListView_GetNextItem(list, i, LVNI_SELECTED)) {
     if (!hashes.empty())
       hashes += L"\r\n";
-    hashes += RowText(_rows[static_cast<size_t>(i)], ColIndex_Hash);
+    hashes += RowText(_rows[static_cast<size_t>(i)], Column::Hash);
   }
 
   // Don't clear the clipboard if nothing is selected.
@@ -396,8 +396,8 @@ SIZE MainDialog::GetRestoredSize() const {
   GetWindowPlacement(_hwnd, &placement);
   const auto& rect = placement.rcNormalPosition;
   return {
-    utl::GetDPIUnscaledPixels(_hwnd, rect.right - rect.left),
-    utl::GetDPIUnscaledPixels(_hwnd, rect.bottom - rect.top),
+    utl::GetDpiUnscaledPixels(_hwnd, rect.right - rect.left),
+    utl::GetDpiUnscaledPixels(_hwnd, rect.bottom - rect.top),
   };
 }
 
@@ -411,8 +411,8 @@ void MainDialog::RestoreWindowSize() {
     GetWindowRect(_hwnd, &rect);
 
     // Clamp to the current monitor in case the saved size is too big.
-    const auto width = std::min(utl::GetDPIScaledPixels(_hwnd, _settings.window_width), static_cast<int>(work.right - work.left));
-    const auto height = std::min(utl::GetDPIScaledPixels(_hwnd, _settings.window_height), static_cast<int>(work.bottom - work.top));
+    const auto width = std::min(utl::GetDpiScaledPixels(_hwnd, _settings.window_width), static_cast<int>(work.right - work.left));
+    const auto height = std::min(utl::GetDpiScaledPixels(_hwnd, _settings.window_height), static_cast<int>(work.bottom - work.top));
     const auto x = std::clamp(rect.left, work.left, work.right - width);
     const auto y = std::clamp(rect.top, work.top, work.bottom - height);
     SetWindowPos(_hwnd, nullptr, x, y, width, height, SWP_NOZORDER | SWP_NOACTIVATE);
@@ -451,11 +451,11 @@ std::vector<std::vector<uint8_t>> MainDialog::FindHashes(std::wstring_view text,
     return hashes;
   }
 
-  static constexpr std::wstring_view whitespace = L" \t\r\n";
-  const auto begin = text.find_first_not_of(whitespace);
+  static constexpr std::wstring_view k_whitespace = L" \t\r\n";
+  const auto begin = text.find_first_not_of(k_whitespace);
   if (begin == text.npos)
     return hashes;
-  auto hash = HashStringToBytes(text.substr(begin, text.find_last_not_of(whitespace) + 1 - begin));
+  auto hash = HashStringToBytes(text.substr(begin, text.find_last_not_of(k_whitespace) + 1 - begin));
   if (!hash.empty())
     hashes.push_back(std::move(hash));
   return hashes;
@@ -464,14 +464,14 @@ std::vector<std::vector<uint8_t>> MainDialog::FindHashes(std::wstring_view text,
 void MainDialog::CopyToClipboard(std::wstring_view text) {
   const auto error = utl::SetClipboardText(_hwnd, text);
   if (error == ERROR_SUCCESS)
-    SetTempStatus(GetString(IDS_COPIED), 1000);
+    SetTemporaryStatus(GetString(IDS_COPIED), 1000);
   else
     utl::ErrorMessageBox(_hwnd, IDS_COPY_FAILED, error);
 }
 
-void MainDialog::SetTempStatus(LPCWSTR status, UINT time) {
+void MainDialog::SetTemporaryStatus(LPCWSTR status, UINT time) {
   _temporary_status = true;
-  SetWindowTextW(_hwnd_STATIC_PROCESSING, status);
+  SetWindowTextW(_hwnd_STATIC_STATUS, status);
   SetTimer(_hwnd, k_status_update_timer_id, time, nullptr);
 }
 
@@ -480,7 +480,7 @@ void MainDialog::UpdateDefaultStatus(bool force_reset) {
     _temporary_status = false;
 
   if (!_temporary_status)
-    SetWindowTextW(_hwnd_STATIC_PROCESSING, GetString(_files.IsFinished() ? IDS_DONE : IDS_PROCESSING));
+    SetWindowTextW(_hwnd_STATIC_STATUS, GetString(_files.IsFinished() ? IDS_DONE : IDS_PROCESSING));
 }
 
 LRESULT CALLBACK MainDialog::HashEditSubclassProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam, UINT_PTR id, DWORD_PTR ref) {
@@ -492,13 +492,13 @@ LRESULT CALLBACK MainDialog::HashEditSubclassProc(HWND hwnd, UINT msg, WPARAM wp
 
   const auto dialog = reinterpret_cast<MainDialog*>(ref);
   dialog->_pasting = true;
-  const auto ret = DefSubclassProc(hwnd, msg, wparam, lparam);
+  const auto result = DefSubclassProc(hwnd, msg, wparam, lparam);
   dialog->_pasting = false;
-  return ret;
+  return result;
 }
 
-INT_PTR MainDialog::DlgProc(UINT msg, WPARAM wparam, LPARAM lparam) {
-  DebugMsg("DlgProc uMsg: {:04X} wParam: {:08X} lParam: {:016X}\n", msg, wparam, static_cast<ULONG_PTR>(lparam));
+INT_PTR MainDialog::DialogProc(UINT msg, WPARAM wparam, LPARAM lparam) {
+  DebugMessage("DialogProc uMsg: {:04X} wParam: {:08X} lParam: {:016X}\n", msg, wparam, static_cast<ULONG_PTR>(lparam));
 
   const auto is_ours = wparam == wnd::k_user_magic_wparam;
 
@@ -528,7 +528,7 @@ INT_PTR MainDialog::DlgProc(UINT msg, WPARAM wparam, LPARAM lparam) {
 
   case WM_NOTIFY:
     // WM_NOTIFY docs say wParam isn't guaranteed to match idFrom.
-    return reinterpret_cast<const NMHDR*>(lparam)->idFrom == IDC_HASH_LIST ? OnHashListNotify(lparam) : FALSE;
+    return reinterpret_cast<const NMHDR*>(lparam)->idFrom == IDC_LIST_HASH ? OnHashListNotify(lparam) : FALSE;
 
   case WM_COMMAND:
     return OnCommand(LOWORD(wparam), HIWORD(wparam));
@@ -541,9 +541,9 @@ INT_PTR MainDialog::DlgProc(UINT msg, WPARAM wparam, LPARAM lparam) {
       OnHashEvents();
     return is_ours;
 
-  case wnd::WM_APP_VT_FINISHED:
+  case wnd::WM_APP_VIRUSTOTAL_FINISHED:
     if (is_ours)
-      OnVTFinished();
+      OnVirusTotalFinished();
     return is_ours;
 
   case wnd::WM_APP_EXPORT_FINISHED:
@@ -581,8 +581,8 @@ INT_PTR MainDialog::OnCommand(WORD id, WORD code) {
   case IDC_BUTTON_CANCEL:
     OnCancelClicked();
     return TRUE;
-  case IDC_BUTTON_VT:
-    OnVTClicked();
+  case IDC_BUTTON_VIRUSTOTAL:
+    OnVirusTotalClicked();
     return TRUE;
   case IDC_BUTTON_SUMMARY:
     OnSummaryClicked();
@@ -597,7 +597,7 @@ INT_PTR MainDialog::OnCommand(WORD id, WORD code) {
 }
 
 void MainDialog::OnInitDialog() {
-  const auto icon = LoadIconW(utl::GetInstance(), MAKEINTRESOURCEW(IDI_ICON1));
+  const auto icon = LoadIconW(utl::GetInstance(), MAKEINTRESOURCEW(IDI_ICON_MAIN));
   SendMessageW(_hwnd, WM_SETICON, ICON_BIG, (LPARAM)icon);
 
   if (IsStandalone())
@@ -606,35 +606,35 @@ void MainDialog::OnInitDialog() {
   utl::SetFontForChildren(_hwnd, _font.get());
 
   _summary_icon = utl::SetIconButton(_hwnd_BUTTON_SUMMARY, IDI_ICON_SUM);
-  _vt_icon = utl::SetIconButton(_hwnd_BUTTON_VT, IDI_ICON_VT);
+  _virustotal_icon = utl::SetIconButton(_hwnd_BUTTON_VIRUSTOTAL, IDI_ICON_VIRUSTOTAL);
   _settings_icon = utl::SetIconButton(_hwnd_BUTTON_SETTINGS, IDI_ICON_COG);
 
   // Icon-only buttons still get text for screen readers.
   SetWindowTextW(_hwnd_BUTTON_SUMMARY, GetString(IDS_SUMMARY_BTN));
-  SetWindowTextW(_hwnd_BUTTON_VT, GetString(IDS_VT_BTN));
+  SetWindowTextW(_hwnd_BUTTON_VIRUSTOTAL, GetString(IDS_VT_BTN));
   SetWindowTextW(_hwnd_BUTTON_SETTINGS, GetString(IDS_SETTINGS_BTN));
   // Use the same text for tooltips.
-  utl::AddTextTooltips(_hwnd, {_hwnd_BUTTON_SUMMARY, _hwnd_BUTTON_VT, _hwnd_BUTTON_SETTINGS});
+  utl::AddTextTooltips(_hwnd, {_hwnd_BUTTON_SUMMARY, _hwnd_BUTTON_VIRUSTOTAL, _hwnd_BUTTON_SETTINGS});
 
   SetWindowTextW(_hwnd_STATIC_CHECK_AGAINST, GetString(IDS_CHECK_AGAINST));
   SetWindowTextW(_hwnd_STATIC_EXPORT_TO, GetString(IDS_EXPORT_TO));
   SetWindowTextW(_hwnd_BUTTON_EXPORT, GetString(IDS_EXPORT_BTN));
-  SetWindowTextW(_hwnd_STATIC_PROCESSING, GetString(IDS_PROCESSING));
+  SetWindowTextW(_hwnd_STATIC_STATUS, GetString(IDS_PROCESSING));
   SetWindowTextW(_hwnd_BUTTON_CLIPBOARD, GetString(IDS_EXPORT_COPY));
   SetWindowTextW(_hwnd_BUTTON_CANCEL, GetString(IDS_STOP));
 
-  SendMessageW(_hwnd_HASH_LIST, LVM_SETTEXTBKCOLOR, 0, static_cast<LPARAM>(CLR_NONE));
+  SendMessageW(_hwnd_LIST_HASH, LVM_SETTEXTBKCOLOR, 0, static_cast<LPARAM>(CLR_NONE));
   // Show tooltips for clipped cells.
-  SendMessageW(_hwnd_HASH_LIST, LVM_SETEXTENDEDLISTVIEWSTYLE, 0, LVS_EX_FULLROWSELECT | LVS_EX_LABELTIP);
+  SendMessageW(_hwnd_LIST_HASH, LVM_SETEXTENDEDLISTVIEWSTYLE, 0, LVS_EX_FULLROWSELECT | LVS_EX_LABELTIP);
 
   for (const auto [index, column] : std::views::enumerate(k_columns)) {
     std::wstring title{GetString(column.title)};
-    LVCOLUMNW col{};
-    col.mask = LVCF_FMT | LVCF_WIDTH | LVCF_TEXT;
-    col.fmt = LVCFMT_LEFT;
-    col.cx = utl::GetDPIScaledPixels(_hwnd, _settings.*column.width);
-    col.pszText = title.data();
-    ListView_InsertColumn(_hwnd_HASH_LIST, index, &col);
+    LVCOLUMNW list_column{};
+    list_column.mask = LVCF_FMT | LVCF_WIDTH | LVCF_TEXT;
+    list_column.fmt = LVCFMT_LEFT;
+    list_column.cx = utl::GetDpiScaledPixels(_hwnd, _settings.*column.width);
+    list_column.pszText = title.data();
+    ListView_InsertColumn(_hwnd_LIST_HASH, index, &list_column);
   }
 
   SendMessageW(_hwnd_PROGRESS, PBM_SETRANGE32, 0, k_progress_resolution);
@@ -661,7 +661,7 @@ void MainDialog::AllFilesFinished() {
   // Populate the export formats now that any extra sumfile algorithms are known.
   _export_formats = GetExportFormats(_files.GetAlgorithms());
   for (const auto& format : _export_formats)
-    ComboBox_AddString(_hwnd_COMBO_EXPORT, UTF8ToWide(format.GetName()).c_str());
+    ComboBox_AddString(_hwnd_COMBO_EXPORT, Utf8ToWide(format.GetName()).c_str());
 
   // Select the last used format, or fall back to the first one.
   const auto last = ComboBox_FindStringExact(_hwnd_COMBO_EXPORT, -1, _settings.export_format.Get().c_str());
@@ -671,10 +671,10 @@ void MainDialog::AllFilesFinished() {
     SetWindowTextW(_hwnd_STATIC_SUMFILE, GetString(IDS_SUMFILE));
 
   if (_files.GetFiles().size() == 1)
-    ListView_SetColumnWidth(_hwnd_HASH_LIST, ColIndex_Filename, 0);
+    ListView_SetColumnWidth(_hwnd_LIST_HASH, std::to_underlying(Column::Filename), 0);
 
   AddFileRows();
-  SortRows(ColIndex_Filename, false);
+  SortRows(Column::Filename, false);
 
   // Keep controls disabled until hashing completes to avoid mid-run algorithm changes.
   Button_Enable(_hwnd_BUTTON_SETTINGS, true);
@@ -683,7 +683,7 @@ void MainDialog::AllFilesFinished() {
 
   const auto is_hashed = [](const FileList::File& file) { return file.error == ERROR_SUCCESS; };
   if (std::ranges::any_of(_files.GetFiles(), is_hashed) && !IsVirusTotalDisabledByPolicy())
-    Button_Enable(_hwnd_BUTTON_VT, true);
+    Button_Enable(_hwnd_BUTTON_VIRUSTOTAL, true);
 
   Button_Enable(_hwnd_BUTTON_SUMMARY, true);
 
@@ -695,10 +695,10 @@ void MainDialog::AllFilesFinished() {
   UpdateDefaultStatus();
 
   // Pre-fill the check box if the clipboard holds a hash.
-  const auto clip = utl::GetClipboardText(_hwnd);
-  if (clip.size() < std::numeric_limits<short>::max() && !FindHashes(clip, _settings.check_strict).empty()) {
+  const auto clipboard = utl::GetClipboardText(_hwnd);
+  if (clipboard.size() < std::numeric_limits<short>::max() && !FindHashes(clipboard, _settings.check_strict).empty()) {
     _pasting = true;
-    SetWindowTextW(_hwnd_EDIT_HASH, (clip.c_str()));
+    SetWindowTextW(_hwnd_EDIT_HASH, (clipboard.c_str()));
     OnHashEditChanged(); // Trigger check/autoformat as if pasted
     _pasting = false;
   }
@@ -710,8 +710,8 @@ void MainDialog::OnStatusUpdateTimer() {
 }
 
 INT_PTR MainDialog::OnHashListNotify(LPARAM lparam) {
-  const auto phdr = reinterpret_cast<LPNMHDR>(lparam);
-  switch (phdr->code) {
+  const auto header = reinterpret_cast<LPNMHDR>(lparam);
+  switch (header->code) {
   case NM_CUSTOMDRAW:
     SetWindowLongPtrW(_hwnd, DWLP_MSGRESULT, CustomDrawListView(lparam));
     return TRUE;
@@ -719,7 +719,7 @@ INT_PTR MainDialog::OnHashListNotify(LPARAM lparam) {
   case LVN_GETDISPINFOW: {
     auto& item = reinterpret_cast<NMLVDISPINFOW*>(lparam)->item;
     if (item.mask & LVIF_TEXT && item.cchTextMax > 0 && static_cast<size_t>(item.iItem) < _rows.size()) {
-      const auto text = RowText(_rows[static_cast<size_t>(item.iItem)], static_cast<ColIndex>(item.iSubItem));
+      const auto text = RowText(_rows[static_cast<size_t>(item.iItem)], static_cast<Column>(item.iSubItem));
       // Truncate to the control's buffer.
       item.pszText[text.copy(item.pszText, static_cast<size_t>(item.cchTextMax) - 1)] = L'\0';
     }
@@ -733,11 +733,11 @@ INT_PTR MainDialog::OnHashListNotify(LPARAM lparam) {
   }
 
   case NM_DBLCLK: {
-    const auto lpnmia = reinterpret_cast<LPNMITEMACTIVATE>(lparam);
-    LVHITTESTINFO lvhtinfo{};
-    lvhtinfo.pt = lpnmia->ptAction;
-    ListView_SubItemHitTest(_hwnd_HASH_LIST, &lvhtinfo);
-    ListDoubleClick(lvhtinfo.iItem, lvhtinfo.iSubItem);
+    const auto activation = reinterpret_cast<LPNMITEMACTIVATE>(lparam);
+    LVHITTESTINFO hit{};
+    hit.pt = activation->ptAction;
+    ListView_SubItemHitTest(_hwnd_LIST_HASH, &hit);
+    ListDoubleClick(hit.iItem, hit.iSubItem);
     break;
   }
 
@@ -752,13 +752,13 @@ INT_PTR MainDialog::OnHashListNotify(LPARAM lparam) {
     break;
 
   case LVN_COLUMNCLICK: {
-    const auto plv = (LPNMLISTVIEW)lparam;
-    const auto col = (ColIndex)plv->iSubItem;
-    if (_last_sort_col != col)
-      _last_sort_asc = false; // Start newly clicked columns in ascending order
-    _last_sort_col = col;
-    _last_sort_asc ^= 1;
-    SortRows(col, !_last_sort_asc);
+    const auto click = (LPNMLISTVIEW)lparam;
+    const auto column = (Column)click->iSubItem;
+    if (_last_sort_column != column)
+      _last_sort_ascending = false; // Start newly clicked columns in ascending order
+    _last_sort_column = column;
+    _last_sort_ascending ^= 1;
+    SortRows(column, !_last_sort_ascending);
     break;
   }
 
@@ -770,16 +770,16 @@ INT_PTR MainDialog::OnHashListNotify(LPARAM lparam) {
 
 void MainDialog::OnExportFormatSelected() {
   if (const auto format = GetSelectedExportFormat())
-    _settings.export_format.Set(UTF8ToWide(format->GetName()));
+    _settings.export_format.Set(Utf8ToWide(format->GetName()));
 }
 
 void MainDialog::OnExportClicked() {
   const auto format = GetSelectedExportFormat();
   if (format && !_files.GetFiles().empty()) {
-    const auto ext = UTF8ToWide(format->GetExtension());
+    const auto extension = Utf8ToWide(format->GetExtension());
     // Empty if the files share no common root.
     const auto& directory = _files.GetBase();
-    const auto name = ExportBaseName() + L"." + ext;
+    const auto name = ExportBaseName() + L"." + extension;
     // Shift-click saves directly to the default path without showing a dialog.
     const auto is_shift = !!HIBYTE(GetKeyState(VK_SHIFT));
     const auto sumfile_path = is_shift && !directory.IsEmpty()
@@ -814,20 +814,20 @@ void MainDialog::OnCancelClicked() {
   _files.Cancel();
 }
 
-void MainDialog::OnVTClicked() {
-  if (vt::CheckForToS(_settings, _hwnd)) {
+void MainDialog::OnVirusTotalClicked() {
+  if (vt::CheckForTos(_settings, _hwnd)) {
     const auto& files = _files.GetFiles();
-    const HashAlgorithm::Id algos[] = {
+    const HashAlgorithm::Id candidates[] = {
       HashAlgorithm::Sha256,
       HashAlgorithm::Sha1,
       HashAlgorithm::Md5
     };
     // Pick the strongest algorithm computed for all hashed files.
-    const auto algo = std::ranges::find_if(algos, [&](const HashAlgorithm::Id v) {
-      const auto has_hash = [v](const FileList::File& f) { return f.error != ERROR_SUCCESS || !f.digests[v].empty(); };
+    const auto algorithm = std::ranges::find_if(candidates, [&](const HashAlgorithm::Id candidate) {
+      const auto has_hash = [candidate](const FileList::File& file) { return file.error != ERROR_SUCCESS || !file.digests[candidate].empty(); };
       return std::ranges::all_of(files, has_hash);
     });
-    if (algo == std::end(algos)) {
+    if (algorithm == std::end(candidates)) {
       MessageBoxW(
         _hwnd,
         GetString(IDS_VT_NO_HASH),
@@ -835,22 +835,22 @@ void MainDialog::OnVTClicked() {
         MB_ICONERROR | MB_OK
       );
     } else {
-      Button_Enable(_hwnd_BUTTON_VT, false);
-      _vt_algorithm = *algo;
-      _vt_reports = wnd::RunInBackground(_hwnd, wnd::WM_APP_VT_FINISHED, [query = vt::MakeQuery(files, _vt_algorithm)] {
+      Button_Enable(_hwnd_BUTTON_VIRUSTOTAL, false);
+      _virustotal_algorithm = *algorithm;
+      _virustotal_reports = wnd::RunInBackground(_hwnd, wnd::WM_APP_VIRUSTOTAL_FINISHED, [query = vt::MakeQuery(files, _virustotal_algorithm)] {
         return vt::Query(query);
       });
     }
   }
 }
 
-void MainDialog::OnVTFinished() {
-  if (!_vt_reports.valid())
+void MainDialog::OnVirusTotalFinished() {
+  if (!_virustotal_reports.valid())
     return;
 
-  const auto reports = _vt_reports.get();
+  const auto reports = _virustotal_reports.get();
   if (!reports) {
-    Button_Enable(_hwnd_BUTTON_VT, true);
+    Button_Enable(_hwnd_BUTTON_VIRUSTOTAL, true);
     MessageBoxW(_hwnd, reports.error().c_str(), GetString(IDS_ERROR), MB_ICONERROR | MB_OK);
     return;
   }
@@ -860,20 +860,20 @@ void MainDialog::OnVTFinished() {
     const auto& file = files[index];
     if (file.error != ERROR_SUCCESS)
       continue;
-    const auto report = reports->find(HashBytesToString<char>(file.digests[_vt_algorithm]));
-    if (report == reports->end())
+    const auto found = reports->find(HashBytesToString<char>(file.digests[_virustotal_algorithm]));
+    if (found == reports->end())
       continue;
-    const auto& r = report->second;
-    _vt_cells.insert_or_assign(
+    const auto& report = found->second;
+    _virustotal_cells.insert_or_assign(
       index,
       VirusTotalCells{
-        .label = r.found ? std::format(L"VT ({}/{})", r.positives, r.total) : L"VT",
-        .link = r.found ? std::optional{UTF8ToWide(r.permalink)} : std::nullopt,
+        .label = report.found ? std::format(L"VT ({}/{})", report.positives, report.total) : L"VT",
+        .link = report.found ? std::optional{Utf8ToWide(report.permalink)} : std::nullopt,
       }
     );
     _rows.push_back({.file = index, .kind = Row::Kind::VirusTotal, .algorithm = {}, .color = {}, .state = 0});
   }
-  ListView_SetItemCountEx(_hwnd_HASH_LIST, _rows.size(), LVSICF_NOINVALIDATEALL | LVSICF_NOSCROLL);
+  ListView_SetItemCountEx(_hwnd_LIST_HASH, _rows.size(), LVSICF_NOINVALIDATEALL | LVSICF_NOSCROLL);
 }
 
 void MainDialog::OnSummaryClicked() {
@@ -906,13 +906,13 @@ void MainDialog::OnSummaryClicked() {
     {   IDS_ERROR_GROUP,    error},
   };
 
-  std::wstring msg;
+  std::wstring text;
   for (const auto& [label, count] : categories) {
-    if (!msg.empty())
-      msg += L"\r\n";
-    msg += FormatString(IDS_SUMMARY_LINE, GetPlainString(label), count);
+    if (!text.empty())
+      text += L"\r\n";
+    text += FormatString(IDS_SUMMARY_LINE, GetPlainString(label), count);
   }
-  MessageBoxW(_hwnd, msg.c_str(), GetString(IDS_SUMMARY), MB_OK);
+  MessageBoxW(_hwnd, text.c_str(), GetString(IDS_SUMMARY), MB_OK);
 }
 
 void MainDialog::OnClose() {
@@ -929,7 +929,7 @@ void MainDialog::OnDestroy() {
   // Only save widths and size if they changed, so untouched windows don't overwrite settings.
   for (const auto [index, column] : std::views::enumerate(k_columns)) {
     auto& saved = _settings.*column.width;
-    const auto width = utl::GetDPIUnscaledPixels(_hwnd, ListView_GetColumnWidth(_hwnd_HASH_LIST, index));
+    const auto width = utl::GetDpiUnscaledPixels(_hwnd, ListView_GetColumnWidth(_hwnd_LIST_HASH, index));
     // Skip hidden columns (like Name for a single file).
     if (width > 0 && width != saved)
       saved.Set(width);
@@ -965,8 +965,8 @@ void MainDialog::OnHashEditChanged() {
   if (!hashes.empty() && _settings.check_autoformat && _pasting) {
     _pasting = false;
     const auto hash = match_file ? match_file->digests[match_algorithm->id] : std::span<const uint8_t>{hashes.front()};
-    const auto hash_str = HashBytesToString<wchar_t>(hash, _settings.display_uppercase);
-    SetWindowTextW(_hwnd_EDIT_HASH, hash_str.c_str());
+    const auto hash_text = HashBytesToString<wchar_t>(hash, _settings.display_uppercase);
+    SetWindowTextW(_hwnd_EDIT_HASH, hash_text.c_str());
   }
   HashColorType color = HashColorType::Unknown;
   std::wstring text{};
@@ -1000,7 +1000,7 @@ INT_PTR MainDialog::OnEditColor(HDC dc) {
 void MainDialog::OnClipboardClicked() {
   const auto format = GetSelectedExportFormat();
   if (format && !_files.GetFiles().empty())
-    CopyToClipboard(UTF8ToWide(GetSumfileAsString(*format, true)));
+    CopyToClipboard(Utf8ToWide(GetSumfileAsString(*format, true)));
 }
 
 void MainDialog::OnSettingsClicked() {
@@ -1008,11 +1008,11 @@ void MainDialog::OnSettingsClicked() {
     utl::GetInstance(),
     MAKEINTRESOURCEW(IDD_SETTINGS),
     _hwnd,
-    &wnd::DlgProcClassBinder<SettingsDialog, Settings>,
+    &wnd::DialogProcClassBinder<SettingsDialog, Settings>,
     reinterpret_cast<LPARAM>(&_settings)
   );
 
   // Repaint to pick up any display or color setting changes.
-  InvalidateRect(_hwnd_HASH_LIST, nullptr, FALSE);
+  InvalidateRect(_hwnd_LIST_HASH, nullptr, FALSE);
   InvalidateRect(_hwnd_EDIT_HASH, nullptr, TRUE);
 }

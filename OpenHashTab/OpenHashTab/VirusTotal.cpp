@@ -13,19 +13,34 @@
 //
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
-#include "virustotal.h"
+#include "VirusTotal.h"
 
-#include "https.h"
+#include "Https.h"
 #include "Localization.h"
 #include "Settings.h"
-#include "utl.h"
-#include "virustotal_api.h"
+#include "Utilities.h"
 
 #include <Hex.h>
 #include <Json.h>
 #include <Utf8.h>
 
-bool vt::CheckForToS(Settings& settings, HWND hwnd) {
+// https://github.com/m417z/winbindex/blob/a22c6608f4e9115793ece1b9242691c4ac72ee26/data/upd04_get_virustotal_data.py#L52C1-L64
+
+// The API checks this.
+static constexpr auto k_user_agent = L"VirusTotal";
+
+static constexpr auto k_uri =
+  L"/partners/sysinternals/file-reports?\x0061\x0070\x0069\x006b\x0065\x0079="
+  L"4e3202fdb"
+  L"e953d628f"
+  L"650229af5"
+  L"b3eb49cd4"
+  L"6b2d3bfe5"
+  L"546ae3c5f"
+  L"a48b554e0"
+  L"c";
+
+bool vt::CheckForTos(Settings& settings, HWND hwnd) {
   if (!settings.virustotal_tos) {
     const auto answer = MessageBoxW(
       hwnd,
@@ -40,10 +55,10 @@ bool vt::CheckForToS(Settings& settings, HWND hwnd) {
   return settings.virustotal_tos;
 }
 
-static std::string EscapeJsonString(std::string_view str) {
+static std::string EscapeJsonString(std::string_view text) {
   std::string escaped;
-  escaped.reserve(str.size());
-  for (const auto c : str) {
+  escaped.reserve(text.size());
+  for (const auto c : text) {
     if (c == '"' || c == '\\') {
       escaped += '\\';
       escaped += c;
@@ -57,7 +72,7 @@ static std::string EscapeJsonString(std::string_view str) {
 }
 
 // Builds a JSON array in the format expected by VT's Sysinternals file-reports API.
-std::string vt::MakeQuery(std::span<const FileList::File> files, HashAlgorithm::Id algo) {
+std::string vt::MakeQuery(std::span<const FileList::File> files, HashAlgorithm::Id algorithm) {
   std::string query = "[";
   bool first = true;
   for (const auto& file : files) {
@@ -69,8 +84,8 @@ std::string vt::MakeQuery(std::span<const FileList::File> files, HashAlgorithm::
     else
       query += ',';
 
-    SYSTEMTIME st{};
-    FileTimeToSystemTime(&file.creation_time, &st);
+    SYSTEMTIME created{};
+    FileTimeToSystemTime(&file.creation_time, &created);
 
     std::format_to(
       std::back_inserter(query),
@@ -81,14 +96,14 @@ std::string vt::MakeQuery(std::span<const FileList::File> files, HashAlgorithm::
         "image_path": "{}",
         "creation_datetime": "{:04}-{:02}-{:02} {:02}:{:02}:{:02}"
         }})",
-      HashBytesToString<char>(file.digests[algo]),
-      EscapeJsonString(WideToUTF8(file.name)),
-      st.wYear,
-      st.wMonth,
-      st.wDay,
-      st.wHour,
-      st.wMinute,
-      st.wSecond
+      HashBytesToString<char>(file.digests[algorithm]),
+      EscapeJsonString(WideToUtf8(file.name)),
+      created.wYear,
+      created.wMonth,
+      created.wDay,
+      created.wHour,
+      created.wMinute,
+      created.wSecond
     );
   }
   query += ']';
@@ -96,11 +111,11 @@ std::string vt::MakeQuery(std::span<const FileList::File> files, HashAlgorithm::
 }
 
 NetworkResult<vt::Reports> vt::Query(std::string_view query) {
-  const auto reply = DoHTTPS({
-    .user_agent = L"" VT_USERAGENT,
+  const auto reply = DoHttps({
+    .user_agent = k_user_agent,
     .server_name = L"www.virustotal.com",
     .method = L"POST",
-    .uri = L"/partners/sysinternals/file-reports?\x0061\x0070\x0069\x006b\x0065\x0079=" VT_MAGICNUMBERS,
+    .uri = k_uri,
     .headers = L"Content-Type: application/json\r\n",
     .body = query,
   });
@@ -109,15 +124,15 @@ NetworkResult<vt::Reports> vt::Query(std::string_view query) {
 
   Reports reports;
   std::string hash;
-  Report cur{};
+  Report current{};
 
   const auto item = sj::object(
-    sj::member<"found">(sj::boolean(sj::into(cur.found))),
+    sj::member<"found">(sj::boolean(sj::into(current.found))),
     sj::member<"hash">(sj::string(sj::into(hash))),
-    sj::optional_member<"permalink">(sj::nullable(sj::string(sj::into(cur.permalink)))),
-    sj::optional_member<"positives">(sj::nullable(sj::integer(sj::into(cur.positives)))),
-    sj::optional_member<"total">(sj::nullable(sj::integer(sj::into(cur.total)))),
-    [&] { reports.insert_or_assign(std::move(hash), std::exchange(cur, {})); }
+    sj::optional_member<"permalink">(sj::nullable(sj::string(sj::into(current.permalink)))),
+    sj::optional_member<"positives">(sj::nullable(sj::integer(sj::into(current.positives)))),
+    sj::optional_member<"total">(sj::nullable(sj::integer(sj::into(current.total)))),
+    [&] { reports.insert_or_assign(std::move(hash), std::exchange(current, {})); }
   );
 
   const auto shape = sj::object(

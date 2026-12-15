@@ -31,4 +31,4 @@ using FileSumList = std::vector<FileSum>;
 
 // Parses checksum file bytes into entries; returns empty if the file is not a valid sumfile.
 // Lenient mode (for known sumfile extensions) skips unrecognized lines instead of failing.
-FileSumList ParseSumFile(std::span<const uint8_t> data, bool lenient);
+FileSumList ParseSumfile(std::span<const uint8_t> data, bool lenient);

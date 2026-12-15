@@ -58,12 +58,12 @@ static std::vector<std::wstring> PreferredLanguages() {
   }
 
   // Match the Windows resource loader's full fallback chain, including neutral languages.
-  constexpr DWORD flags = MUI_LANGUAGE_NAME | MUI_MERGE_USER_FALLBACK | MUI_MERGE_SYSTEM_FALLBACK;
+  constexpr DWORD k_flags = MUI_LANGUAGE_NAME | MUI_MERGE_USER_FALLBACK | MUI_MERGE_SYSTEM_FALLBACK;
   ULONG count = 0;
   ULONG size = 0;
-  if (GetThreadPreferredUILanguages(flags, &count, nullptr, &size)) {
+  if (GetThreadPreferredUILanguages(k_flags, &count, nullptr, &size)) {
     std::wstring buffer(size, L'\0');
-    if (GetThreadPreferredUILanguages(flags, &count, buffer.data(), &size))
+    if (GetThreadPreferredUILanguages(k_flags, &count, buffer.data(), &size))
       for (auto language = buffer.c_str(); *language; language += wcslen(language) + 1)
         languages.emplace_back(language);
   }

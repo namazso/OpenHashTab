@@ -15,25 +15,21 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
-#include "https.h"
+struct HttpRequest {
+  const wchar_t* user_agent;
+  const wchar_t* server_name;
+  const wchar_t* method;
+  const wchar_t* uri;
+  const wchar_t* headers;
+  std::string_view body;
+};
 
-#include <FileList.h>
+// Result of a network call, or a localized user-facing error message.
+template <typename T>
+using NetworkResult = std::expected<T, std::wstring>;
 
-struct Settings;
+// Sends an HTTPS request and returns the response body (non-200 is an error).
+NetworkResult<std::string> DoHttps(const HttpRequest& request);
 
-namespace vt {
-  bool CheckForToS(Settings& settings, HWND hwnd);
-
-  struct Report {
-    std::string permalink;
-    int positives{};
-    int total{};
-    bool found{};
-  };
-
-  using Reports = std::unordered_map<std::string, Report>;
-
-  std::string MakeQuery(std::span<const FileList::File> files, HashAlgorithm::Id algo);
-
-  NetworkResult<Reports> Query(std::string_view query);
-} // namespace vt
+// Formats an error for a malformed server response.
+std::unexpected<std::wstring> BadReply(std::string_view reply);

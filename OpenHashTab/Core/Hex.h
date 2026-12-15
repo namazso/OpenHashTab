@@ -24,39 +24,39 @@
 template <typename Char>
 std::basic_string<Char> HashBytesToString(std::span<const uint8_t> hash, bool upper = true) {
   const auto digits = upper ? "0123456789ABCDEF" : "0123456789abcdef";
-  std::basic_string<Char> str;
-  str.reserve(hash.size() * 2);
+  std::basic_string<Char> text;
+  text.reserve(hash.size() * 2);
   for (const auto byte : hash) {
-    str.push_back(static_cast<Char>(digits[byte >> 4]));
-    str.push_back(static_cast<Char>(digits[byte & 0xF]));
+    text.push_back(static_cast<Char>(digits[byte >> 4]));
+    text.push_back(static_cast<Char>(digits[byte & 0xF]));
   }
-  return str;
+  return text;
 }
 
 // Parses hex byte pairs (allowing spaces between bytes); returns empty on invalid input.
 template <typename Char>
-std::vector<uint8_t> HashStringToBytes(std::basic_string_view<Char> str) {
-  const auto digit = [](Char ch) -> int {
-    if (ch >= '0' && ch <= '9')
-      return ch - '0';
-    if (ch >= 'a' && ch <= 'f')
-      return ch - 'a' + 0xA;
-    if (ch >= 'A' && ch <= 'F')
-      return ch - 'A' + 0xA;
+std::vector<uint8_t> HashStringToBytes(std::basic_string_view<Char> text) {
+  const auto digit = [](Char c) -> int {
+    if (c >= '0' && c <= '9')
+      return c - '0';
+    if (c >= 'a' && c <= 'f')
+      return c - 'a' + 0xA;
+    if (c >= 'A' && c <= 'F')
+      return c - 'A' + 0xA;
     return -1;
   };
 
-  std::vector<uint8_t> res;
+  std::vector<uint8_t> bytes;
   size_t i = 0;
-  while ((i = str.find_first_not_of(Char(' '), i)) != str.npos) {
-    if (str.size() - i < 2)
+  while ((i = text.find_first_not_of(Char(' '), i)) != text.npos) {
+    if (text.size() - i < 2)
       return {};
-    const auto high = digit(str[i]);
-    const auto low = digit(str[i + 1]);
+    const auto high = digit(text[i]);
+    const auto low = digit(text[i + 1]);
     if (high < 0 || low < 0)
       return {};
-    res.push_back(static_cast<uint8_t>(high << 4 | low));
+    bytes.push_back(static_cast<uint8_t>(high << 4 | low));
     i += 2;
   }
-  return res;
+  return bytes;
 }

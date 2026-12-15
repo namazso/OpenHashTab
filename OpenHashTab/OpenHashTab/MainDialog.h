@@ -15,9 +15,9 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 #include "Settings.h"
-#include "utl.h"
-#include "virustotal.h"
-#include "wnd.h"
+#include "Utilities.h"
+#include "VirusTotal.h"
+#include "Window.h"
 
 #include <Export.h>
 #include <FileList.h>
@@ -27,10 +27,10 @@ class MainDialog {
   static constexpr auto k_status_update_timer_id = (UINT_PTR)0x7c253816f7ef92ea;
   static constexpr auto k_progress_resolution = 256u;
 
-  enum ColIndex : int {
-    ColIndex_Filename,
-    ColIndex_Algorithm,
-    ColIndex_Hash
+  enum class Column : int {
+    Filename,
+    Algorithm,
+    Hash,
   };
 
   // Backing entry for the virtual (LVS_OWNERDATA) list view.
@@ -58,21 +58,21 @@ class MainDialog {
   };
 
   HWND _hwnd{};
-  utl::UniqueFont _font{utl::GetDPIScaledFont()};
-  utl::UniqueFont _mono_font{utl::GetDPIScaledFont(L"Lucida Console")};
+  utl::UniqueFont _font{utl::GetDpiScaledFont()};
+  utl::UniqueFont _monospace_font{utl::GetDpiScaledFont(L"Lucida Console")};
   utl::UniqueIcon _summary_icon{};
-  utl::UniqueIcon _vt_icon{};
+  utl::UniqueIcon _virustotal_icon{};
   utl::UniqueIcon _settings_icon{};
   Settings _settings;
   // Starts hashing immediately; posts WM_APP_HASH_EVENTS to _hwnd.
   FileList _files;
 
   static constexpr wnd::ControlLayout k_layout[] = {
-    {           IDC_HASH_LIST, wnd::Follow::Grow, wnd::Follow::Grow},
+    {           IDC_LIST_HASH, wnd::Follow::Grow, wnd::Follow::Grow},
     {      IDC_STATIC_SUMFILE, wnd::Follow::Stay, wnd::Follow::Move},
-    {   IDC_STATIC_PROCESSING, wnd::Follow::Move, wnd::Follow::Move},
+    {       IDC_STATIC_STATUS, wnd::Follow::Move, wnd::Follow::Move},
     {      IDC_BUTTON_SUMMARY, wnd::Follow::Move, wnd::Follow::Move},
-    {           IDC_BUTTON_VT, wnd::Follow::Move, wnd::Follow::Move},
+    {   IDC_BUTTON_VIRUSTOTAL, wnd::Follow::Move, wnd::Follow::Move},
     {     IDC_BUTTON_SETTINGS, wnd::Follow::Move, wnd::Follow::Move},
     {IDC_STATIC_CHECK_AGAINST, wnd::Follow::Stay, wnd::Follow::Move},
     {           IDC_EDIT_HASH, wnd::Follow::Grow, wnd::Follow::Move},
@@ -86,7 +86,7 @@ class MainDialog {
   };
   wnd::WindowLayoutAdapter _layout{_hwnd, k_layout};
 
-  MAKE_IDC_MEMBER(_hwnd, HASH_LIST);
+  MAKE_IDC_MEMBER(_hwnd, LIST_HASH);
   MAKE_IDC_MEMBER(_hwnd, EDIT_HASH);
   MAKE_IDC_MEMBER(_hwnd, COMBO_EXPORT);
   MAKE_IDC_MEMBER(_hwnd, BUTTON_EXPORT);
@@ -94,12 +94,12 @@ class MainDialog {
   MAKE_IDC_MEMBER(_hwnd, STATIC_EXPORT_TO);
   MAKE_IDC_MEMBER(_hwnd, STATIC_CHECK_RESULT);
   MAKE_IDC_MEMBER(_hwnd, STATIC_SUMFILE);
-  MAKE_IDC_MEMBER(_hwnd, STATIC_PROCESSING);
+  MAKE_IDC_MEMBER(_hwnd, STATIC_STATUS);
   MAKE_IDC_MEMBER(_hwnd, BUTTON_CLIPBOARD);
   MAKE_IDC_MEMBER(_hwnd, BUTTON_SETTINGS);
   MAKE_IDC_MEMBER(_hwnd, BUTTON_CANCEL);
   MAKE_IDC_MEMBER(_hwnd, PROGRESS);
-  MAKE_IDC_MEMBER(_hwnd, BUTTON_VT);
+  MAKE_IDC_MEMBER(_hwnd, BUTTON_VIRUSTOTAL);
   MAKE_IDC_MEMBER(_hwnd, BUTTON_SUMMARY);
 
   // Mirrors the items in COMBO_EXPORT.
@@ -107,11 +107,11 @@ class MainDialog {
 
   std::vector<Row> _rows;
   // Keyed by file index.
-  std::unordered_map<uint32_t, VirusTotalCells> _vt_cells;
+  std::unordered_map<uint32_t, VirusTotalCells> _virustotal_cells;
   const std::array<std::wstring, HashAlgorithm::k_count> _algorithm_names{AlgorithmNames()};
 
-  ColIndex _last_sort_col = ColIndex_Filename;
-  bool _last_sort_asc = true;
+  Column _last_sort_column = Column::Filename;
+  bool _last_sort_ascending = true;
 
   // Initial standalone window size (96-DPI px), so we only save if resized.
   SIZE _initial_size{};
@@ -120,11 +120,11 @@ class MainDialog {
   // Set during WM_PASTE so only pasted text gets reformatted.
   bool _pasting{};
   HashColorType _check_against_color{HashColorType::Unknown};
-  std::future<NetworkResult<vt::Reports>> _vt_reports{};
+  std::future<NetworkResult<vt::Reports>> _virustotal_reports{};
   std::future<NTSTATUS> _export_status{};
   // Deferred close while a background export is still writing.
   bool _closing{};
-  HashAlgorithm::Id _vt_algorithm{};
+  HashAlgorithm::Id _virustotal_algorithm{};
 
   static std::array<std::wstring, HashAlgorithm::k_count> AlgorithmNames();
   // Returns enabled algorithms from settings, adjusted for clipboard hashes if autoenable is on.
@@ -141,21 +141,21 @@ class MainDialog {
   // Default filename stem for exported sumfiles.
   std::wstring ExportBaseName() const;
   void CopyToClipboard(std::wstring_view text);
-  void SetTempStatus(LPCWSTR status, UINT time);
+  void SetTemporaryStatus(LPCWSTR status, UINT time);
   void UpdateDefaultStatus(bool force_reset = false);
 
   const FileList::File& RowFile(const Row& row) const;
   std::wstring_view RowLabel(const Row& row) const;
-  std::wstring RowText(const Row& row, ColIndex column) const;
+  std::wstring RowText(const Row& row, Column column) const;
   // Handles LVN_ODFINDITEMW type-ahead search; returns -1 if not found.
   int FindRow(const LVFINDINFOW& find, int start) const;
   void AddFileRows();
-  void SortRows(ColIndex column, bool descending);
+  void SortRows(Column column, bool descending);
   // Selects only the matching row and scrolls it into view.
   void SelectHashRow(uint32_t file, HashAlgorithm::Id algorithm);
 
   void ListDoubleClick(int item, int subitem);
-  void ListPopupMenu(POINT pt);
+  void ListPopupMenu(POINT point);
   // Copies selected hashes, one per line.
   void ListCopySelection();
 
@@ -171,7 +171,7 @@ public:
   // paths is only read during construction.
   MainDialog(HWND hwnd, const std::vector<nt::Path>& paths);
 
-  INT_PTR DlgProc(UINT msg, WPARAM wparam, LPARAM lparam);
+  INT_PTR DialogProc(UINT msg, WPARAM wparam, LPARAM lparam);
 
 private:
   INT_PTR OnCommand(WORD id, WORD code);
@@ -183,8 +183,8 @@ private:
   void OnExportClicked();
   void OnExportFinished();
   void OnCancelClicked();
-  void OnVTClicked();
-  void OnVTFinished();
+  void OnVirusTotalClicked();
+  void OnVirusTotalFinished();
   void OnSummaryClicked();
   void OnClose();
   void OnDestroy();

@@ -13,9 +13,9 @@
 //
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
-#include "updatecheck.h"
+#include "UpdateCheck.h"
 
-#include "https.h"
+#include "Https.h"
 
 #include <Json.h>
 
@@ -38,7 +38,7 @@ static std::optional<Version> ParseVersion(std::string_view tag) {
 }
 
 NetworkResult<Version> GetLatestVersion() {
-  const auto reply = DoHTTPS({
+  const auto reply = DoHttps({
     .user_agent = L"OpenHashTab_Update_Checker",
     .server_name = L"api.github.com",
     .method = L"GET",

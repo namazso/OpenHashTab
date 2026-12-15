@@ -17,7 +17,7 @@
 
 #include <Windows.h>
 
-std::wstring UTF8ToWide(std::string_view utf8) {
+std::wstring Utf8ToWide(std::string_view utf8) {
   const auto utf8_size = static_cast<int>(utf8.size());
   // MultiByteToWideChar returns 0 for empty input as well as errors.
   const auto size = MultiByteToWideChar(CP_UTF8, 0, utf8.data(), utf8_size, nullptr, 0);
@@ -29,7 +29,7 @@ std::wstring UTF8ToWide(std::string_view utf8) {
   return wide;
 }
 
-std::string WideToUTF8(std::wstring_view wide) {
+std::string WideToUtf8(std::wstring_view wide) {
   const auto wide_size = static_cast<int>(wide.size());
   // WideCharToMultiByte returns 0 for empty input as well as errors.
   const auto size = WideCharToMultiByte(CP_UTF8, 0, wide.data(), wide_size, nullptr, 0, nullptr, nullptr);

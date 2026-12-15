@@ -13,10 +13,10 @@
 //
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
-#include "https.h"
+#include "Https.h"
 
 #include "Localization.h"
-#include "utl.h"
+#include "Utilities.h"
 
 #include <Utf8.h>
 
@@ -39,8 +39,8 @@ namespace {
 
   InternetHandle OpenSession(const wchar_t* user_agent) {
     // Prefer automatic proxy (Win 8.1+) and fall back to default proxy on older Windows.
-    static constexpr DWORD access_types[] = {WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY};
-    for (const auto access_type : access_types) {
+    static constexpr DWORD k_access_types[] = {WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY};
+    for (const auto access_type : k_access_types) {
       InternetHandle session{WinHttpOpen(
         user_agent,
         access_type,
@@ -75,43 +75,43 @@ namespace {
   }
 } // namespace
 
-NetworkResult<std::string> DoHTTPS(const HTTPRequest& r) {
-  const auto session = OpenSession(r.user_agent);
+NetworkResult<std::string> DoHttps(const HttpRequest& request) {
+  const auto session = OpenSession(request.user_agent);
   if (!session)
     return NetworkError(2);
 
   const InternetHandle connection{WinHttpConnect(
     session.get(),
-    r.server_name,
+    request.server_name,
     INTERNET_DEFAULT_HTTPS_PORT,
     0
   )};
   if (!connection)
     return NetworkError(3);
 
-  const InternetHandle request{WinHttpOpenRequest(
+  const InternetHandle request_handle{WinHttpOpenRequest(
     connection.get(),
-    r.method,
-    r.uri,
+    request.method,
+    request.uri,
     nullptr,
     WINHTTP_NO_REFERER,
     WINHTTP_DEFAULT_ACCEPT_TYPES,
     WINHTTP_FLAG_SECURE
   )};
-  if (!request)
+  if (!request_handle)
     return NetworkError(4);
 
-  const auto body_size = static_cast<DWORD>(r.body.size());
-  if (!WinHttpSendRequest(request.get(), r.headers, static_cast<DWORD>(-1L), const_cast<char*>(r.body.data()), body_size, body_size, 0))
+  const auto body_size = static_cast<DWORD>(request.body.size());
+  if (!WinHttpSendRequest(request_handle.get(), request.headers, static_cast<DWORD>(-1L), const_cast<char*>(request.body.data()), body_size, body_size, 0))
     return NetworkError(5);
 
-  if (!WinHttpReceiveResponse(request.get(), nullptr))
+  if (!WinHttpReceiveResponse(request_handle.get(), nullptr))
     return NetworkError(6);
 
   DWORD http_code = 0;
   DWORD size = sizeof(http_code);
   if (!WinHttpQueryHeaders(
-        request.get(),
+        request_handle.get(),
         WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
         WINHTTP_HEADER_NAME_BY_INDEX,
         &http_code,
@@ -123,7 +123,7 @@ NetworkResult<std::string> DoHTTPS(const HTTPRequest& r) {
   std::string reply;
   while (true) {
     DWORD bytes_available = 0;
-    if (!WinHttpQueryDataAvailable(request.get(), &bytes_available))
+    if (!WinHttpQueryDataAvailable(request_handle.get(), &bytes_available))
       return NetworkError(8);
     if (bytes_available == 0)
       break;
@@ -131,17 +131,17 @@ NetworkResult<std::string> DoHTTPS(const HTTPRequest& r) {
     DWORD bytes_read = 0;
     const auto old_size = reply.size();
     reply.resize(old_size + bytes_available);
-    if (!WinHttpReadData(request.get(), reply.data() + old_size, bytes_available, &bytes_read))
+    if (!WinHttpReadData(request_handle.get(), reply.data() + old_size, bytes_available, &bytes_read))
       return NetworkError(8);
     reply.resize(old_size + bytes_read);
   }
 
   if (http_code != 200)
-    return UserError(IDS_NET_SERVER_ERROR, std::format(L"HTTP {}: {}", http_code, UTF8ToWide(Excerpt(reply))));
+    return UserError(IDS_NET_SERVER_ERROR, std::format(L"HTTP {}: {}", http_code, Utf8ToWide(Excerpt(reply))));
 
   return reply;
 }
 
 std::unexpected<std::wstring> BadReply(std::string_view reply) {
-  return UserError(IDS_NET_BAD_REPLY, UTF8ToWide(Excerpt(reply)));
+  return UserError(IDS_NET_BAD_REPLY, Utf8ToWide(Excerpt(reply)));
 }

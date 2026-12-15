@@ -13,7 +13,7 @@
 //
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
-#include "SumFileParser.h"
+#include "SumfileParser.h"
 
 #include <Windows.h>
 
@@ -82,7 +82,7 @@ namespace {
   }
 } // namespace
 
-FileSumList ParseSumFile(std::span<const uint8_t> data, bool lenient) {
+FileSumList ParseSumfile(std::span<const uint8_t> data, bool lenient) {
   FileSumList output;
   // Raw byte filenames for non-UTF-16 files; encoding is decided after scanning all entries.
   std::vector<std::string> names;

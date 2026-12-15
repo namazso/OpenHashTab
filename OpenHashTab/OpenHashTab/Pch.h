@@ -37,7 +37,7 @@
 
 #define WIN32_NO_STATUS
 
-#include "resource.h"
+#include "Resource.h"
 
 // Windows
 #include <Windows.h>

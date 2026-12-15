@@ -17,7 +17,7 @@
 #include "Localization.h"
 #include "MainDialog.h"
 #include "Standalone.h"
-#include "utl.h"
+#include "Utilities.h"
 
 #include <wrl/client.h>
 
@@ -42,7 +42,7 @@ namespace {
   // Heap-allocated copy of input paths owned by the property page (can outlive the shell extension).
   using PagePaths = std::vector<nt::Path>;
 
-  UINT CALLBACK PropPageCallback(HWND, UINT msg, LPPROPSHEETPAGEW page) {
+  UINT CALLBACK PropertyPageCallback(HWND, UINT msg, LPPROPSHEETPAGEW page) {
     // Always fires on page teardown, even if the user never opened the tab.
     if (msg == PSPCB_RELEASE)
       delete reinterpret_cast<PagePaths*>(page->lParam);
@@ -50,18 +50,18 @@ namespace {
     return 1;
   }
 
-  INT_PTR CALLBACK PropPageDlgProc(HWND dialog, UINT msg, WPARAM wparam, LPARAM lparam) {
+  INT_PTR CALLBACK PropertyPageDialogProc(HWND dialog, UINT msg, WPARAM wparam, LPARAM lparam) {
     // Unwrap lParam from PROPSHEETPAGEW on WM_INITDIALOG.
     if (msg == WM_INITDIALOG)
       lparam = reinterpret_cast<const PROPSHEETPAGEW*>(lparam)->lParam;
-    return wnd::DlgProcClassBinder<MainDialog, const PagePaths>(dialog, msg, wparam, lparam);
+    return wnd::DialogProcClassBinder<MainDialog, const PagePaths>(dialog, msg, wparam, lparam);
   }
 
   DWORD WINAPI StandaloneDialogThread(void* param) {
     const std::unique_ptr<std::vector<nt::Path>> paths{static_cast<std::vector<nt::Path>*>(param)};
-    const auto ret = RunStandaloneDialog(*paths, nullptr, SW_SHOW);
+    const auto result = RunStandaloneDialog(*paths, nullptr, SW_SHOW);
     InterlockedDecrement(&s_module_references);
-    return static_cast<DWORD>(ret);
+    return static_cast<DWORD>(result);
   }
 
   // Explorer shell extension providing the Hashes property sheet tab and context menu item.
@@ -109,11 +109,11 @@ namespace {
       _In_opt_ IDataObject* data,
       _In_opt_ HKEY
     ) override {
-      INITCOMMONCONTROLSEX iccex{
+      INITCOMMONCONTROLSEX controls{
         sizeof(INITCOMMONCONTROLSEX),
         ICC_WIN95_CLASSES
       };
-      InitCommonControlsEx(&iccex);
+      InitCommonControlsEx(&controls);
 
       ComPtr<IShellItemArray> items;
       if (FAILED(SHCreateShellItemArrayFromDataObject(data, IID_PPV_ARGS(&items))))
@@ -153,25 +153,25 @@ namespace {
 
       auto paths = std::make_unique<PagePaths>(_paths);
 
-      PROPSHEETPAGEW psp{};
-      psp.dwSize = sizeof(PROPSHEETPAGEW);
-      psp.dwFlags = PSP_USEREFPARENT | PSP_USETITLE | PSP_USECALLBACK;
-      psp.hInstance = utl::GetInstance();
-      psp.pszTemplate = MAKEINTRESOURCEW(IDD_OPENHASHTAB_PROPPAGE);
-      psp.pszTitle = GetString(IDS_HASHES_TAB);
-      psp.pfnDlgProc = &PropPageDlgProc;
-      psp.lParam = reinterpret_cast<LPARAM>(paths.get());
-      psp.pfnCallback = &PropPageCallback;
-      psp.pcRefParent = reinterpret_cast<UINT*>(&s_module_references);
+      PROPSHEETPAGEW page{};
+      page.dwSize = sizeof(PROPSHEETPAGEW);
+      page.dwFlags = PSP_USEREFPARENT | PSP_USETITLE | PSP_USECALLBACK;
+      page.hInstance = utl::GetInstance();
+      page.pszTemplate = MAKEINTRESOURCEW(IDD_MAIN);
+      page.pszTitle = GetString(IDS_HASHES_TAB);
+      page.pfnDlgProc = &PropertyPageDialogProc;
+      page.lParam = reinterpret_cast<LPARAM>(paths.get());
+      page.pfnCallback = &PropertyPageCallback;
+      page.pcRefParent = reinterpret_cast<UINT*>(&s_module_references);
 
-      const auto hpage = CreatePropertySheetPageW(&psp);
-      if (!hpage)
+      const auto page_handle = CreatePropertySheetPageW(&page);
+      if (!page_handle)
         return S_OK;
 
-      // PropPageCallback owns paths from here (including if DestroyPropertySheetPage is called).
+      // PropertyPageCallback owns paths from here (including if DestroyPropertySheetPage is called).
       (void)paths.release();
-      if (!add_page_proc(hpage, lparam))
-        DestroyPropertySheetPage(hpage);
+      if (!add_page_proc(page_handle, lparam))
+        DestroyPropertySheetPage(page_handle);
 
       return S_OK;
     }
@@ -186,38 +186,38 @@ namespace {
 
     // IContextMenu
     HRESULT STDMETHODCALLTYPE QueryContextMenu(
-      _In_ HMENU hmenu,
-      _In_ UINT indexMenu,
-      _In_ UINT idCmdFirst,
+      _In_ HMENU menu,
+      _In_ UINT index,
+      _In_ UINT first_command,
       _In_ UINT,
-      _In_ UINT uFlags
+      _In_ UINT flags
     ) override {
       // Skip default-action queries (e.g. double-click) and shortcut menus.
-      if (uFlags & CMF_DEFAULTONLY)
+      if (flags & CMF_DEFAULTONLY)
         return S_OK;
 
-      if (uFlags & CMF_VERBSONLY)
+      if (flags & CMF_VERBSONLY)
         return S_OK;
 
       // Don't replace an existing bitmap in case an earlier menu is still using it.
       if (!_menu_bitmap)
-        _menu_bitmap = utl::LoadMenuBitmap(IDI_ICON1);
+        _menu_bitmap = utl::LoadMenuBitmap(IDI_ICON_MAIN);
 
       MENUITEMINFOW item{};
       item.cbSize = sizeof(item);
       item.fMask = MIIM_ID | MIIM_STRING | MIIM_BITMAP;
-      item.wID = idCmdFirst;
+      item.wID = first_command;
       item.dwTypeData = const_cast<wchar_t*>(GetString(IDS_HASHES_MENU));
       item.hbmpItem = _menu_bitmap.get();
-      InsertMenuItemW(hmenu, indexMenu, TRUE, &item);
+      InsertMenuItemW(menu, index, TRUE, &item);
 
       return MAKE_HRESULT(SEVERITY_SUCCESS, FACILITY_NULL, 1);
     }
 
     HRESULT STDMETHODCALLTYPE InvokeCommand(
-      _In_ CMINVOKECOMMANDINFO* pici
+      _In_ CMINVOKECOMMANDINFO* info
     ) override {
-      if (IS_INTRESOURCE(pici->lpVerb) && (UINT)(UINT_PTR)pici->lpVerb == 0) {
+      if (IS_INTRESOURCE(info->lpVerb) && (UINT)(UINT_PTR)info->lpVerb == 0) {
         auto paths = std::make_unique<std::vector<nt::Path>>(_paths);
         // Hold a module reference and shell process ref until the standalone dialog thread exits.
         InterlockedIncrement(&s_module_references);
@@ -234,17 +234,17 @@ namespace {
     }
 
     HRESULT STDMETHODCALLTYPE GetCommandString(
-      _In_ UINT_PTR idCmd,
-      _In_ UINT uType,
+      _In_ UINT_PTR command,
+      _In_ UINT type,
       _Reserved_ UINT*,
-      _Out_writes_bytes_((uType & GCS_UNICODE) ? (cchMax * sizeof(wchar_t)) : cchMax) _When_(!(uType & (GCS_VALIDATEA | GCS_VALIDATEW)), _Null_terminated_) CHAR* pszName,
-      _In_ UINT cchMax
+      _Out_writes_bytes_((type & GCS_UNICODE) ? (size * sizeof(wchar_t)) : size) _When_(!(type & (GCS_VALIDATEA | GCS_VALIDATEW)), _Null_terminated_) CHAR* name,
+      _In_ UINT size
     ) override {
-      if (0 != idCmd)
+      if (0 != command)
         return E_INVALIDARG;
 
-      if (uType == GCS_HELPTEXTW) {
-        lstrcpynW(reinterpret_cast<LPWSTR>(pszName), GetString(IDS_HASHES_HELP), static_cast<int>(cchMax));
+      if (type == GCS_HELPTEXTW) {
+        lstrcpynW(reinterpret_cast<LPWSTR>(name), GetString(IDS_HASHES_HELP), static_cast<int>(size));
         return S_OK;
       }
 
@@ -301,13 +301,13 @@ _Use_decl_annotations_ STDAPI DllCanUnloadNow() {
 }
 
 _Use_decl_annotations_ STDAPI DllGetClassObject(
-  _In_ REFCLSID rclsid,
-  _In_ REFIID riid,
-  _Outptr_ LPVOID* ppv
+  _In_ REFCLSID clsid,
+  _In_ REFIID iid,
+  _Outptr_ LPVOID* object
 ) {
-  if (rclsid != k_clsid) {
-    *ppv = nullptr;
+  if (clsid != k_clsid) {
+    *object = nullptr;
     return CLASS_E_CLASSNOTAVAILABLE;
   }
-  return s_class_factory.QueryInterface(riid, ppv);
+  return s_class_factory.QueryInterface(iid, object);
 }

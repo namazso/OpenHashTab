@@ -20,7 +20,7 @@
 #include "FileList.h"
 
 #include "AlgorithmSelection.h"
-#include "SumFileParser.h"
+#include "SumfileParser.h"
 
 #include <algorithm>
 #include <iterator>
@@ -49,10 +49,10 @@ namespace {
     for (const auto generic : k_generic)
       if (IsExtension(extension, generic))
         return FileList::Sumfile{};
-    for (const auto& algo : HashAlgorithm::All())
-      for (const auto ext : algo.extensions)
-        if (IsExtension(extension, ext))
-          return FileList::Sumfile{algo.id};
+    for (const auto& algorithm : HashAlgorithm::All())
+      for (const auto known : algorithm.extensions)
+        if (IsExtension(extension, known))
+          return FileList::Sumfile{algorithm.id};
     return std::nullopt;
   }
 
@@ -252,7 +252,7 @@ void FileList::OnFinished(engine::FileFinished& event) {
   if (submitted == _submitted.end() || submitted->second.kind != Submitted::Kind::Sumfile || !event.content)
     return;
   auto& file = _entries[submitted->second.file].file;
-  for (auto& sum : ParseSumFile(*event.content, true))
+  for (auto& sum : ParseSumfile(*event.content, true))
     file.expected.push_back(std::move(sum.expected));
 }
 
@@ -277,7 +277,7 @@ void FileList::OnFailed(engine::PathFailed& event) {
 bool FileList::TakeAsSumfile(const nt::Path& path, std::span<const uint8_t> content) {
   const auto by_extension = SumfileByExtension(path.Name());
   // Known sumfile extensions allow non-hash lines; other files must parse strictly.
-  auto sums = ParseSumFile(content, by_extension.has_value());
+  auto sums = ParseSumfile(content, by_extension.has_value());
 
   // Require filenames when opening a sumfile directly.
   const auto has_name = [](const FileSum& sum) { return !sum.name.empty(); };
@@ -352,22 +352,22 @@ void FileList::LookForSumfiles(size_t index, const nt::Path& path, bool found_in
     );
   };
   const auto is_extension = [&](std::wstring_view extension) {
-    for (const auto& algo : HashAlgorithm::All())
-      if (_algorithms[algo.id])
-        for (const auto ext : algo.extensions)
-          if (IsExtension(extension, ext))
+    for (const auto& algorithm : HashAlgorithm::All())
+      if (_algorithms[algorithm.id])
+        for (const auto known : algorithm.extensions)
+          if (IsExtension(extension, known))
             return true;
     return false;
   };
 
   if (!found_in_directory) {
     // Standalone file: probe each enabled algorithm's sidecar extension directly.
-    for (const auto& algo : HashAlgorithm::All())
-      if (_algorithms[algo.id])
-        for (const std::string_view ext : algo.extensions) {
+    for (const auto& algorithm : HashAlgorithm::All())
+      if (_algorithms[algorithm.id])
+        for (const std::string_view extension : algorithm.extensions) {
           std::wstring name{path.Name()};
           name += L'.';
-          name.append(ext.begin(), ext.end());
+          name.append(extension.begin(), extension.end());
           look_at(path.Parent() / name, index);
         }
     return;

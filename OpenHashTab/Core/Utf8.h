@@ -18,5 +18,5 @@
 #include <string_view>
 
 // Invalid sequences are replaced with U+FFFD.
-std::wstring UTF8ToWide(std::string_view utf8);
-std::string WideToUTF8(std::wstring_view wide);
+std::wstring Utf8ToWide(std::string_view utf8);
+std::string WideToUtf8(std::wstring_view wide);

@@ -15,17 +15,15 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
-// https://github.com/m417z/winbindex/blob/a22c6608f4e9115793ece1b9242691c4ac72ee26/data/upd04_get_virustotal_data.py#L52C1-L64
+#include "Https.h"
 
-// VT api checks this
-#define VT_USERAGENT "VirusTotal"
+struct Version {
+  uint16_t major{};
+  uint16_t minor{};
+  uint16_t patch{};
 
-#define VT_MAGICNUMBERS \
-  "4e3202fdb"           \
-  "e953d628f"           \
-  "650229af5"           \
-  "b3eb49cd4"           \
-  "6b2d3bfe5"           \
-  "546ae3c5f"           \
-  "a48b554e0"           \
-  "c"
+  constexpr auto operator<=>(const Version&) const = default;
+};
+
+// Queries GitHub for the latest release version.
+NetworkResult<Version> GetLatestVersion();

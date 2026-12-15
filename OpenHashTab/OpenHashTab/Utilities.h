@@ -24,7 +24,7 @@ inline constexpr bool k_debug_build = false;
 
 // Logs via OutputDebugStringA in debug builds while still checking format strings in release.
 template <typename... Args>
-void DebugMsg(std::format_string<Args...> format, Args&&... args) {
+void DebugMessage(std::format_string<Args...> format, Args&&... args) {
   if constexpr (k_debug_build)
     OutputDebugStringA(std::format(format, std::forward<Args>(args)...).c_str());
 }
@@ -53,7 +53,7 @@ namespace utl {
   std::wstring GetClipboardText(HWND hwnd);
 
   // Shows a Save dialog starting in directory. Returns empty on cancel or error (after alerting).
-  nt::Path SaveDialog(HWND hwnd, const nt::Path& directory, const wchar_t* defname);
+  nt::Path SaveDialog(HWND hwnd, const nt::Path& directory, const wchar_t* default_name);
 
   std::wstring ErrorToString(DWORD error);
 
@@ -64,9 +64,9 @@ namespace utl {
   std::span<const std::byte> GetResource(LPCWSTR name, LPCWSTR type);
 
   struct GdiObjectDeleter {
-    static void operator()(HGDIOBJ hobj) {
-      if (hobj)
-        DeleteObject(hobj);
+    static void operator()(HGDIOBJ object) {
+      if (object)
+        DeleteObject(object);
     }
   };
 
@@ -88,13 +88,13 @@ namespace utl {
   // Add tooltips showing each control's window text.
   void AddTextTooltips(HWND owner, std::initializer_list<HWND> controls);
 
-  UniqueFont GetDPIScaledFont(const wchar_t* face_name = nullptr);
+  UniqueFont GetDpiScaledFont(const wchar_t* face_name = nullptr);
 
   void SetFontForChildren(HWND hwnd, HFONT font);
 
   // Scale from 96 DPI to hwnd's DPI.
-  int GetDPIScaledPixels(HWND hwnd, int px);
+  int GetDpiScaledPixels(HWND hwnd, int pixels);
 
   // Scale from hwnd's DPI back to 96 DPI.
-  int GetDPIUnscaledPixels(HWND hwnd, int px);
+  int GetDpiUnscaledPixels(HWND hwnd, int pixels);
 } // namespace utl

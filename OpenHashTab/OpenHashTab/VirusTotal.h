@@ -15,15 +15,25 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
-#include "https.h"
+#include "Https.h"
 
-struct Version {
-  uint16_t major{};
-  uint16_t minor{};
-  uint16_t patch{};
+#include <FileList.h>
 
-  constexpr auto operator<=>(const Version&) const = default;
-};
+struct Settings;
 
-// Queries GitHub for the latest release version.
-NetworkResult<Version> GetLatestVersion();
+namespace vt {
+  bool CheckForTos(Settings& settings, HWND hwnd);
+
+  struct Report {
+    std::string permalink;
+    int positives{};
+    int total{};
+    bool found{};
+  };
+
+  using Reports = std::unordered_map<std::string, Report>;
+
+  std::string MakeQuery(std::span<const FileList::File> files, HashAlgorithm::Id algorithm);
+
+  NetworkResult<Reports> Query(std::string_view query);
+} // namespace vt

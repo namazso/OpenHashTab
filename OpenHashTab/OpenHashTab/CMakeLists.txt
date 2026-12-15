@@ -15,16 +15,16 @@
 # along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 
 add_library(OpenHashTab SHARED
+        Https.cpp
         Localization.cpp
         MainDialog.cpp
         OpenHashTab.cpp
         Settings.cpp
         SettingsDialog.cpp
         Standalone.cpp
-        https.cpp
-        updatecheck.cpp
-        utl.cpp
-        virustotal.cpp
+        UpdateCheck.cpp
+        Utilities.cpp
+        VirusTotal.cpp
         OpenHashTab.rc
         )
 
@@ -66,4 +66,4 @@ target_link_options(OpenHashTab PRIVATE
         /MANIFEST:NO
         )
 
-target_precompile_headers(OpenHashTab PRIVATE stdafx.h)
+target_precompile_headers(OpenHashTab PRIVATE Pch.h)

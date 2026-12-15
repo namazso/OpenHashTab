@@ -13,7 +13,7 @@
 //
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
-#include "utl.h"
+#include "Utilities.h"
 
 #include "Localization.h"
 
@@ -35,23 +35,23 @@ void utl::ErrorMessageBox(HWND hwnd, StringId string_id, DWORD error) {
 
 std::wstring utl::GetWindowTextString(HWND hwnd) {
   SetLastError(0);
-  const auto len = GetWindowTextLengthW(hwnd);
+  const auto length = GetWindowTextLengthW(hwnd);
   // GetWindowTextLengthW returns 0 both for empty text and on error.
-  if (len == 0 && GetLastError() != 0)
+  if (length == 0 && GetLastError() != 0)
     return {};
   std::wstring text;
   // GetWindowTextLengthW is an upper bound; size includes the null terminator.
-  text.resize_and_overwrite(static_cast<size_t>(len) + 1, [hwnd](wchar_t* buffer, size_t size) {
+  text.resize_and_overwrite(static_cast<size_t>(length) + 1, [hwnd](wchar_t* buffer, size_t size) {
     return GetWindowTextW(hwnd, buffer, static_cast<int>(size));
   });
   return text;
 }
 
 static long FloorIconSize(long size) {
-  static constexpr long icon_sizes[] = {256, 192, 128, 96, 64, 48, 40, 32, 24, 20, 16};
-  for (auto v : icon_sizes)
-    if (size >= v) {
-      size = v;
+  static constexpr long k_icon_sizes[] = {256, 192, 128, 96, 64, 48, 40, 32, 24, 20, 16};
+  for (auto icon_size : k_icon_sizes)
+    if (size >= icon_size) {
+      size = icon_size;
       break;
     }
   return size;
@@ -166,39 +166,39 @@ DWORD utl::SetClipboardText(HWND hwnd, std::wstring_view text) {
 }
 
 std::wstring utl::GetClipboardText(HWND hwnd) {
-  std::wstring wstr;
+  std::wstring text;
   if (OpenClipboard(hwnd)) {
-    const auto hglb = GetClipboardData(CF_UNICODETEXT);
-    if (hglb) {
-      const auto text = static_cast<LPCWSTR>(GlobalLock(hglb));
+    const auto data = GetClipboardData(CF_UNICODETEXT);
+    if (data) {
+      const auto locked = static_cast<LPCWSTR>(GlobalLock(data));
 
-      if (text) {
-        wstr = text;
-        GlobalUnlock(hglb);
+      if (locked) {
+        text = locked;
+        GlobalUnlock(data);
       }
     }
 
     CloseClipboard();
   }
 
-  return wstr;
+  return text;
 }
 
-nt::Path utl::SaveDialog(HWND hwnd, const nt::Path& directory, const wchar_t* defname) {
+nt::Path utl::SaveDialog(HWND hwnd, const nt::Path& directory, const wchar_t* default_name) {
   static constexpr auto k_size = UNICODE_STRING_MAX_CHARS + 1;
   const auto name = std::make_unique<wchar_t[]>(k_size);
-  wcsncpy_s(name.get(), k_size, defname, _TRUNCATE);
+  wcsncpy_s(name.get(), k_size, default_name, _TRUNCATE);
 
   const auto initial_directory = directory.ToWin32();
 
-  OPENFILENAME of{};
-  of.lStructSize = sizeof(OPENFILENAME);
-  of.hwndOwner = hwnd;
-  of.lpstrFile = name.get();
-  of.nMaxFile = k_size;
-  of.lpstrInitialDir = initial_directory.c_str();
-  of.Flags = OFN_EXPLORER | OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR;
-  if (!GetSaveFileNameW(&of)) {
+  OPENFILENAME dialog{};
+  dialog.lStructSize = sizeof(OPENFILENAME);
+  dialog.hwndOwner = hwnd;
+  dialog.lpstrFile = name.get();
+  dialog.nMaxFile = k_size;
+  dialog.lpstrInitialDir = initial_directory.c_str();
+  dialog.Flags = OFN_EXPLORER | OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR;
+  if (!GetSaveFileNameW(&dialog)) {
     const auto error = CommDlgExtendedError();
     // CommDlgExtendedError() == 0 means the user cancelled.
     if (error)
@@ -215,7 +215,7 @@ nt::Path utl::SaveDialog(HWND hwnd, const nt::Path& directory, const wchar_t* de
 }
 
 std::wstring utl::ErrorToString(DWORD error) {
-  std::wstring wstr{};
+  std::wstring message{};
 
   HMODULE source = nullptr;
   DWORD flags = FORMAT_MESSAGE_IGNORE_INSERTS;
@@ -227,7 +227,7 @@ std::wstring utl::ErrorToString(DWORD error) {
   }
 
   // FormatMessageW: "This buffer cannot be larger than 64K bytes."
-  wstr.resize_and_overwrite(64 * 1024 / sizeof(wchar_t), [&](wchar_t* buffer, size_t size) {
+  message.resize_and_overwrite(64 * 1024 / sizeof(wchar_t), [&](wchar_t* buffer, size_t size) {
     return FormatMessageW(
       flags,
       source,
@@ -238,10 +238,10 @@ std::wstring utl::ErrorToString(DWORD error) {
       nullptr
     );
   });
-  const auto pos = wstr.find_last_not_of(L"\r\n");
-  if (pos != std::wstring::npos)
-    wstr.resize(pos + 1);
-  return wstr;
+  const auto last = message.find_last_not_of(L"\r\n");
+  if (last != std::wstring::npos)
+    message.resize(last + 1);
+  return message;
 }
 
 void utl::OpenLink(HWND hwnd, const wchar_t* url) {
@@ -253,26 +253,26 @@ void utl::OpenLink(HWND hwnd, const wchar_t* url) {
 }
 
 std::span<const std::byte> utl::GetResource(LPCWSTR name, LPCWSTR type) {
-  const auto rc = FindResourceW(GetInstance(), name, type);
-  if (!rc)
+  const auto resource = FindResourceW(GetInstance(), name, type);
+  if (!resource)
     return {};
-  const auto rc_data = LoadResource(GetInstance(), rc);
-  const auto data = rc_data ? static_cast<const std::byte*>(LockResource(rc_data)) : nullptr;
+  const auto loaded = LoadResource(GetInstance(), resource);
+  const auto data = loaded ? static_cast<const std::byte*>(LockResource(loaded)) : nullptr;
   if (!data)
     return {};
-  return {data, SizeofResource(GetInstance(), rc)};
+  return {data, SizeofResource(GetInstance(), resource)};
 }
 
-utl::UniqueFont utl::GetDPIScaledFont(const wchar_t* face_name) {
-  NONCLIENTMETRICS ncm;
-  ncm.cbSize = sizeof(ncm);
+utl::UniqueFont utl::GetDpiScaledFont(const wchar_t* face_name) {
+  NONCLIENTMETRICS metrics;
+  metrics.cbSize = sizeof(metrics);
   SystemParametersInfoW(
     SPI_GETNONCLIENTMETRICS,
     0,
-    &ncm,
+    &metrics,
     0
   );
-  auto font = ncm.lfStatusFont;
+  auto font = metrics.lfStatusFont;
   if (face_name) {
     wcscpy_s(font.lfFaceName, face_name);
   }
@@ -280,21 +280,21 @@ utl::UniqueFont utl::GetDPIScaledFont(const wchar_t* face_name) {
 }
 
 void utl::SetFontForChildren(HWND hwnd, HFONT font) {
-  for (auto wnd = GetWindow(hwnd, GW_CHILD); wnd; wnd = GetWindow(wnd, GW_HWNDNEXT))
-    SetWindowFont(wnd, font, TRUE);
+  for (auto child = GetWindow(hwnd, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT))
+    SetWindowFont(child, font, TRUE);
 }
 
-static int GetDPI(HWND hwnd) {
-  const auto hdc = GetDC(hwnd);
-  const auto dpi = GetDeviceCaps(hdc, LOGPIXELSY);
-  ReleaseDC(hwnd, hdc);
+static int GetDpi(HWND hwnd) {
+  const auto dc = GetDC(hwnd);
+  const auto dpi = GetDeviceCaps(dc, LOGPIXELSY);
+  ReleaseDC(hwnd, dc);
   return dpi;
 }
 
-int utl::GetDPIScaledPixels(HWND hwnd, int px) {
-  return MulDiv(px, GetDPI(hwnd), 96);
+int utl::GetDpiScaledPixels(HWND hwnd, int pixels) {
+  return MulDiv(pixels, GetDpi(hwnd), 96);
 }
 
-int utl::GetDPIUnscaledPixels(HWND hwnd, int px) {
-  return MulDiv(px, 96, GetDPI(hwnd));
+int utl::GetDpiUnscaledPixels(HWND hwnd, int pixels) {
+  return MulDiv(pixels, 96, GetDpi(hwnd));
 }

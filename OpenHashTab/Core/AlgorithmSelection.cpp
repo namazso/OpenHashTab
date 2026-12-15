@@ -23,10 +23,10 @@ void EnableBySize(HashAlgorithm::Selection& algorithms, const DigestSizes& sizes
       algorithms[algorithm.id] = true;
 }
 
-HashAlgorithm::Selection AutoEnable(
+HashAlgorithm::Selection Autoenable(
   HashAlgorithm::Selection algorithms,
   const DigestSizes& found,
-  const AutoEnableOptions& options
+  const AutoenableOptions& options
 ) {
   auto wanted = found;
   if (options.if_none)

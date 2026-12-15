@@ -35,10 +35,10 @@ namespace {
     return selection;
   }
 
-  constexpr AutoEnableOptions k_always{.if_none = false, .exclusive = false};
-  constexpr AutoEnableOptions k_if_none{.if_none = true, .exclusive = false};
-  constexpr AutoEnableOptions k_exclusive{.if_none = false, .exclusive = true};
-  constexpr AutoEnableOptions k_exclusive_if_none{.if_none = true, .exclusive = true};
+  constexpr AutoenableOptions k_always{.if_none = false, .exclusive = false};
+  constexpr AutoenableOptions k_if_none{.if_none = true, .exclusive = false};
+  constexpr AutoenableOptions k_exclusive{.if_none = false, .exclusive = true};
+  constexpr AutoenableOptions k_exclusive_if_none{.if_none = true, .exclusive = true};
 
   TEST(AlgorithmSelection, DigestSizes) {
     auto sizes = Sizes({16, 32, HashAlgorithm::k_max_digest_size, HashAlgorithm::k_max_digest_size + 1, 100000});
@@ -65,26 +65,26 @@ namespace {
     EXPECT_EQ(algorithms, md5) << "sizes that no algorithm has";
   }
 
-  TEST(AlgorithmSelection, AutoEnable) {
+  TEST(AlgorithmSelection, Autoenable) {
     const auto enabled = Selection({HashAlgorithm::Md5, HashAlgorithm::Sha1});
 
-    EXPECT_EQ(AutoEnable(enabled, Sizes({32}), k_always), WithSizes(enabled, {32})) << "a size: all of its algorithms";
-    EXPECT_EQ(AutoEnable(enabled, Sizes({16}), k_always), WithSizes(enabled, {16})) << "a size of an enabled algorithm: the others of it too";
-    EXPECT_EQ(AutoEnable(enabled, Sizes({}), k_always), enabled) << "no sizes";
-    EXPECT_EQ(AutoEnable(enabled, Sizes({5}), k_always), enabled) << "a size that no algorithm has";
+    EXPECT_EQ(Autoenable(enabled, Sizes({32}), k_always), WithSizes(enabled, {32})) << "a size: all of its algorithms";
+    EXPECT_EQ(Autoenable(enabled, Sizes({16}), k_always), WithSizes(enabled, {16})) << "a size of an enabled algorithm: the others of it too";
+    EXPECT_EQ(Autoenable(enabled, Sizes({}), k_always), enabled) << "no sizes";
+    EXPECT_EQ(Autoenable(enabled, Sizes({5}), k_always), enabled) << "a size that no algorithm has";
 
-    EXPECT_EQ(AutoEnable(enabled, Sizes({32}), k_if_none), WithSizes(enabled, {32})) << "if none: a size that no enabled algorithm has";
-    EXPECT_EQ(AutoEnable(enabled, Sizes({16}), k_if_none), enabled) << "if none: a size that an enabled algorithm has";
-    EXPECT_EQ(AutoEnable(enabled, Sizes({16, 32}), k_if_none), WithSizes(enabled, {32})) << "if none: one size of each";
+    EXPECT_EQ(Autoenable(enabled, Sizes({32}), k_if_none), WithSizes(enabled, {32})) << "if none: a size that no enabled algorithm has";
+    EXPECT_EQ(Autoenable(enabled, Sizes({16}), k_if_none), enabled) << "if none: a size that an enabled algorithm has";
+    EXPECT_EQ(Autoenable(enabled, Sizes({16, 32}), k_if_none), WithSizes(enabled, {32})) << "if none: one size of each";
 
-    EXPECT_EQ(AutoEnable(enabled, Sizes({32}), k_exclusive), WithSizes({}, {32})) << "exclusive: nothing but the algorithms of the size";
-    EXPECT_EQ(AutoEnable(enabled, Sizes({16, 32}), k_exclusive), WithSizes({}, {16, 32})) << "exclusive: sizes";
-    EXPECT_EQ(AutoEnable(enabled, Sizes({}), k_exclusive), enabled) << "exclusive: no sizes, so nothing to be left with";
-    EXPECT_EQ(AutoEnable(enabled, Sizes({5}), k_exclusive), enabled) << "exclusive: a size that no algorithm has";
+    EXPECT_EQ(Autoenable(enabled, Sizes({32}), k_exclusive), WithSizes({}, {32})) << "exclusive: nothing but the algorithms of the size";
+    EXPECT_EQ(Autoenable(enabled, Sizes({16, 32}), k_exclusive), WithSizes({}, {16, 32})) << "exclusive: sizes";
+    EXPECT_EQ(Autoenable(enabled, Sizes({}), k_exclusive), enabled) << "exclusive: no sizes, so nothing to be left with";
+    EXPECT_EQ(Autoenable(enabled, Sizes({5}), k_exclusive), enabled) << "exclusive: a size that no algorithm has";
 
-    EXPECT_EQ(AutoEnable(enabled, Sizes({16}), k_exclusive_if_none), enabled) << "exclusive, if none: nothing to enable, so nothing is disabled either";
+    EXPECT_EQ(Autoenable(enabled, Sizes({16}), k_exclusive_if_none), enabled) << "exclusive, if none: nothing to enable, so nothing is disabled either";
     EXPECT_EQ(
-      AutoEnable(enabled, Sizes({16, 32}), k_exclusive_if_none),
+      Autoenable(enabled, Sizes({16, 32}), k_exclusive_if_none),
       WithSizes(Selection({HashAlgorithm::Md5}), {32})
     ) << "exclusive, if none: what is enabled of a size stays as it is, other sizes go";
   }

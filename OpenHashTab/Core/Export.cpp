@@ -30,12 +30,12 @@
 #include <vector>
 
 namespace {
-  std::string TimeISO8601(time_t time) {
-    char buf[sizeof "2011-10-08T07:07:09Z"];
-    tm _tm{};
-    gmtime_s(&_tm, &time);
-    strftime(buf, sizeof buf, "%FT%TZ", &_tm);
-    return {buf};
+  std::string TimeIso8601(time_t time) {
+    char buffer[sizeof "2011-10-08T07:07:09Z"];
+    tm utc{};
+    gmtime_s(&utc, &time);
+    strftime(buffer, sizeof buffer, "%FT%TZ", &utc);
+    return {buffer};
   }
 
   std::string Banner(const ExportOptions& options, char comment, std::string_view line_end) {
@@ -45,7 +45,7 @@ namespace {
       "{0}{3}",
       comment,
       OHT_VERSION,
-      options.banner_date ? " at " + TimeISO8601(*options.banner_date) : std::string{},
+      options.banner_date ? " at " + TimeIso8601(*options.banner_date) : std::string{},
       line_end
     );
   }
@@ -60,7 +60,7 @@ namespace {
   }
 
   std::string NameOf(const FileList::File& file, bool forward_slashes) {
-    auto name = WideToUTF8(file.name);
+    auto name = WideToUtf8(file.name);
     if (forward_slashes)
       std::ranges::replace(name, '\\', '/');
     return name;
@@ -119,27 +119,27 @@ namespace {
 
     // corz .hash uses lowercase algorithm names without dashes.
     std::array<std::string, HashAlgorithm::k_count> dot_hash_names;
-    for (const auto& algo : HashAlgorithm::All())
-      dot_hash_names[algo.id] = std::string_view{algo.name}
-                                | std::views::filter([](char c) { return c != '-'; })
-                                | std::views::transform([](char c) { return static_cast<char>(std::tolower(static_cast<unsigned char>(c))); })
-                                | std::ranges::to<std::string>();
+    for (const auto& algorithm : HashAlgorithm::All())
+      dot_hash_names[algorithm.id] = std::string_view{algorithm.name}
+                                     | std::views::filter([](char c) { return c != '-'; })
+                                     | std::views::transform([](char c) { return static_cast<char>(std::tolower(static_cast<unsigned char>(c))); })
+                                     | std::ranges::to<std::string>();
 
     for (const auto file : HashedByName(files)) {
       const auto filename_original = NameOf(*file, false);
       const auto filename = NameOf(*file, style.forward_slashes);
-      const auto write_hash = [&](HashAlgorithm::Id idx) {
+      const auto write_hash = [&](HashAlgorithm::Id id) {
         // corz .hash expects a timestamp field; use a fixed placeholder.
         if (dot_hash_compatible)
-          std::format_to(std::back_inserter(out), "#{}#{}#1970.01.01@00.00:00{}", dot_hash_names[idx], filename_original, line_end);
-        out.append(HashLine(style, filename, *file, idx)).append(line_end);
+          std::format_to(std::back_inserter(out), "#{}#{}#1970.01.01@00.00:00{}", dot_hash_names[id], filename_original, line_end);
+        out.append(HashLine(style, filename, *file, id)).append(line_end);
       };
       if (!dot_hash)
         write_hash(format.algorithm);
       else
-        for (const auto& algo : HashAlgorithm::All())
-          if (!file->digests[algo.id].empty())
-            write_hash(algo.id);
+        for (const auto& algorithm : HashAlgorithm::All())
+          if (!file->digests[algorithm.id].empty())
+            write_hash(algorithm.id);
     }
 
     return out;

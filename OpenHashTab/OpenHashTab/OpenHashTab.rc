@@ -14,7 +14,7 @@
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 
-#include "resource.h"
+#include "Resource.h"
 #include "Version.h"
 
 #define APSTUDIO_READONLY_SYMBOLS
@@ -51,20 +51,20 @@
 
 LANGUAGE LANG_NEUTRAL, SUBLANG_DEFAULT
 
-IDD_OPENHASHTAB_PROPPAGE DIALOGEX 0, 0, 226, 250
+IDD_MAIN DIALOGEX 0, 0, 226, 250
 STYLE DS_SETFONT | DS_FIXEDSYS | WS_CHILD | WS_DISABLED | WS_CAPTION
 CAPTION "OpenHashTab"
 FONT 8, "MS Shell Dlg", 0, 0, 0x1
 BEGIN
   // LVS_SHOWSELALWAYS keeps the matched row highlighted while the hash box has focus.
-  CONTROL         "",IDC_HASH_LIST,"SysListView32",LVS_REPORT | LVS_ALIGNLEFT | LVS_OWNERDATA | LVS_SHOWSELALWAYS | WS_BORDER | WS_TABSTOP,6,6,214,142
+  CONTROL         "",IDC_LIST_HASH,"SysListView32",LVS_REPORT | LVS_ALIGNLEFT | LVS_OWNERDATA | LVS_SHOWSELALWAYS | WS_BORDER | WS_TABSTOP,6,6,214,142
 
   // Status row: sumfile label, status text, and summary / VT / settings icon buttons
   // Use SS_NOPREFIX on dynamic/status labels so '&' in filenames or text is not treated as a mnemonic.
   LTEXT           "",IDC_STATIC_SUMFILE,6,152,98,12,SS_NOPREFIX
-  RTEXT           "IDS_PROCESSING",IDC_STATIC_PROCESSING,104,152,62,12,SS_NOPREFIX
+  RTEXT           "IDS_PROCESSING",IDC_STATIC_STATUS,104,152,62,12,SS_NOPREFIX
   PUSHBUTTON      "IDS_SUMMARY_BTN",IDC_BUTTON_SUMMARY,168,151,16,15,BS_ICON | WS_DISABLED
-  PUSHBUTTON      "IDS_VT_BTN",IDC_BUTTON_VT,186,151,16,15,BS_ICON | WS_DISABLED
+  PUSHBUTTON      "IDS_VT_BTN",IDC_BUTTON_VIRUSTOTAL,186,151,16,15,BS_ICON | WS_DISABLED
   PUSHBUTTON      "IDS_SETTINGS_BTN",IDC_BUTTON_SETTINGS,204,151,16,15,BS_ICON | WS_DISABLED
 
   // "Check against" controls (label aligned to the status text above)
@@ -89,7 +89,7 @@ STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSM
 CAPTION "*"
 FONT 8, "MS Shell Dlg", 400, 0, 0x1
 BEGIN
-  CONTROL         "",IDC_ALGORITHM_LIST,"SysListView32",LVS_LIST | LVS_ALIGNLEFT | LVS_NOSCROLL | LVS_NOCOLUMNHEADER | WS_BORDER | WS_TABSTOP,6,6,168,258
+  CONTROL         "",IDC_LIST_ALGORITHM,"SysListView32",LVS_LIST | LVS_ALIGNLEFT | LVS_NOSCROLL | LVS_NOCOLUMNHEADER | WS_BORDER | WS_TABSTOP,6,6,168,258
 
 #define OPTIONS_X 180
 #define OPTIONS_SUB_X 192
@@ -116,9 +116,9 @@ BEGIN
   AUTOCHECKBOX    "",IDC_CHECK_HASH_SUMFILE_TOO,                OPTIONS_X,      OPTIONS_Y + MUL(OPTIONS_H, 15), OPTIONS_W,      OPTIONS_H
   AUTOCHECKBOX    "",IDC_CHECK_SUMFILE_ALGORITHM_ONLY,          OPTIONS_X,      OPTIONS_Y + MUL(OPTIONS_H, 16), OPTIONS_W,      OPTIONS_H
 
-  ICON            IDI_ICON1,IDC_ICON_1,MARGIN,270,21,20
-  LTEXT           "OpenHashTab",IDC_PROJECT_NAME,30,270,144,12
-  CONTROL         "<a href=""https://github.com/namazso/OpenHashTab"">github.com/namazso/OpenHashTab</a>",IDC_PROJECT_LINK,"SysLink",WS_TABSTOP,30,281,144,12
+  ICON            IDI_ICON_MAIN,IDC_ICON_PROJECT,MARGIN,270,21,20
+  LTEXT           "OpenHashTab",IDC_STATIC_PROJECT_NAME,30,270,144,12
+  CONTROL         "<a href=""https://github.com/namazso/OpenHashTab"">github.com/namazso/OpenHashTab</a>",IDC_LINK_PROJECT,"SysLink",WS_TABSTOP,30,281,144,12
   PUSHBUTTON      "",IDC_BUTTON_CHECK_FOR_UPDATES,MARGIN,294,168,14
 
 #define COLORS_X 180
@@ -128,27 +128,27 @@ BEGIN
 #define COLORS_W_GROUP 102
 #define COLORS_W_INNER (COLORS_W_GROUP - MARGIN - MARGIN)
 
-#define MAKEGROUP(name, offset) \
-  GROUPBOX        "",                   IDC_ ## name ## _GROUP,    MUL(COLORS_W, offset) + COLORS_X,        COLORS_Y,       COLORS_W_GROUP,  102 \
-  AUTOCHECKBOX    "IDS_FOREGROUND",     IDC_ ## name ## _FG_CHECK, MUL(COLORS_W, offset) + COLORS_X_INNER,  COLORS_Y + 12,  COLORS_W_INNER,   12 \
-  PUSHBUTTON      "fg color",           IDC_ ## name ## _FG_BTN,   MUL(COLORS_W, offset) + COLORS_X_INNER,  COLORS_Y + 24,  COLORS_W_INNER,   18 \
-  AUTOCHECKBOX    "IDS_BACKGROUND",     IDC_ ## name ## _BG_CHECK, MUL(COLORS_W, offset) + COLORS_X_INNER,  COLORS_Y + 48,  COLORS_W_INNER,   12 \
-  PUSHBUTTON      "bg color",           IDC_ ## name ## _BG_BTN,   MUL(COLORS_W, offset) + COLORS_X_INNER,  COLORS_Y + 60,  COLORS_W_INNER,   18 \
-  CTEXT           "0123456789ABCDEF",   IDC_ ## name ## _SAMPLE,   MUL(COLORS_W, offset) + COLORS_X_INNER,  COLORS_Y + 84,  COLORS_W_INNER,   12
+#define COLOR_GROUP(name, offset) \
+  GROUPBOX        "",                   IDC_GROUP_ ## name,             MUL(COLORS_W, offset) + COLORS_X,        COLORS_Y,       COLORS_W_GROUP,  102 \
+  AUTOCHECKBOX    "IDS_FOREGROUND",     IDC_CHECK_ ## name ## _FG,      MUL(COLORS_W, offset) + COLORS_X_INNER,  COLORS_Y + 12,  COLORS_W_INNER,   12 \
+  PUSHBUTTON      "fg color",           IDC_BUTTON_ ## name ## _FG,     MUL(COLORS_W, offset) + COLORS_X_INNER,  COLORS_Y + 24,  COLORS_W_INNER,   18 \
+  AUTOCHECKBOX    "IDS_BACKGROUND",     IDC_CHECK_ ## name ## _BG,      MUL(COLORS_W, offset) + COLORS_X_INNER,  COLORS_Y + 48,  COLORS_W_INNER,   12 \
+  PUSHBUTTON      "bg color",           IDC_BUTTON_ ## name ## _BG,     MUL(COLORS_W, offset) + COLORS_X_INNER,  COLORS_Y + 60,  COLORS_W_INNER,   18 \
+  CTEXT           "0123456789ABCDEF",   IDC_STATIC_ ## name ## _SAMPLE, MUL(COLORS_W, offset) + COLORS_X_INNER,  COLORS_Y + 84,  COLORS_W_INNER,   12
 
-  MAKEGROUP(UNKNOWN, 0)
-  MAKEGROUP(MATCH, 1)
-  MAKEGROUP(MISMATCH, 2)
-  MAKEGROUP(INSECURE, 3)
-  MAKEGROUP(ERROR, 4)
+  COLOR_GROUP(UNKNOWN, 0)
+  COLOR_GROUP(MATCH, 1)
+  COLOR_GROUP(MISMATCH, 2)
+  COLOR_GROUP(INSECURE, 3)
+  COLOR_GROUP(ERROR, 4)
 
-#undef MAKEGROUP
+#undef COLOR_GROUP
 
 END
 
 // Keep the main application icon first (lowest ID) so Explorer picks it consistently.
-IDI_ICON1               ICON                    "icons/icon.ico"
-IDI_ICON_VT             ICON                    "icons/vt.ico"
+IDI_ICON_MAIN           ICON                    "icons/icon.ico"
+IDI_ICON_VIRUSTOTAL     ICON                    "icons/vt.ico"
 IDI_ICON_COG            ICON                    "icons/cog.ico"
 IDI_ICON_SUM            ICON                    "icons/sum.ico"
 
