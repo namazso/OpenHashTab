@@ -62,19 +62,23 @@
         <WixVariable Id="WixUILicenseRtf" Value="$(sys.SOURCEFILEDIR)InstallerLicense.rtf" />
         <ui:WixUI Id="WixUI_FeatureTree" />
 
-        <Property Id="INNO_UNINSTALL">
-            <RegistrySearch Id="InnoKeySearch" Root="$(var.MyHKMU)"
+        <!-- Make sure the uninstaller exists in case the registry key is stale -->
+        <Property Id="INNO_UNINSTALLER">
+            <RegistrySearch Id="InnoLocationSearch" Root="$(var.MyHKMU)"
                 Key="SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{C0EEE3CD-665D-4E4E-B3BC-ADCD0FE73C0F}_is1"
-                Name="UninstallString" Type="raw" />
+                Name="InstallLocation" Type="directory">
+                <FileSearch Id="InnoUninstallerSearch" Name="unins000.exe" />
+            </RegistrySearch>
         </Property>
 
+        <!-- Don't fail the install if the old uninstaller fails -->
         <CustomAction Id="UninstallInnoSetup" Directory="TARGETDIR" Execute="deferred"
-            Impersonate="$(var.Impersonate)"
-            ExeCommand="[INNO_UNINSTALL] /VERYSILENT /SUPPRESSMSGBOXES /NORESTART" />
+            Impersonate="$(var.Impersonate)" Return="ignore"
+            ExeCommand="&quot;[INNO_UNINSTALLER]&quot; /VERYSILENT /SUPPRESSMSGBOXES /NORESTART" />
 
         <InstallExecuteSequence>
             <Custom Action="UninstallInnoSetup" After="InstallInitialize"
-                Condition="NOT Installed AND INNO_UNINSTALL" />
+                Condition="NOT Installed AND INNO_UNINSTALLER" />
         </InstallExecuteSequence>
 
         <StandardDirectory Id="ProgramFiles6432Folder">
