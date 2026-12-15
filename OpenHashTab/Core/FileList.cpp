@@ -13,9 +13,7 @@
 //
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
-#include <phnt_windows.h>
-
-#include <phnt.h>
+#include <WindowsSupport.h>
 
 #include "FileList.h"
 

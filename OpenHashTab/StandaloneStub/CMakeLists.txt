@@ -16,7 +16,7 @@
 
 add_executable(StandaloneStub StandaloneStub.cpp StandaloneStub.rc)
 
-target_link_libraries(StandaloneStub PRIVATE OpenHashTab Version)
+target_link_libraries(StandaloneStub PRIVATE OpenHashTab Version WindowsSupport)
 target_link_options(StandaloneStub PRIVATE
         /subsystem:windows
         # StandaloneStub.rc embeds the complete manifest

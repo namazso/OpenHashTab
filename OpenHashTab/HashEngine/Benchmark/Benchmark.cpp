@@ -13,12 +13,7 @@
 //
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
-#define NOMINMAX
-#define WIN32_LEAN_AND_MEAN
-
-#include <Windows.h>
-
-#include <winternl.h>
+#include <WindowsSupport.h>
 
 #include <HashEngine.h>
 #include <Tuning.h>

@@ -13,14 +13,21 @@
 //
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
+#include <WindowsSupport.h>
+
 #include "SettingsDialog.h"
 
 #include "Localization.h"
+#include "Resource.h"
 #include "Settings.h"
 #include "Utilities.h"
 #include "Version.h"
 
 #include <Utf8.h>
+
+#include <algorithm>
+#include <format>
+#include <string>
 
 struct SettingCheckbox {
   RegistrySetting<bool> Settings::* setting;

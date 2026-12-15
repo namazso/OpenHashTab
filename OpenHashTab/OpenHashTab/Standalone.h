@@ -14,6 +14,9 @@
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
+#include <NtFile.h>
+
+#include <vector>
 
 // Runs the hash dialog as a standalone window until closed.
 int RunStandaloneDialog(const std::vector<nt::Path>& paths, HWND parent, int show_cmd);

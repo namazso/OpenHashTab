@@ -13,9 +13,7 @@
 //
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
-
-#define WIN32_LEAN_AND_MEAN
-#include <Windows.h>
+#include <WindowsSupport.h>
 
 // Thin EXE wrapper that forwards straight to the DLL's standalone entry point.
 extern "C" __declspec(dllimport) int APIENTRY StandaloneEntryW(

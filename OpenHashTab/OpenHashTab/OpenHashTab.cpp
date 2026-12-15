@@ -13,13 +13,22 @@
 //
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
+#include <WindowsSupport.h>
 
 #include "Localization.h"
 #include "MainDialog.h"
+#include "Resource.h"
 #include "Standalone.h"
 #include "Utilities.h"
 
-#include <wrl/client.h>
+#include <NtFile.h>
+
+#include <atomic>
+#include <cassert>
+#include <memory>
+#include <new>
+#include <utility>
+#include <vector>
 
 using Microsoft::WRL::ComPtr;
 

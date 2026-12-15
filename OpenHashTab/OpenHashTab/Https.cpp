@@ -13,6 +13,8 @@
 //
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
+#include <WindowsSupport.h>
+
 #include "Https.h"
 
 #include "Localization.h"
@@ -20,7 +22,12 @@
 
 #include <Utf8.h>
 
-extern "C" NTSTATUS NTAPI RtlGetVersion(PRTL_OSVERSIONINFOW version);
+#include <cstddef>
+#include <expected>
+#include <format>
+#include <memory>
+#include <string>
+#include <string_view>
 
 namespace {
   struct InternetCloser {

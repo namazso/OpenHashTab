@@ -16,4 +16,4 @@
 
 add_executable(HashEngineBenchmark Benchmark.cpp)
 
-target_link_libraries(HashEngineBenchmark PRIVATE HashEngine)
+target_link_libraries(HashEngineBenchmark PRIVATE HashEngine WindowsSupport)

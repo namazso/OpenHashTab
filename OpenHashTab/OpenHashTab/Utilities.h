@@ -16,6 +16,18 @@
 #pragma once
 #include "Localization.h"
 
+#include <NtFile.h>
+
+#include <cstddef>
+#include <format>
+#include <initializer_list>
+#include <memory>
+#include <span>
+#include <string>
+#include <string_view>
+#include <type_traits>
+#include <utility>
+
 #ifdef _DEBUG
 inline constexpr bool k_debug_build = true;
 #else

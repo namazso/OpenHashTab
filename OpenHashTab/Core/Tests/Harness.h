@@ -14,10 +14,6 @@
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
-#include <phnt_windows.h>
-
-#include <phnt.h>
-
 #include <HashAlgorithm.h>
 #include <HashEngine.h>
 #include <Verify.h>

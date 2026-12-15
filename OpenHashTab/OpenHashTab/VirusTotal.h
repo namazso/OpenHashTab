@@ -14,10 +14,14 @@
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
-
 #include "Https.h"
 
 #include <FileList.h>
+
+#include <span>
+#include <string>
+#include <string_view>
+#include <unordered_map>
 
 struct Settings;
 

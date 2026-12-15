@@ -13,10 +13,20 @@
 //
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
+#include <WindowsSupport.h>
+
 #include "Standalone.h"
 
 #include "MainDialog.h"
+#include "Resource.h"
 #include "Utilities.h"
+
+#include <NtFile.h>
+
+#include <cstddef>
+#include <span>
+#include <utility>
+#include <vector>
 
 static INT_PTR CALLBACK StandaloneDialogProc(HWND dialog, UINT msg, WPARAM wparam, LPARAM lparam) {
   const auto result = wnd::DialogProcClassBinder<MainDialog, const std::vector<nt::Path>>(dialog, msg, wparam, lparam);

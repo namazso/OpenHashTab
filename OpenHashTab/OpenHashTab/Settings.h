@@ -16,6 +16,13 @@
 #pragma once
 #include <HashAlgorithm.h>
 
+#include <array>
+#include <concepts>
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <utility>
+
 enum class HashColorType : uint8_t {
   Error,
   Match,

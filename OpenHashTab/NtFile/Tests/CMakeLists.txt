@@ -20,6 +20,6 @@ add_executable(NtFileTests
         TestPath.cpp
         )
 
-target_link_libraries(NtFileTests PRIVATE NtFile phnt GTest::gtest_main)
+target_link_libraries(NtFileTests PRIVATE NtFile WindowsSupport GTest::gtest_main)
 
 gtest_discover_tests(NtFileTests TEST_PREFIX NtFile.)

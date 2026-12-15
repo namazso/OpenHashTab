@@ -13,9 +13,23 @@
 //
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
+#include <WindowsSupport.h>
+
 #include "Utilities.h"
 
 #include "Localization.h"
+
+#include <NtFile.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <cwchar>
+#include <format>
+#include <initializer_list>
+#include <memory>
+#include <span>
+#include <string>
+#include <string_view>
 
 // Pin this DLL while threadpool callbacks run so COM doesn't unload it underneath them.
 PTP_CALLBACK_ENVIRON utl::GetCallbackEnvironment() {

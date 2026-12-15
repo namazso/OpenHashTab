@@ -45,17 +45,14 @@ target_link_libraries(OpenHashTab PRIVATE
         NtFile
         SumFile
         Version
+        WindowsSupport
         delayimp.lib
         ntdll.lib
         shlwapi.lib
         winhttp.lib
         )
 
-target_compile_definitions(OpenHashTab PRIVATE
-        UNICODE
-        _UNICODE
-        _WINDLL
-        )
+target_compile_definitions(OpenHashTab PRIVATE _WINDLL)
 
 target_link_options(OpenHashTab PRIVATE
         /EXPORT:DllCanUnloadNow
@@ -65,5 +62,3 @@ target_link_options(OpenHashTab PRIVATE
         # OpenHashTab.rc embeds the complete manifest
         /MANIFEST:NO
         )
-
-target_precompile_headers(OpenHashTab PRIVATE Pch.h)

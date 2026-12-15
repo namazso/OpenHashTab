@@ -25,7 +25,7 @@ add_library(HashEngine STATIC
 
 target_include_directories(HashEngine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
-target_link_libraries(HashEngine PRIVATE phnt PUBLIC Algorithms NtFile ntdll.lib)
+target_link_libraries(HashEngine PRIVATE WindowsSupport PUBLIC Algorithms NtFile ntdll.lib)
 
 add_subdirectory(Tests)
 

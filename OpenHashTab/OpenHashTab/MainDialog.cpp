@@ -13,9 +13,12 @@
 //
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
+#include <WindowsSupport.h>
+
 #include "MainDialog.h"
 
 #include "Localization.h"
+#include "Resource.h"
 #include "Settings.h"
 #include "SettingsDialog.h"
 #include "Utilities.h"
@@ -23,9 +26,27 @@
 #include "Window.h"
 
 #include <AlgorithmSelection.h>
+#include <HashEngine.h>
 #include <Hex.h>
+#include <NtFile.h>
 #include <SumFile.h>
 #include <Utf8.h>
+
+#include <algorithm>
+#include <array>
+#include <compare>
+#include <cstddef>
+#include <cstdint>
+#include <format>
+#include <iterator>
+#include <limits>
+#include <optional>
+#include <ranges>
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 struct ColumnHeader {
   StringId title;

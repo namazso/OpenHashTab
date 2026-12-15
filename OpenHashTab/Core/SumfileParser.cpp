@@ -13,9 +13,9 @@
 //
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
-#include "SumfileParser.h"
+#include <WindowsSupport.h>
 
-#include <Windows.h>
+#include "SumfileParser.h"
 
 #include <HashAlgorithm.h>
 #include <SumFile.h>

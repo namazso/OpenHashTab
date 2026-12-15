@@ -14,8 +14,6 @@
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
-#include <Windows.h>
-
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -24,9 +22,6 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
-
-// Keep phnt out of this header: it won't compile if callers set _WIN32_WINNT older than the SDK.
-typedef _Return_type_success_(return >= 0) LONG NTSTATUS;
 
 // Native NT path and file wrappers, avoiding MAX_PATH limits and Win32 path mangling.
 namespace nt {

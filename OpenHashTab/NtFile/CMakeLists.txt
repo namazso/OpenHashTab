@@ -21,6 +21,6 @@ add_library(NtFile STATIC
 
 target_include_directories(NtFile PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
-target_link_libraries(NtFile PRIVATE phnt PUBLIC ntdll.lib)
+target_link_libraries(NtFile PRIVATE WindowsSupport PUBLIC ntdll.lib)
 
 add_subdirectory(Tests)

@@ -13,11 +13,19 @@
 //
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
+#include <WindowsSupport.h>
+
 #include "UpdateCheck.h"
 
 #include "Https.h"
 
 #include <Json.h>
+
+#include <charconv>
+#include <expected>
+#include <optional>
+#include <string_view>
+#include <system_error>
 
 // Parses a release tag like "v1.2.3" (ignoring any suffix after the patch number).
 static std::optional<Version> ParseVersion(std::string_view tag) {

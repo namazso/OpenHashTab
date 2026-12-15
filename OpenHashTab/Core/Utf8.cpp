@@ -13,9 +13,9 @@
 //
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
-#include "Utf8.h"
+#include <WindowsSupport.h>
 
-#include <Windows.h>
+#include "Utf8.h"
 
 std::wstring Utf8ToWide(std::string_view utf8) {
   const auto utf8_size = static_cast<int>(utf8.size());

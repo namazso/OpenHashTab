@@ -13,9 +13,20 @@
 //
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
+#include <WindowsSupport.h>
+
 #include "Localization.h"
 
 #include "Settings.h"
+
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <cwchar>
+#include <format>
+#include <iterator>
+#include <string>
+#include <vector>
 
 namespace {
   struct Locale {

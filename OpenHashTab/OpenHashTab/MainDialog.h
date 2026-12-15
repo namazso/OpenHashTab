@@ -14,6 +14,7 @@
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
+#include "Resource.h"
 #include "Settings.h"
 #include "Utilities.h"
 #include "VirusTotal.h"
@@ -21,6 +22,16 @@
 
 #include <Export.h>
 #include <FileList.h>
+#include <NtFile.h>
+
+#include <array>
+#include <cstdint>
+#include <future>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
 
 // Main hashing UI, hosted either as an Explorer property page or a standalone window.
 class MainDialog {

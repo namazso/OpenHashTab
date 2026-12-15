@@ -14,6 +14,9 @@
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
+#include <expected>
+#include <string>
+#include <string_view>
 
 struct HttpRequest {
   const wchar_t* user_agent;

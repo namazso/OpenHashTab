@@ -52,8 +52,6 @@ include(GoogleTest)
 # Defer test discovery to ctest time so cross-builds don't try to execute target binaries.
 set(CMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE PRE_TEST)
 
-target_compile_definitions(phnt INTERFACE PHNT_VERSION=PHNT_WINDOWS_7)
-
 set(WARNING_OPTIONS
         -Wall
         -Wpedantic
@@ -85,6 +83,8 @@ add_subdirectory(Localization)
 add_subdirectory(Version)
 
 add_subdirectory(Json)
+
+add_subdirectory(WindowsSupport)
 
 add_subdirectory(NtFile)
 

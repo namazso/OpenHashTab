@@ -16,6 +16,17 @@
 #pragma once
 #include "Utilities.h"
 
+#include <algorithm>
+#include <cassert>
+#include <cstddef>
+#include <cstdint>
+#include <future>
+#include <memory>
+#include <span>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
 namespace wnd {
   // Guard against stray private messages from other windows/shell extensions.
   static constexpr auto k_user_magic_wparam = (WPARAM)0x1c725fcfdcbf5843;

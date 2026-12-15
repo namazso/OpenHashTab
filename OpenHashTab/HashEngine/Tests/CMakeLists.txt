@@ -24,12 +24,12 @@ add_executable(HashEngineTests
         TestWorkers.cpp
         )
 
-target_link_libraries(HashEngineTests PRIVATE HashEngine phnt GTest::gtest)
+target_link_libraries(HashEngineTests PRIVATE HashEngine WindowsSupport GTest::gtest)
 
 # Separate DLL hosting an engine instance to test load/unload behavior.
 add_library(HashEngineTestModule MODULE Module.cpp)
 
-target_link_libraries(HashEngineTestModule PRIVATE HashEngine)
+target_link_libraries(HashEngineTestModule PRIVATE HashEngine WindowsSupport)
 
 add_dependencies(HashEngineTests HashEngineTestModule)
 

@@ -13,9 +13,14 @@
 //
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
+#include <WindowsSupport.h>
+
 #include "Settings.h"
 
 #include <Utf8.h>
+
+#include <cwchar>
+#include <string>
 
 static constexpr auto k_registry_path = L"Software\\OpenHashTab";
 

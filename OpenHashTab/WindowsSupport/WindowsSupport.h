@@ -15,68 +15,36 @@
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
 
-// Precompiled header. Keep Windows/NT include order intact to avoid macro conflicts.
+// The only route to the Windows SDK and native API. Source files include this first; headers
+// include neither this nor any SDK header and rely on their includer.
 
-#ifndef STRICT
 #define STRICT
-#endif
-
+#define UNICODE
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wreserved-macro-identifier"
+#define _UNICODE
+#pragma clang diagnostic pop
 #define NOMINMAX
-
-#include <WinSDKVer.h>
-
-// Windows 7
-#define _WIN32_WINNT 0x0601
-
-#include <SDKDDKVer.h>
+#define WIN32_LEAN_AND_MEAN
 
 #define ISOLATION_AWARE_ENABLED   1
 #define SIDEBYSIDE_COMMONCONTROLS 1
 
-#include <ntstatus.h>
+#define PHNT_VERSION PHNT_WINDOWS_7
 
-#define WIN32_NO_STATUS
+#include <phnt_windows.h>
 
-#include "Resource.h"
-
-// Windows
-#include <Windows.h>
-
-#include <winternl.h>
+#include <phnt.h>
 
 #include <windowsx.h>
 
 #include <CommCtrl.h>
+#include <commdlg.h>
 #include <oaidl.h>
 #include <ocidl.h>
+#include <shellapi.h>
 #include <Shlwapi.h>
-#include <shobjidl.h>
+#include <ShObjIdl.h>
 #include <winhttp.h>
 #include <WinUser.h>
-
-#include <NtFile.h>
-
-#include <algorithm>
-#include <array>
-#include <atomic>
-#include <cassert>
-#include <cctype>
-#include <charconv>
-#include <concepts>
-#include <cstdint>
-#include <deque>
-#include <expected>
-#include <format>
-#include <future>
-#include <iterator>
-#include <memory>
-#include <numeric>
-#include <optional>
-#include <ranges>
-#include <span>
-#include <string>
-#include <string_view>
-#include <unordered_map>
-#include <utility>
-#include <variant>
-#include <vector>
+#include <wrl/client.h>
