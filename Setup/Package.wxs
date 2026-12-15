@@ -132,164 +132,132 @@
             Level="1">
             <Component Id="FileTypes" Directory="INSTALLDIR">
                 <?define Description = "SFV File"?>
-                <?define ContentType = "application/x-sfv"?>
                 <?define Extensions = "sfv"?>
                 <?include FileType.wxi?>
 
                 <?define Description = "CRC32 Sum File"?>
-                <?define ContentType = "application/x-sfv"?>
                 <?define Extensions = "crc32"?>
                 <?include FileType.wxi?>
 
                 <?define Description = "MD4 Sum File"?>
-                <?define ContentType = "application/x-md4sum"?>
                 <?define Extensions = "md4;md4sum;md4sums"?>
                 <?include FileType.wxi?>
 
                 <?define Description = "MD5 Sum File"?>
-                <?define ContentType = "application/x-md5sum"?>
                 <?define Extensions = "md5;md5sum;md5sums"?>
                 <?include FileType.wxi?>
 
                 <?define Description = "RIPEMD160 Sum File"?>
-                <?define ContentType = "application/x-ripemd160sum"?>
                 <?define Extensions = "ripemd160;ripemd160sum"?>
                 <?include FileType.wxi?>
 
                 <?define Description = "SHA1 Sum File"?>
-                <?define ContentType = "application/x-sha1sum"?>
                 <?define Extensions = "sha1;sha1sum;sha1sums"?>
                 <?include FileType.wxi?>
 
                 <?define Description = "SHA224 Sum File"?>
-                <?define ContentType = "application/x-sha224sum"?>
                 <?define Extensions = "sha224;sha224sum;sha224sums"?>
                 <?include FileType.wxi?>
 
                 <?define Description = "SHA256 Sum File"?>
-                <?define ContentType = "application/x-sha256sum"?>
                 <?define Extensions = "sha256;sha256sum;sha256sums"?>
                 <?include FileType.wxi?>
 
                 <?define Description = "SHA384 Sum File"?>
-                <?define ContentType = "application/x-sha384sum"?>
                 <?define Extensions = "sha384;sha384sum;sha384sums"?>
                 <?include FileType.wxi?>
 
                 <?define Description = "SHA512 Sum File"?>
-                <?define ContentType = "application/x-sha512sum"?>
                 <?define Extensions = "sha512;sha512sum;sha512sums"?>
                 <?include FileType.wxi?>
 
                 <?define Description = "SHA3-512 Sum File"?>
-                <?define ContentType = "application/x-sha3sum"?>
                 <?define Extensions = "sha3;sha3sum;sha3sums;sha3-512"?>
                 <?include FileType.wxi?>
 
                 <?define Description = "SHA3-224 Sum File"?>
-                <?define ContentType = "application/x-sha3-224sum"?>
                 <?define Extensions = "sha3-224"?>
                 <?include FileType.wxi?>
 
                 <?define Description = "SHA3-256 Sum File"?>
-                <?define ContentType = "application/x-sha3-256sum"?>
                 <?define Extensions = "sha3-256"?>
                 <?include FileType.wxi?>
 
                 <?define Description = "SHA3-384 Sum File"?>
-                <?define ContentType = "application/x-sha3-384sum"?>
                 <?define Extensions = "sha3-384"?>
                 <?include FileType.wxi?>
 
                 <?define Description = "KangarooTwelve-264 Sum File"?>
-                <?define ContentType = "application/x-k12-264sum"?>
                 <?define Extensions = "k12-264"?>
                 <?include FileType.wxi?>
 
                 <?define Description = "BLAKE3 Sum File"?>
-                <?define ContentType = "application/x-blake3sum"?>
                 <?define Extensions = "blake3;blake3sum"?>
                 <?include FileType.wxi?>
 
                 <?define Description = "BLAKE2sp Sum File"?>
-                <?define ContentType = "application/x-blake2sp"?>
                 <?define Extensions = "blake2sp"?>
                 <?include FileType.wxi?>
 
                 <?define Description = "xxHash-32 Sum File"?>
-                <?define ContentType = "application/x-xxh32"?>
                 <?define Extensions = "xxh32"?>
                 <?include FileType.wxi?>
 
                 <?define Description = "xxHash-64 Sum File"?>
-                <?define ContentType = "application/x-xxh64"?>
                 <?define Extensions = "xxh64"?>
                 <?include FileType.wxi?>
 
                 <?define Description = "xxHash3 Sum File"?>
-                <?define ContentType = "application/x-xxh3sum"?>
                 <?define Extensions = "xxh3;xxh3sum;xxhash3sum;xxh3-64"?>
                 <?include FileType.wxi?>
 
                 <?define Description = "xxHash128 Sum File"?>
-                <?define ContentType = "application/x-xxh128sum"?>
                 <?define Extensions = "xxh128;xxh128sum;xxhash128sum;xxh3-128"?>
                 <?include FileType.wxi?>
 
                 <?define Description = "CRC64 Sum File"?>
-                <?define ContentType = "application/x-crc64sum"?>
                 <?define Extensions = "crc64"?>
                 <?include FileType.wxi?>
 
                 <?define Description = "KangarooTwelve-256 Sum File"?>
-                <?define ContentType = "application/x-k12-256sum"?>
                 <?define Extensions = "k12-256"?>
                 <?include FileType.wxi?>
 
                 <?define Description = "KangarooTwelve-512 Sum File"?>
-                <?define ContentType = "application/x-k12-512sum"?>
                 <?define Extensions = "k12-512"?>
                 <?include FileType.wxi?>
 
                 <?define Description = "BLAKE3-512 Sum File"?>
-                <?define ContentType = "application/x-blake3-512sum"?>
                 <?define Extensions = "blake3-512"?>
                 <?include FileType.wxi?>
 
                 <?define Description = "GOST 2012 (256) Sum File"?>
-                <?define ContentType = "application/x-gost12-256sum"?>
                 <?define Extensions = "gost12-256"?>
                 <?include FileType.wxi?>
 
                 <?define Description = "GOST 2012 (512) Sum File"?>
-                <?define ContentType = "application/x-gost12-512sum"?>
                 <?define Extensions = "gost12-512"?>
                 <?include FileType.wxi?>
 
                 <?define Description = "eD2k Sum File"?>
-                <?define ContentType = "application/x-ed2ksum"?>
                 <?define Extensions = "ed2k"?>
                 <?include FileType.wxi?>
 
                 <?define Description = "eD2k (Old) Sum File"?>
-                <?define ContentType = "application/x-ed2k-oldsum"?>
                 <?define Extensions = "ed2k-old"?>
                 <?include FileType.wxi?>
 
                 <?define Description = "QuickXorHash Sum File"?>
-                <?define ContentType = "application/x-quickxorhashsum"?>
                 <?define Extensions = "quickxorhash"?>
                 <?include FileType.wxi?>
 
                 <!-- corz checksum -->
                 <?define Description = "Checksum File"?>
-                <?define ContentType = "application/x-corz-checksum"?>
                 <?define Extensions = "hash"?>
                 <?include FileType.wxi?>
 
                 <!-- OpenHashTab native, for unknown hashes -->
                 <?define Description = "Checksum File"?>
-                <?define ContentType = "application/x-openhashtab"?>
                 <?define Extensions = "sums"?>
                 <?include FileType.wxi?>
             </Component>

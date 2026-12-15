@@ -4,20 +4,15 @@
         <RegistryValue Value="$(var.Description)" Type="string" />
         <RegistryValue Key="DefaultIcon" Value="&quot;[INSTALLDIR]StandaloneStub.exe&quot;,0"
             Type="string" />
-        <RegistryValue Key="shell\open" Value="Open" Type="string" />
         <RegistryValue Key="shell\open\command"
             Value="&quot;[INSTALLDIR]StandaloneStub.exe&quot; &quot;%1&quot;" Type="string" />
     </RegistryKey>
-    <RegistryKey Root="HKCR" Key=".$(var.Extension)">
-        <RegistryValue Value="OpenHashTab.$(var.Extension)" Type="string" />
-        <RegistryValue Name="Content Type" Value="$(var.ContentType)" Type="string" />
-        <RegistryValue Key="OpenWithProgids" Name="OpenHashTab.$(var.Extension)" Value=""
-            Type="string" />
-    </RegistryKey>
+    <!-- Leave the default handler alone since uninstall can't restore it. -->
+    <RegistryValue Root="HKCR" Key=".$(var.Extension)\OpenWithProgids"
+        Name="OpenHashTab.$(var.Extension)" Value="" Type="string" />
     <RegistryValue Root="HKCR" Key="Applications\StandaloneStub.exe\SupportedTypes"
         Name=".$(var.Extension)" Value="" Type="string" />
     <?endforeach?>
     <?undef Description?>
-    <?undef ContentType?>
     <?undef Extensions?>
 </Include>
