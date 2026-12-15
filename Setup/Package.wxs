@@ -133,9 +133,6 @@
             </Component>
             <?endif?>
 
-            <File Id="Benchmark.exe" Directory="INSTALLDIR"
-                Source="$(var.BuildDirectory)\Benchmark.exe" />
-
             <Component Id="StandaloneStub" Directory="INSTALLDIR">
                 <File Id="StandaloneStub.exe" Source="$(var.BuildDirectory)\StandaloneStub.exe" />
 
