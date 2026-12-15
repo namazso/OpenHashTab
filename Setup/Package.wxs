@@ -302,20 +302,5 @@
                     Key="AllFilesystemObjects\shellex\ContextMenuHandlers\$(var.CLSID)" />
             </Component>
         </Feature>
-
-        <Feature Id="Pdb" Title="Debug symbols" AllowAdvertise="no"
-            Description="Files for troubleshooting crashes. Most users don't need these."
-            Level="2">
-            <File Id="OpenHashTab32.pdb" Directory="INSTALLDIR32" Bitness="always32"
-                Source="$(var.BuildDirectory32)\OpenHashTab32.pdb" />
-            <?if $(sys.BUILDARCH) != x86?>
-            <File Id="OpenHashTab64.pdb" Directory="INSTALLDIR"
-                Source="$(var.BuildDirectory)\OpenHashTab64.pdb" />
-            <?endif?>
-            <File Id="Benchmark.pdb" Directory="INSTALLDIR"
-                Source="$(var.BuildDirectory)\Benchmark.pdb" />
-            <File Id="StandaloneStub.pdb" Directory="INSTALLDIR"
-                Source="$(var.BuildDirectory)\StandaloneStub.pdb" />
-        </Feature>
     </Package>
 </Wix>
