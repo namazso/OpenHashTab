@@ -115,6 +115,22 @@
             <Directory Id="INSTALLDIR32" Name="$(var.ProductName)" />
         </StandardDirectory>
 
+        <!-- Reuse the previous install folders on upgrade -->
+        <Property Id="PREVIOUS_INSTALLDIR">
+            <RegistrySearch Id="PreviousInstallDirSearch" Root="$(var.MyHKMU)"
+                Key="Software\Classes\CLSID\$(var.CLSID)\InprocServer32" Type="file" />
+        </Property>
+        <Property Id="PREVIOUS_INSTALLDIR32">
+            <RegistrySearch Id="PreviousInstallDir32Search" Root="$(var.MyHKMU)"
+                Key="Software\Classes\CLSID\$(var.CLSID)\InprocServer32" Type="file"
+                Bitness="always32" />
+        </Property>
+        <!-- Don't override paths passed on the command line -->
+        <SetProperty Id="INSTALLDIR" Value="[PREVIOUS_INSTALLDIR]" After="AppSearch"
+            Sequence="both" Condition="PREVIOUS_INSTALLDIR AND NOT INSTALLDIR" />
+        <SetProperty Id="INSTALLDIR32" Value="[PREVIOUS_INSTALLDIR32]" After="AppSearch"
+            Sequence="both" Condition="PREVIOUS_INSTALLDIR32 AND NOT INSTALLDIR32" />
+
         <Feature Id="ShExt" AllowAbsent="no" AllowAdvertise="no" Title="$(var.ProductName)"
             Description="Core files needed by all other features."
             Level="1">
