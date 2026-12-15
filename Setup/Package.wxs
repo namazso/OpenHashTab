@@ -146,6 +146,15 @@
             </Component>
             <?endif?>
 
+            <?if $(var.InstallerScope) = "perUser"?>
+            <!-- HKCU shares this key between 32-bit and 64-bit, so one entry is enough -->
+            <Component Id="Approved" Directory="INSTALLDIR">
+                <RegistryValue Root="HKCU"
+                    Key="Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Approved"
+                    Name="$(var.CLSID)" Value="$(var.ProductName)" Type="string" />
+            </Component>
+            <?endif?>
+
             <Component Id="StandaloneStub" Directory="INSTALLDIR">
                 <File Id="OpenHashTab.exe" Source="$(var.BuildDirectory)\OpenHashTab.exe" />
 
