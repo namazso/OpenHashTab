@@ -6,12 +6,16 @@
 <?if $(sys.BUILDARCH) = x86?>
     <?define ExpectedNativeMachine = "332"?>
     <?define NativeSystemFolder = "SystemFolder"?>
+    <!-- The EXE imports the 32-bit DLL, so keep them in the same folder -->
+    <?define InstallDir32 = "INSTALLDIR"?>
 <?elseif $(sys.BUILDARCH) = x64?>
     <?define ExpectedNativeMachine = "34404"?>
     <?define NativeSystemFolder = "System64Folder"?>
+    <?define InstallDir32 = "INSTALLDIR32"?>
 <?else?>
     <?define ExpectedNativeMachine = "43620"?>
     <?define NativeSystemFolder = "System64Folder"?>
+    <?define InstallDir32 = "INSTALLDIR32"?>
 <?endif?>
 
 <?if $(var.InstallerScope) = "perMachine"?>
@@ -111,30 +115,34 @@
         <StandardDirectory Id="ProgramFiles6432Folder">
             <Directory Id="INSTALLDIR" Name="$(var.ProductName)" />
         </StandardDirectory>
+        <?if $(sys.BUILDARCH) != x86?>
         <StandardDirectory Id="ProgramFilesFolder">
             <Directory Id="INSTALLDIR32" Name="$(var.ProductName)" />
         </StandardDirectory>
+        <?endif?>
 
         <!-- Reuse the previous install folders on upgrade -->
         <Property Id="PREVIOUS_INSTALLDIR">
             <RegistrySearch Id="PreviousInstallDirSearch" Root="$(var.MyHKMU)"
                 Key="Software\Classes\CLSID\$(var.CLSID)\InprocServer32" Type="file" />
         </Property>
+        <!-- Don't override paths passed on the command line -->
+        <SetProperty Id="INSTALLDIR" Value="[PREVIOUS_INSTALLDIR]" After="AppSearch"
+            Sequence="both" Condition="PREVIOUS_INSTALLDIR AND NOT INSTALLDIR" />
+        <?if $(sys.BUILDARCH) != x86?>
         <Property Id="PREVIOUS_INSTALLDIR32">
             <RegistrySearch Id="PreviousInstallDir32Search" Root="$(var.MyHKMU)"
                 Key="Software\Classes\CLSID\$(var.CLSID)\InprocServer32" Type="file"
                 Bitness="always32" />
         </Property>
-        <!-- Don't override paths passed on the command line -->
-        <SetProperty Id="INSTALLDIR" Value="[PREVIOUS_INSTALLDIR]" After="AppSearch"
-            Sequence="both" Condition="PREVIOUS_INSTALLDIR AND NOT INSTALLDIR" />
         <SetProperty Id="INSTALLDIR32" Value="[PREVIOUS_INSTALLDIR32]" After="AppSearch"
             Sequence="both" Condition="PREVIOUS_INSTALLDIR32 AND NOT INSTALLDIR32" />
+        <?endif?>
 
         <Feature Id="ShExt" AllowAbsent="no" AllowAdvertise="no" Title="$(var.ProductName)"
             Description="Core files needed by all other features."
             Level="1">
-            <Component Id="ShExt32" Directory="INSTALLDIR32" Bitness="always32">
+            <Component Id="ShExt32" Directory="$(var.InstallDir32)" Bitness="always32">
                 <File Id="OpenHashTab32.dll" Source="$(var.BuildDirectory32)\OpenHashTab32.dll">
                     <Class Id="$(var.CLSID)" Context="InprocServer32"
                         Description="$(var.ProductName)"
