@@ -77,6 +77,24 @@ namespace {
     return common;
   }
 
+  // Picks the hashes from a sidecar sumfile that apply to the file.
+  std::vector<ExpectedHash> SidecarHashes(FileSumList sums, std::wstring_view file) {
+    // Compare basenames only; sidecars often carry paths from where they were created.
+    const auto names_file = [&](const FileSum& sum) {
+      const std::wstring_view name{sum.name};
+      const auto last = name.substr(name.find_last_of(L"\\/") + 1);
+      return CompareStringOrdinal(last.data(), static_cast<int>(last.size()), file.data(), static_cast<int>(file.size()), TRUE) == CSTR_EQUAL;
+    };
+    // If nothing matches the filename (e.g. it was renamed), keep all hashes.
+    const auto named = std::ranges::any_of(sums, names_file);
+
+    std::vector<ExpectedHash> hashes;
+    for (auto& sum : sums)
+      if (!named || sum.name.empty() || names_file(sum))
+        hashes.push_back(std::move(sum.expected));
+    return hashes;
+  }
+
   DWORD ErrorOf(NTSTATUS status) {
     // Still-pending files when the session closes count as cancelled.
     if (status == STATUS_CANCELLED || status == STATUS_PENDING)
@@ -249,9 +267,8 @@ void FileList::OnFinished(engine::FileFinished& event) {
   const auto submitted = _submitted.find(event.item);
   if (submitted == _submitted.end() || submitted->second.kind != Submitted::Kind::Sumfile || !event.content)
     return;
-  auto& file = _entries[submitted->second.file].file;
-  for (auto& sum : ParseSumfile(*event.content, true))
-    file.expected.push_back(std::move(sum.expected));
+  auto& entry = _entries[submitted->second.file];
+  std::ranges::move(SidecarHashes(ParseSumfile(*event.content, true), entry.path.Name()), std::back_inserter(entry.file.expected));
 }
 
 void FileList::OnFailed(engine::PathFailed& event) {

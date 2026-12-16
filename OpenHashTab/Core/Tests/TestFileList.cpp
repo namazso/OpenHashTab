@@ -404,6 +404,31 @@ namespace {
     EXPECT_TRUE(IsHashed(files, L"Dir\\a.txt.sha256", Sha256Of("content") + "  a.txt\n")) << "next to files of a directory: sumfiles are files too";
   }
 
+  TEST(FileList, SumfileNextToFileNames) {
+    const Tree tree;
+    tree.File(L"Dir\\a.txt");
+    tree.File(L"Dir\\b.txt", "other");
+    const FileListOptions look{.look_for_sumfiles = true, .hash_sumfile_too = false, .sumfile_algorithm_only = false};
+    const auto right = Sha256Of("content");
+
+    const auto check = [&](const char* what, const std::string& sums, size_t expected, const Verification& verification) {
+      tree.File(L"Dir\\a.txt.sha256", sums);
+      auto list = ListFiles({tree.Path(L"Dir\\a.txt")}, look, Sha256());
+      auto files = ByName(*list);
+      EXPECT_TRUE(Expected(files, L"a.txt") == expected && Verified(files, L"a.txt") == verification) << "single file: " << what;
+      list = ListFiles({tree.Path(L"Dir")}, look, Sha256());
+      files = ByName(*list);
+      EXPECT_TRUE(Expected(files, L"Dir\\a.txt") == expected && Verified(files, L"Dir\\a.txt") == verification) << "directory: " << what;
+      EXPECT_EQ(Expected(files, L"Dir\\b.txt"), 0) << "directory (other file): " << what;
+    };
+
+    check("ignores other files", Digest('1') + "  a.txt\n" + right + "  b.txt\n", 1, k_mismatched);
+    check("matches filename case-insensitively", Digest('1') + "  a.txt\n" + right + "  A.TXT\n" + Digest('2') + "  b.txt\n", 2, k_matched_sha256);
+    check("keeps unnamed hashes", Digest('1') + "  a.txt\n" + right + "  -\n" + Digest('2') + "  b.txt\n", 2, k_matched_sha256);
+    check("matches basename only", right + "  /home/build/out/a.txt\n" + Digest('1') + "  /home/build/out/b.txt\n", 1, k_matched_sha256);
+    check("falls back to all hashes when none match", right + "  renamed.txt\n" + Digest('1') + "  b.txt\n", 2, k_matched_sha256);
+  }
+
   TEST(FileList, Links) {
     const Tree tree;
     tree.File(L"Dir\\a.txt");
