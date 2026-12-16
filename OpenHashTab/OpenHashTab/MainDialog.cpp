@@ -1047,6 +1047,9 @@ void MainDialog::OnSettingsClicked() {
     reinterpret_cast<LPARAM>(&_settings)
   );
 
+  // Re-check the input in case strict matching changed.
+  OnHashEditChanged();
+
   // Repaint to pick up any display or color setting changes.
   InvalidateRect(_hwnd_LIST_HASH, nullptr, FALSE);
   InvalidateRect(_hwnd_EDIT_HASH, nullptr, TRUE);
