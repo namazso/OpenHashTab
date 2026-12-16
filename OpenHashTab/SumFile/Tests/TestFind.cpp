@@ -39,6 +39,7 @@ namespace {
     Find("lines", k_md5 + "  a.txt\r\n" + k_sha1 + "  b.txt\r\n", k_md5, k_sha1);
     Find("next to what is not ASCII", "\xE6\x96\x87" + k_md5 + "\xC3\xA9", k_md5);
     Find("before words that begin with hex digits", k_md5 + " data can be added, " + k_sha1 + " each", k_md5, k_sha1);
+    Find("algorithm prefix", "XXH3_9555e8555c62dcfd *a.txt md5_" + k_md5 + " SHA3_256_" + Upper(k_sha3_256), "9555e8555c62dcfd", k_md5, k_sha3_256);
 
     Find("nothing", "");
     Find("no digest", "hello world, the cafe is a decade old");
@@ -47,6 +48,9 @@ namespace {
     Find("odd number of digits", k_md5 + "0");
     Find("both cases", "E3b0C44298fc1c14");
     Find("in a longer word", "x" + k_md5 + " " + k_md5 + "y " + k_md5 + "_ _" + k_md5 + " 0x" + k_md5);
+    Find("unknown algorithm prefix", "name_" + k_md5 + " XXH3x_9555e8555c62dcfd");
+    Find("algorithm prefix with wrong size", "XXH3_" + k_md5 + " md5_" + k_sha1);
+    Find("algorithm prefix in a longer word", "XXH3_9555e8555c62dcfd_ xXXH3_9555e8555c62dcfd XXH3_9555e8555c62dcfdx");
   }
 
   TEST(Find, Groups) {

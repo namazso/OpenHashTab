@@ -13,7 +13,9 @@
 //
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
-#include "Text.h"
+#include "Digest.h"
+
+#include <algorithm>
 
 using namespace sumfile;
 using namespace sumfile::detail;
@@ -42,6 +44,21 @@ namespace {
     }
     word.hex = word.hex && (word.end - begin) % 2 == 0 && !(word.lower && word.upper);
     return word;
+  }
+
+  // Skips an algorithm prefix (e.g. "XXH3_") if followed by a matching digest; returns word.begin otherwise.
+  Pos SkipAlgorithm(const Text& text, Range word) {
+    // Same prefix cap as DecodeToken.
+    const auto limit = word.begin + std::min(word.Size(), 20uz);
+    for (auto i = word.begin; i < limit; ++i) {
+      if (text[i] != '_')
+        continue;
+      const auto algorithm = FindAlgorithm(text, {word.begin, i});
+      Digest digest;
+      if (algorithm != Algorithm::Unknown && DecodeHex(text, {i + 1, word.end}, digest) && Fits(algorithm, digest))
+        return i + 1;
+    }
+    return word.begin;
   }
 
   // Skips a group separator (spaces, or ':'/'-' for single-byte groups); returns i if none.
@@ -83,7 +100,9 @@ void sumfile::FindDigests(std::span<const uint8_t> data, Encoding encoding, Dige
     }
     const auto first = ReadWord(text, i);
     if (!first.hex) {
-      i = first.end;
+      // '_' is a word char, so retry after any algorithm prefix (e.g. "XXH3_<hex>").
+      const auto digest = SkipAlgorithm(text, {i, first.end});
+      i = digest != i ? digest : first.end;
       continue;
     }
 
