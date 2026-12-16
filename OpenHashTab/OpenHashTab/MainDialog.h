@@ -148,6 +148,9 @@ class MainDialog {
 
   // nullopt until hashing finishes.
   std::optional<ExportFormat> GetSelectedExportFormat() const;
+  // nullopt if no file has a digest for the selected format.
+  std::optional<ExportFormat> GetExportableFormat() const;
+  void UpdateExportButtons();
   std::string GetSumfileAsString(const ExportFormat& format, bool for_clipboard);
   // Default filename stem for exported sumfiles.
   std::wstring ExportBaseName() const;

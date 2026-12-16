@@ -52,13 +52,29 @@ namespace {
     );
   }
 
-  std::vector<const FileList::File*> HashedByName(std::span<const FileList::File> files) {
-    auto hashed = files
-                  | std::views::filter([](const FileList::File& file) { return file.error == ERROR_SUCCESS; })
-                  | std::views::transform([](const FileList::File& file) { return &file; })
-                  | std::ranges::to<std::vector>();
-    std::ranges::sort(hashed, {}, [](const FileList::File* file) -> const std::wstring& { return file->name; });
-    return hashed;
+  bool IsExported(const ExportFormat& format, const FileList::File& file) {
+    if (file.error != ERROR_SUCCESS)
+      return false;
+    switch (format.kind) {
+    case ExportFormat::Kind::Sums:
+      return !file.digests[format.algorithm].empty();
+    case ExportFormat::Kind::DotHash:
+      return std::ranges::any_of(HashAlgorithm::All(), [&](const HashAlgorithm& algorithm) { return !file.digests[algorithm.id].empty(); });
+    case ExportFormat::Kind::Sfv:
+      return !file.digests[HashAlgorithm::Crc32].empty();
+    }
+    return false;
+  }
+
+  using Exported = std::vector<const FileList::File*>;
+
+  Exported ExportedByName(const ExportFormat& format, std::span<const FileList::File> files) {
+    auto exported = files
+                    | std::views::filter([&](const FileList::File& file) { return IsExported(format, file); })
+                    | std::views::transform([](const FileList::File& file) { return &file; })
+                    | std::ranges::to<std::vector>();
+    std::ranges::sort(exported, {}, [](const FileList::File* file) -> const std::wstring& { return file->name; });
+    return exported;
   }
 
   std::string NameOf(const FileList::File& file, bool forward_slashes) {
@@ -93,13 +109,13 @@ namespace {
     return line;
   }
 
-  std::string ExportSfv(const ExportOptions& options, std::span<const FileList::File> files) {
+  std::string ExportSfv(const ExportOptions& options, const Exported& files) {
     const std::string_view line_end = options.lf ? "\n" : "\r\n";
     std::string out;
     if (options.banner)
       out = Banner(options, ';', line_end);
 
-    for (const auto file : HashedByName(files)) {
+    for (const auto file : files) {
       const auto hash = HashBytesToString<char>(file->digests[HashAlgorithm::Crc32], options.uppercase);
       std::format_to(std::back_inserter(out), "{} {}{}", NameOf(*file, options.forward_slashes), hash, line_end);
     }
@@ -108,7 +124,7 @@ namespace {
   }
 
   // Handles both Kind::Sums and Kind::DotHash.
-  std::string ExportSums(const ExportFormat& format, const ExportOptions& options, std::span<const FileList::File> files) {
+  std::string ExportSums(const ExportFormat& format, const ExportOptions& options, const Exported& files) {
     const auto dot_hash = format.kind == ExportFormat::Kind::DotHash;
     // corz .hash files always use CRLF.
     const std::string_view line_end = dot_hash || !options.lf ? "\r\n" : "\n";
@@ -127,7 +143,7 @@ namespace {
                                      | std::views::transform([](char c) { return static_cast<char>(std::tolower(static_cast<unsigned char>(c))); })
                                      | std::ranges::to<std::string>();
 
-    for (const auto file : HashedByName(files)) {
+    for (const auto file : files) {
       const auto filename_original = NameOf(*file, false);
       const auto filename = NameOf(*file, style.forward_slashes);
       const auto write_hash = [&](HashAlgorithm::Id id) {
@@ -183,8 +199,13 @@ std::vector<ExportFormat> GetExportFormats(const HashAlgorithm::Selection& algor
   return formats;
 }
 
+bool CanExport(const ExportFormat& format, std::span<const FileList::File> files) {
+  return std::ranges::any_of(files, [&](const FileList::File& file) { return IsExported(format, file); });
+}
+
 std::string Export(const ExportFormat& format, const ExportOptions& options, std::span<const FileList::File> files) {
-  return format.kind == ExportFormat::Kind::Sfv ? ExportSfv(options, files) : ExportSums(format, options, files);
+  const auto exported = ExportedByName(format, files);
+  return format.kind == ExportFormat::Kind::Sfv ? ExportSfv(options, exported) : ExportSums(format, options, exported);
 }
 
 std::string ExportLine(const ExportOptions& options, const FileList::File& file, HashAlgorithm::Id algorithm) {

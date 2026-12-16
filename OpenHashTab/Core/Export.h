@@ -61,7 +61,10 @@ struct ExportFormat {
 // Returns available export formats for the given algorithms, in display order.
 [[nodiscard]] std::vector<ExportFormat> GetExportFormats(const HashAlgorithm::Selection& algorithms);
 
-// Formats all hashed files sorted by name.
+// True if at least one file has a digest for this format.
+[[nodiscard]] bool CanExport(const ExportFormat& format, std::span<const FileList::File> files);
+
+// Formats files that have a digest for this format, sorted by name.
 [[nodiscard]] std::string Export(const ExportFormat& format, const ExportOptions& options, std::span<const FileList::File> files);
 
 // Formats a single sumfile line (no trailing newline).

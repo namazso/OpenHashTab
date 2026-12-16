@@ -163,6 +163,26 @@ namespace {
     EXPECT_EQ(GetExportFormats(all).size(), HashAlgorithm::k_count + 2) << "one for each algorithm, and two more";
   }
 
+  TEST(Export, Anything) {
+    const auto md5 = Sums(HashAlgorithm::Md5);
+    const auto sha1 = Sums(HashAlgorithm::Sha1);
+    EXPECT_TRUE(CanExport(md5, k_files) && CanExport(k_dot_hash, k_files) && CanExport(k_sfv, k_files)) << "files with matching digests";
+    EXPECT_FALSE(CanExport(md5, {})) << "no files";
+    EXPECT_FALSE(CanExport(md5, {&k_files[1], 1}) || CanExport(k_dot_hash, {&k_files[1], 1})) << "only failed files";
+    EXPECT_FALSE(CanExport(sha1, k_files)) << "no file has a SHA-1 digest";
+    EXPECT_EQ(Export(sha1, {}, k_files), "") << "nothing to export";
+
+    FileList::File file;
+    file.name = L"a.txt";
+    EXPECT_FALSE(CanExport(k_dot_hash, {&file, 1})) << "file has no digests";
+    file.digests = Digests({
+      {HashAlgorithm::Md5, 0x3C}
+    });
+    EXPECT_TRUE(CanExport(k_dot_hash, {&file, 1})) << "corz .hash accepts any algorithm";
+    EXPECT_FALSE(CanExport(k_sfv, {&file, 1})) << "SFV requires CRC32";
+    EXPECT_EQ(Export(k_sfv, {}, {&file, 1}), "") << "nothing to export";
+  }
+
   TEST(Export, Line) {
     const auto& file = k_files[2];
     EXPECT_EQ(ExportLine({}, file, HashAlgorithm::Md5), k_md5 + " *Dir\\c.txt") << "what the sumfile has, without the end of the line";

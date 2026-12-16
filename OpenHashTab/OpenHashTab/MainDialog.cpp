@@ -448,6 +448,19 @@ std::optional<ExportFormat> MainDialog::GetSelectedExportFormat() const {
   return _export_formats[static_cast<size_t>(selected)];
 }
 
+std::optional<ExportFormat> MainDialog::GetExportableFormat() const {
+  auto format = GetSelectedExportFormat();
+  if (format && !CanExport(*format, _files.GetFiles()))
+    format.reset();
+  return format;
+}
+
+void MainDialog::UpdateExportButtons() {
+  const auto can_export = GetExportableFormat().has_value();
+  Button_Enable(_hwnd_BUTTON_EXPORT, can_export && !_export_status.valid());
+  Button_Enable(_hwnd_BUTTON_CLIPBOARD, can_export);
+}
+
 std::string MainDialog::GetSumfileAsString(const ExportFormat& format, bool for_clipboard) {
   return Export(format, GetExportOptions(_settings, for_clipboard), _files.GetFiles());
 }
@@ -699,8 +712,7 @@ void MainDialog::AllFilesFinished() {
 
   // Keep controls disabled until hashing completes to avoid mid-run algorithm changes.
   Button_Enable(_hwnd_BUTTON_SETTINGS, true);
-  Button_Enable(_hwnd_BUTTON_EXPORT, true);
-  Button_Enable(_hwnd_BUTTON_CLIPBOARD, true);
+  UpdateExportButtons();
 
   const auto is_hashed = [](const FileList::File& file) { return file.error == ERROR_SUCCESS; };
   if (std::ranges::any_of(_files.GetFiles(), is_hashed) && !IsVirusTotalDisabledByPolicy())
@@ -792,11 +804,11 @@ INT_PTR MainDialog::OnHashListNotify(LPARAM lparam) {
 void MainDialog::OnExportFormatSelected() {
   if (const auto format = GetSelectedExportFormat())
     _settings.export_format.Set(Utf8ToWide(format->GetName()));
+  UpdateExportButtons();
 }
 
 void MainDialog::OnExportClicked() {
-  const auto format = GetSelectedExportFormat();
-  if (format && !_files.GetFiles().empty()) {
+  if (const auto format = GetExportableFormat()) {
     const auto extension = Utf8ToWide(format->GetExtension());
     // Empty if the files share no common root.
     const auto& directory = _files.GetBase();
@@ -808,7 +820,6 @@ void MainDialog::OnExportClicked() {
                                 : utl::SaveDialog(_hwnd, directory, name.c_str());
     if (!sumfile_path.IsEmpty()) {
       // Write off the UI thread in case the destination is slow (e.g. a network share).
-      Button_Enable(_hwnd_BUTTON_EXPORT, false);
       _export_status = wnd::RunInBackground(
         _hwnd,
         wnd::WM_APP_EXPORT_FINISHED,
@@ -816,6 +827,7 @@ void MainDialog::OnExportClicked() {
           return nt::WriteFile(path, std::as_bytes(std::span{content}));
         }
       );
+      UpdateExportButtons();
     }
   }
 }
@@ -824,8 +836,9 @@ void MainDialog::OnExportFinished() {
   if (!_export_status.valid())
     return;
 
-  Button_Enable(_hwnd_BUTTON_EXPORT, true);
-  if (const auto status = _export_status.get(); !NT_SUCCESS(status))
+  const auto status = _export_status.get();
+  UpdateExportButtons();
+  if (!NT_SUCCESS(status))
     utl::ErrorMessageBox(_hwnd, IDS_SAVE_FAILED, RtlNtStatusToDosError(status));
   if (_closing)
     DestroyWindow(_hwnd);
@@ -1019,8 +1032,7 @@ INT_PTR MainDialog::OnEditColor(HDC dc) {
 }
 
 void MainDialog::OnClipboardClicked() {
-  const auto format = GetSelectedExportFormat();
-  if (format && !_files.GetFiles().empty())
+  if (const auto format = GetExportableFormat())
     CopyToClipboard(Utf8ToWide(GetSumfileAsString(*format, true)));
 }
 
