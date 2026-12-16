@@ -222,7 +222,7 @@ void FileList::OnDiscovered(engine::FileDiscovered& event) {
   _items.emplace(event.item, Found{index, event.size});
 
   // Don't load sidecar sumfiles for paths listed inside another sumfile.
-  if (_options.look_for_sumfiles && submitted.kind == Submitted::Kind::Input)
+  if (submitted.kind == Submitted::Kind::Input)
     LookForSumfiles(index, event.path, !itself);
 }
 
@@ -246,8 +246,7 @@ void FileList::OnFinished(engine::FileFinished& event) {
     entry.file.creation_time = ToFileTime(discovered.creation_time);
     entry.file.digests = std::move(event.digests);
     entry.status = event.status;
-    if (_options.look_for_sumfiles && !_cancelled)
-      LookForSumfiles(index, discovered.path, false);
+    LookForSumfiles(index, discovered.path, false);
     return;
   }
 
@@ -359,6 +358,9 @@ bool FileList::TakeAsSumfile(const nt::Path& path, std::span<const uint8_t> cont
 
 // Looks for sidecar sumfiles (<filename>.<ext>) beside a file.
 void FileList::LookForSumfiles(size_t index, const nt::Path& path, bool found_in_directory) {
+  if (!_options.look_for_sumfiles || _cancelled)
+    return;
+
   const auto look_at = [&](const nt::Path& sumfile, size_t of) {
     const auto algorithm = SumfileByExtension(sumfile.Name()).value_or(Sumfile{}).algorithm;
     Submit(

@@ -545,6 +545,31 @@ namespace {
       EXPECT_TRUE(cancelled != 0 && hashed < 40) << "cancelled: before all were hashed";
     }
     {
+      tree.File(L"Dir\\a.txt");
+      tree.File(L"Dir\\a.txt.sha256", Sha256Of("content") + "\n");
+      tree.File(L"Dir\\b.txt");
+      tree.File(L"Dir\\b.txt.sha256", Sha256Of("content") + "\n");
+
+      // Cancel after events arrive, before Process() handles them.
+      const auto event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+      const std::vector paths{tree.Path(L"Dir\\a.txt"), tree.Path(L"Dir\\b.txt")};
+      FileList list{
+        paths,
+        {.look_for_sumfiles = true, .hash_sumfile_too = false, .sumfile_algorithm_only = false},
+        Sha256(),
+        engine::Session{event}
+      };
+      WaitForSingleObject(event, 60000);
+      list.Cancel();
+      while (!list.Process())
+        if (WaitForSingleObject(event, 60000) != WAIT_OBJECT_0)
+          break;
+      EXPECT_TRUE(list.IsFinished() && list.GetFiles().size() == 2) << "cancelled before sumfiles: finished";
+      for (const auto& file : list.GetFiles())
+        EXPECT_TRUE(file.expected.empty()) << "cancelled before sumfiles: no sumfiles loaded";
+      CloseHandle(event);
+    }
+    {
       const auto event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
       const std::vector paths{tree.Path(L"Dir")};
       FileList list{paths, {}, Sha256(), engine::Session{event}};
