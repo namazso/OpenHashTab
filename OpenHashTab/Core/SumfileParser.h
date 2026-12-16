@@ -16,7 +16,10 @@
 #pragma once
 #include "Verify.h"
 
+#include <HashAlgorithm.h>
+
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -31,4 +34,5 @@ using FileSumList = std::vector<FileSum>;
 
 // Parses checksum file bytes into entries; returns empty if the file is not a valid sumfile.
 // Lenient mode (for known sumfile extensions) skips unrecognized lines instead of failing.
-FileSumList ParseSumfile(std::span<const uint8_t> data, bool lenient);
+// Untagged hashes with untagged's digest size are attributed to it.
+FileSumList ParseSumfile(std::span<const uint8_t> data, bool lenient, std::optional<HashAlgorithm::Id> untagged);

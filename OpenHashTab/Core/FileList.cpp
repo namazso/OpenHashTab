@@ -268,7 +268,8 @@ void FileList::OnFinished(engine::FileFinished& event) {
   if (submitted == _submitted.end() || submitted->second.kind != Submitted::Kind::Sumfile || !event.content)
     return;
   auto& entry = _entries[submitted->second.file];
-  std::ranges::move(SidecarHashes(ParseSumfile(*event.content, true), entry.path.Name()), std::back_inserter(entry.file.expected));
+  auto sums = ParseSumfile(*event.content, true, submitted->second.algorithm);
+  std::ranges::move(SidecarHashes(std::move(sums), entry.path.Name()), std::back_inserter(entry.file.expected));
 }
 
 void FileList::OnFailed(engine::PathFailed& event) {
@@ -291,14 +292,15 @@ void FileList::OnFailed(engine::PathFailed& event) {
 // Parses a single input as a sumfile and queues its listed files. Returns false if it isn't one.
 bool FileList::TakeAsSumfile(const nt::Path& path, std::span<const uint8_t> content) {
   const auto by_extension = SumfileByExtension(path.Name());
+  const auto sumfile = by_extension.value_or(Sumfile{});
   // Known sumfile extensions allow non-hash lines; other files must parse strictly.
-  auto sums = ParseSumfile(content, by_extension.has_value());
+  auto sums = ParseSumfile(content, by_extension.has_value(), sumfile.algorithm);
 
   // Require filenames when opening a sumfile directly.
   const auto has_name = [](const FileSum& sum) { return !sum.name.empty(); };
   if (std::ranges::none_of(sums, has_name))
     return false;
-  _sumfile = by_extension.value_or(Sumfile{});
+  _sumfile = sumfile;
 
   // Auto-enable algorithms needed by the sumfile (explicit algorithm, or all matching digest sizes).
   HashAlgorithm::Selection named{};
@@ -315,8 +317,6 @@ bool FileList::TakeAsSumfile(const nt::Path& path, std::span<const uint8_t> cont
     if (_options.sumfile_algorithm_only)
       _algorithms.fill(false);
     _algorithms[*algorithm] = true;
-    // Attribute unnamed hashes of this digest size to the sumfile's algorithm.
-    sizes.Remove(HashAlgorithm::All()[*algorithm].digest_size);
   }
   for (const auto& algorithm : HashAlgorithm::All())
     if (named[algorithm.id])
@@ -351,19 +351,20 @@ bool FileList::TakeAsSumfile(const nt::Path& path, std::span<const uint8_t> cont
 
   const engine::Request request{.algorithms = _algorithms, .content_limit = 0};
   for (auto& [target, expected] : listed)
-    Submit(target, request, {.kind = Submitted::Kind::Listed, .located = false, .expected = std::move(expected), .file = 0});
+    Submit(target, request, {.kind = Submitted::Kind::Listed, .located = false, .expected = std::move(expected), .file = 0, .algorithm = {}});
   if (_options.hash_sumfile_too)
-    Submit(path, request, {.kind = Submitted::Kind::Listed, .located = false, .expected = {}, .file = 0});
+    Submit(path, request, {.kind = Submitted::Kind::Listed, .located = false, .expected = {}, .file = 0, .algorithm = {}});
   return true;
 }
 
 // Looks for sidecar sumfiles (<filename>.<ext>) beside a file.
 void FileList::LookForSumfiles(size_t index, const nt::Path& path, bool found_in_directory) {
   const auto look_at = [&](const nt::Path& sumfile, size_t of) {
+    const auto algorithm = SumfileByExtension(sumfile.Name()).value_or(Sumfile{}).algorithm;
     Submit(
       sumfile,
       {.algorithms = {}, .content_limit = k_max_sumfile_size},
-      {.kind = Submitted::Kind::Sumfile, .located = false, .expected = {}, .file = of}
+      {.kind = Submitted::Kind::Sumfile, .located = false, .expected = {}, .file = of, .algorithm = algorithm}
     );
   };
   const auto is_extension = [&](std::wstring_view extension) {

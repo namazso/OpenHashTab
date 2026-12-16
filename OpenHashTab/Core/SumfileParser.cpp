@@ -82,7 +82,7 @@ namespace {
   }
 } // namespace
 
-FileSumList ParseSumfile(std::span<const uint8_t> data, bool lenient) {
+FileSumList ParseSumfile(std::span<const uint8_t> data, bool lenient, std::optional<HashAlgorithm::Id> untagged) {
   FileSumList output;
   // Raw byte filenames for non-UTF-16 files; encoding is decided after scanning all entries.
   std::vector<std::string> names;
@@ -98,6 +98,8 @@ FileSumList ParseSumfile(std::span<const uint8_t> data, bool lenient) {
     }
 
     const auto hash = entry.digest.View();
+    if (!algorithm && untagged && HashAlgorithm::All()[*untagged].digest_size == hash.size())
+      algorithm = untagged;
     auto& sum = output.emplace_back();
     sum.expected.hash.assign(hash.begin(), hash.end());
     sum.expected.algorithm = algorithm;

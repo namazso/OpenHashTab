@@ -74,6 +74,8 @@ private:
     std::vector<ExpectedHash> expected;
     // Target index in _entries for Kind::Sumfile.
     size_t file{};
+    // Algorithm from the file extension for Kind::Sumfile.
+    std::optional<HashAlgorithm::Id> algorithm;
   };
 
   struct Found {

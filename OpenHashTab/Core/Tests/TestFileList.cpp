@@ -270,7 +270,7 @@ namespace {
     EXPECT_TRUE(Error(files, L"Sub") == ERROR_ACCESS_DENIED && Expected(files, L"Sub") == 1) << "sumfile: directory is no file";
     for (const auto& file : list->GetFiles())
       for (const auto& expected : file.expected)
-        EXPECT_TRUE(!expected.algorithm && expected.hash.size() == 32) << "sumfile: hashes are of no algorithm in particular";
+        EXPECT_TRUE(expected.algorithm == HashAlgorithm::Sha256 && expected.hash.size() == 32) << "sumfile: hashes use extension algorithm";
 
     list = ListFiles({tree.Path(L"Dir\\sums.sha256")}, {.look_for_sumfiles = false, .hash_sumfile_too = true, .sumfile_algorithm_only = false}, Sha256());
     files = ByName(*list);
@@ -340,6 +340,23 @@ namespace {
 
     list = ListFiles({tree.Path(L"partly.sums")}, {}, {});
     EXPECT_EQ(Verified(ByName(*list), L"a.txt"), Matched({HashAlgorithm::Md5}, true)) << "hashes of two algorithms: matches one and not the other";
+
+    // Extension pins untagged hashes of matching length to its algorithm.
+    const auto blake3 = HashOf(HashAlgorithm::Blake3, "content");
+    const auto same_size = Selection({HashAlgorithm::Sha256, HashAlgorithm::Blake3});
+    tree.File(L"other.sha256", blake3 + "  a.txt\n");
+    tree.File(L"other.sums", blake3 + "  a.txt\n");
+    tree.File(L"shorter.sha256", HashOf(HashAlgorithm::Md5, "content") + "  a.txt\n");
+    tree.File(L"tagged.sha256", "BLAKE3 (a.txt) = " + blake3 + "\n");
+
+    list = ListFiles({tree.Path(L"other.sha256")}, {}, same_size);
+    EXPECT_EQ(Verified(ByName(*list), L"a.txt"), k_mismatched) << "same-size hash from another algorithm does not match .sha256";
+    list = ListFiles({tree.Path(L"other.sums")}, {}, same_size);
+    EXPECT_EQ(Verified(ByName(*list), L"a.txt"), Matched({HashAlgorithm::Blake3})) << "same-size hash matches in generic .sums";
+    list = ListFiles({tree.Path(L"shorter.sha256")}, {}, {});
+    EXPECT_EQ(Verified(ByName(*list), L"a.txt"), Matched({HashAlgorithm::Md5})) << "different-size hash matches its own algorithm";
+    list = ListFiles({tree.Path(L"tagged.sha256")}, {}, {});
+    EXPECT_EQ(Verified(ByName(*list), L"a.txt"), Matched({HashAlgorithm::Blake3})) << "tagged hash overrides extension algorithm";
   }
 
   TEST(FileList, SumfileOfTheCodePage) {
@@ -427,6 +444,30 @@ namespace {
     check("keeps unnamed hashes", Digest('1') + "  a.txt\n" + right + "  -\n" + Digest('2') + "  b.txt\n", 2, k_matched_sha256);
     check("matches basename only", right + "  /home/build/out/a.txt\n" + Digest('1') + "  /home/build/out/b.txt\n", 1, k_matched_sha256);
     check("falls back to all hashes when none match", right + "  renamed.txt\n" + Digest('1') + "  b.txt\n", 2, k_matched_sha256);
+  }
+
+  TEST(FileList, SumfileNextToFileAlgorithms) {
+    const Tree tree;
+    tree.File(L"Dir\\a.txt");
+    const FileListOptions look{.look_for_sumfiles = true, .hash_sumfile_too = false, .sumfile_algorithm_only = false};
+    const auto same_size = Selection({HashAlgorithm::Sha256, HashAlgorithm::Blake3});
+    const auto sha256 = Sha256Of("content");
+    const auto blake3 = HashOf(HashAlgorithm::Blake3, "content");
+
+    const auto check = [&](const char* what, const std::string& in_sha256, const std::string& in_blake3, const Verification& verification) {
+      tree.File(L"Dir\\a.txt.sha256", in_sha256 + "\n");
+      tree.File(L"Dir\\a.txt.blake3", in_blake3 + "\n");
+      auto list = ListFiles({tree.Path(L"Dir\\a.txt")}, look, same_size);
+      EXPECT_EQ(Verified(ByName(*list), L"a.txt"), verification) << "single file: " << what;
+      list = ListFiles({tree.Path(L"Dir")}, look, same_size);
+      EXPECT_EQ(Verified(ByName(*list), L"Dir\\a.txt"), verification) << "directory: " << what;
+    };
+
+    check("both match", sha256, blake3, Matched({HashAlgorithm::Sha256, HashAlgorithm::Blake3}));
+    check("sha256 mismatch", Digest('1'), blake3, Matched({HashAlgorithm::Blake3}, true));
+    check("blake3 mismatch", sha256, Digest('1'), Matched({HashAlgorithm::Sha256}, true));
+    check("swapped hashes", blake3, sha256, k_mismatched);
+    check("one of multiple matches", Digest('1') + "\n" + sha256, blake3, Matched({HashAlgorithm::Sha256, HashAlgorithm::Blake3}));
   }
 
   TEST(FileList, Links) {

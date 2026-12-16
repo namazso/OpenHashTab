@@ -64,6 +64,8 @@ A checksum file is told by what is in it. These are understood:
 
 Hashes may be hex, base64 or base32. The file may be UTF-8, UTF-16, or in the code page of the system, and it may be signed in clear text with PGP or with signify.
 
+Untagged hashes use the algorithm from the file extension (such as `.sha256`) if the length matches; otherwise they match any algorithm of that length.
+
 In a file that has the extension of a checksum file, lines that are not understood are skipped. Any other file is only taken for a checksum file if all of it is one. A file of more than 32 MB is not taken for a checksum file.
 
 ## Algorithms
