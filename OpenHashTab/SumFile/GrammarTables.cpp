@@ -430,10 +430,14 @@ Line DelimitedGrammar::Feed(const Text& text, Range line, Out& out) {
     return StartsWithNoCase(text, r, "hashdeep") || ReadHeader(text, r) ? Line::Aside : Line::Unfit;
   }
   // Export-Csv "#TYPE ..." or hashdeep "## ..." comments.
-  if (text[r.begin] == '#')
+  const auto comment = text[r.begin] == '#';
+  if (_delimiter != 0) {
+    // Try as a row first; filenames can start with '#'.
+    const auto made = Row(text, line, out);
+    return made == Line::Unfit && comment ? Line::Aside : made;
+  }
+  if (comment)
     return Line::Aside;
-  if (_delimiter != 0)
-    return Row(text, line, out);
   // Pass untrimmed line so leading/trailing tabs still count as delimiters.
   return ReadHeader(text, line) ? Line::Aside : Line::Unfit;
 }

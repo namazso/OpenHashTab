@@ -134,6 +134,13 @@ namespace {
       Sum{"b.txt", A::Sha1, k_sha1}
     );
     Accept("name last and not in quotes", "hash,path\n" + k_md5 + ",a, b, c.txt\n", Format::Delimited, Sum{"a, b, c.txt", A::Unknown, k_md5});
+    Accept(
+      "name starting with #",
+      "Name,MD5\n#1 hit.mp3," + k_md5 + "\n\"#2 hit.mp3\"," + k_md5_hello + "\n# comment, not a row\n#\n",
+      Format::Delimited,
+      Sum{"#1 hit.mp3", A::Md5, k_md5},
+      Sum{"#2 hit.mp3", A::Md5, k_md5_hello}
+    );
 
     Reject("no column of hashes", "name,size\na.txt,5\n");
     Reject("too few fields", "name,md5,sha1\na.txt," + k_md5 + "\n");
