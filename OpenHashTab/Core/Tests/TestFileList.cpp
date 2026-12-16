@@ -516,6 +516,27 @@ namespace {
     }
   }
 
+  TEST(FileList, SumfileOfExportElsewhere) {
+    const Tree tree;
+    tree.File(L"Data\\Dir\\a.txt");
+    // Decoy file with the same name in another directory.
+    tree.File(L"Other\\a.txt", "other");
+    const auto hashed = ListFiles({tree.Path(L"Data\\Dir\\a.txt")}, {}, Sha256());
+
+    for (const auto directory : {L"Data\\Dir", L"Data", L"Other", L"Data\\Dir\\Sub"}) {
+      ExportOptions options;
+      options.directory = tree.Path(directory);
+      const auto sumfile = std::wstring{directory} + L"\\sums.sha256";
+      tree.File(sumfile, Export({.kind = ExportFormat::Kind::Sums, .algorithm = HashAlgorithm::Sha256}, options, hashed->GetFiles()));
+
+      const auto list = ListFiles({tree.Path(sumfile)}, {}, Sha256());
+      const auto& files = list->GetFiles();
+      EXPECT_EQ(files.size(), 1) << "file count";
+      if (files.size() == 1)
+        EXPECT_TRUE(files.front().path == tree.Path(L"Data\\Dir\\a.txt") && files.front().verification == k_matched_sha256) << "matches original file";
+    }
+  }
+
   TEST(FileList, Links) {
     const Tree tree;
     tree.File(L"Dir\\a.txt");

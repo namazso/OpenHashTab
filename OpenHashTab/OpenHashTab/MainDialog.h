@@ -151,7 +151,8 @@ class MainDialog {
   // nullopt if no file has a digest for the selected format.
   std::optional<ExportFormat> GetExportableFormat() const;
   void UpdateExportButtons();
-  std::string GetSumfileAsString(const ExportFormat& format, bool for_clipboard);
+  // Pass an empty directory for clipboard output.
+  std::string GetSumfileAsString(const ExportFormat& format, const nt::Path& directory);
   // Default filename stem for exported sumfiles.
   std::wstring ExportBaseName() const;
   void CopyToClipboard(std::wstring_view text);

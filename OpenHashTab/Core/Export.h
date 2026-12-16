@@ -38,6 +38,8 @@ struct ExportOptions {
   bool banner{};
   // Optional timestamp to include in the banner.
   std::optional<time_t> banner_date;
+  // Target directory; paths under it are made relative, others use full paths. Empty keeps file.name.
+  nt::Path directory;
 };
 
 struct ExportFormat {

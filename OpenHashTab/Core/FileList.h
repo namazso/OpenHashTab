@@ -44,6 +44,8 @@ public:
   struct File {
     // Path relative to GetBase(), or full Win32 path if outside the base directory.
     std::wstring name;
+    // Empty if unresolved.
+    nt::Path path;
     // ERROR_SUCCESS if hashed.
     DWORD error{};
     uint64_t size{};

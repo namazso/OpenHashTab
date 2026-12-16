@@ -83,8 +83,15 @@ namespace {
     return name == "-" || (!name.empty() && k_special.contains(name.front()));
   }
 
-  std::string NameOf(const FileList::File& file, bool forward_slashes) {
-    auto name = WideToUtf8(file.name);
+  std::wstring NameIn(const nt::Path& directory, const FileList::File& file) {
+    if (directory.IsEmpty() || file.path.IsEmpty())
+      return file.name;
+    const auto relative = file.path.RelativeTo(directory);
+    return relative ? std::wstring{*relative} : file.path.ToWin32();
+  }
+
+  std::string NameOf(const ExportOptions& options, const FileList::File& file, bool forward_slashes) {
+    auto name = WideToUtf8(NameIn(options.directory, file));
     if (IsTakenForSyntax(name))
       name.insert(0, ".\\");
     if (forward_slashes)
@@ -125,7 +132,7 @@ namespace {
 
     for (const auto file : files) {
       const auto hash = HashBytesToString<char>(file->digests[HashAlgorithm::Crc32], options.uppercase);
-      std::format_to(std::back_inserter(out), "{} {}{}", NameOf(*file, options.forward_slashes), hash, line_end);
+      std::format_to(std::back_inserter(out), "{} {}{}", NameOf(options, *file, options.forward_slashes), hash, line_end);
     }
 
     return out;
@@ -152,8 +159,8 @@ namespace {
                                      | std::ranges::to<std::string>();
 
     for (const auto file : files) {
-      const auto filename_original = NameOf(*file, false);
-      const auto filename = NameOf(*file, style.forward_slashes);
+      const auto filename_original = NameOf(options, *file, false);
+      const auto filename = NameOf(options, *file, style.forward_slashes);
       const auto write_hash = [&](HashAlgorithm::Id id) {
         // corz .hash expects a timestamp field; use a fixed placeholder.
         if (dot_hash_compatible)
@@ -218,5 +225,5 @@ std::string Export(const ExportFormat& format, const ExportOptions& options, std
 
 std::string ExportLine(const ExportOptions& options, const FileList::File& file, HashAlgorithm::Id algorithm) {
   const auto style = SumfileLineStyle(options);
-  return HashLine(style, NameOf(file, style.forward_slashes), file, algorithm);
+  return HashLine(style, NameOf(options, file, style.forward_slashes), file, algorithm);
 }

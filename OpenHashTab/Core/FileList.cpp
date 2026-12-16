@@ -443,6 +443,7 @@ void FileList::Finish() {
       const auto relative = path.RelativeTo(_base);
       file.name = relative ? std::wstring{*relative} : path.ToWin32();
     }
+    file.path = std::move(path);
     file.error = ErrorOf(status);
     if (file.error == ERROR_SUCCESS)
       file.verification = Verify(file.digests, file.expected);

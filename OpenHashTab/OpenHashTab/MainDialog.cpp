@@ -84,8 +84,9 @@ static HashColorType HashColorTypeForFile(const FileList::File& file, HashAlgori
   return HashColorType::Unknown;
 }
 
-// Clipboard output always uses CRLF and omits the banner.
-static ExportOptions GetExportOptions(const Settings& settings, bool for_clipboard) {
+// Empty directory means clipboard output, which always uses CRLF and omits the banner.
+static ExportOptions GetExportOptions(const Settings& settings, const nt::Path& directory) {
+  const auto for_clipboard = directory.IsEmpty();
   return {
     .uppercase = settings.sumfile_uppercase,
     .lf = !for_clipboard && settings.sumfile_lf,
@@ -94,6 +95,7 @@ static ExportOptions GetExportOptions(const Settings& settings, bool for_clipboa
     .dot_hash = settings.sumfile_dot_hash,
     .banner = !for_clipboard && settings.sumfile_banner,
     .banner_date = settings.sumfile_banner_date ? std::optional{time(nullptr)} : std::nullopt,
+    .directory = directory,
   };
 }
 
@@ -329,7 +331,7 @@ void MainDialog::ListDoubleClick(int item, int subitem) {
 
   // Copy just the hash if that column was clicked; otherwise copy a full sumfile line.
   if (row.kind == Row::Kind::Hash && subitem != std::to_underlying(Column::Hash))
-    CopyToClipboard(Utf8ToWide(ExportLine(GetExportOptions(_settings, true), RowFile(row), row.algorithm)));
+    CopyToClipboard(Utf8ToWide(ExportLine(GetExportOptions(_settings, {}), RowFile(row), row.algorithm)));
   else
     CopyToClipboard(RowText(row, Column::Hash));
 }
@@ -461,8 +463,8 @@ void MainDialog::UpdateExportButtons() {
   Button_Enable(_hwnd_BUTTON_CLIPBOARD, can_export);
 }
 
-std::string MainDialog::GetSumfileAsString(const ExportFormat& format, bool for_clipboard) {
-  return Export(format, GetExportOptions(_settings, for_clipboard), _files.GetFiles());
+std::string MainDialog::GetSumfileAsString(const ExportFormat& format, const nt::Path& directory) {
+  return Export(format, GetExportOptions(_settings, directory), _files.GetFiles());
 }
 
 std::wstring MainDialog::ExportBaseName() const {
@@ -823,7 +825,7 @@ void MainDialog::OnExportClicked() {
       _export_status = wnd::RunInBackground(
         _hwnd,
         wnd::WM_APP_EXPORT_FINISHED,
-        [path = sumfile_path, content = GetSumfileAsString(*format, false)] {
+        [path = sumfile_path, content = GetSumfileAsString(*format, sumfile_path.Parent())] {
           return nt::WriteFile(path, std::as_bytes(std::span{content}));
         }
       );
@@ -1033,7 +1035,7 @@ INT_PTR MainDialog::OnEditColor(HDC dc) {
 
 void MainDialog::OnClipboardClicked() {
   if (const auto format = GetExportableFormat())
-    CopyToClipboard(Utf8ToWide(GetSumfileAsString(*format, true)));
+    CopyToClipboard(Utf8ToWide(GetSumfileAsString(*format, {})));
 }
 
 void MainDialog::OnSettingsClicked() {

@@ -199,6 +199,42 @@ namespace {
     EXPECT_EQ(ExportLine({}, files[0], HashAlgorithm::Md5), k_md5 + " *.\\ a.txt") << "single line";
   }
 
+  TEST(Export, Directory) {
+    const auto path_of = [](const wchar_t* win32) {
+      nt::Path path;
+      EXPECT_TRUE(NT_SUCCESS(nt::Path::FromWin32(win32, path))) << "valid test path";
+      return path;
+    };
+    const auto saved_to = [&](const wchar_t* directory) {
+      return Options([&](auto& o) { o.directory = path_of(directory); });
+    };
+    const auto md5 = Sums(HashAlgorithm::Md5);
+    auto file = Hashed(L"Dir\\c.txt");
+    file.path = path_of(L"C:\\Data\\Dir\\c.txt");
+    const std::span one{&file, 1};
+
+    EXPECT_EQ(Export(md5, {}, one), k_md5 + " *Dir\\c.txt\r\n") << "empty directory keeps file.name";
+    EXPECT_EQ(Export(md5, saved_to(L"C:\\Data"), one), k_md5 + " *Dir\\c.txt\r\n") << "base directory";
+    EXPECT_EQ(Export(md5, saved_to(L"C:\\Data\\Dir"), one), k_md5 + " *c.txt\r\n") << "same directory";
+    EXPECT_EQ(Export(md5, saved_to(L"C:\\"), one), k_md5 + " *Data\\Dir\\c.txt\r\n") << "parent directory";
+    EXPECT_EQ(Export(md5, saved_to(L"C:\\Data\\Other"), one), k_md5 + " *C:\\Data\\Dir\\c.txt\r\n") << "sibling directory uses full path";
+    EXPECT_EQ(Export(md5, saved_to(L"C:\\Data\\Dir\\Sub"), one), k_md5 + " *C:\\Data\\Dir\\c.txt\r\n") << "subdirectory uses full path";
+    EXPECT_EQ(Export(md5, saved_to(L"D:\\"), one), k_md5 + " *C:\\Data\\Dir\\c.txt\r\n") << "different drive uses full path";
+
+    auto options = saved_to(L"C:\\Data\\Other");
+    options.forward_slashes = options.dot_hash = true;
+    EXPECT_EQ(
+      Export(md5, options, one),
+      "#md5#C:\\Data\\Dir\\c.txt#1970.01.01@00.00:00\r\n" + k_md5 + " *C:/Data/Dir/c.txt\r\n"
+    ) << "forward slashes and dot_hash";
+    EXPECT_EQ(Export(k_sfv, saved_to(L"C:\\"), one), "Data\\Dir\\c.txt " + k_crc32 + "\r\n") << "SFV";
+    EXPECT_EQ(ExportLine(saved_to(L"C:\\"), file, HashAlgorithm::Md5), k_md5 + " *Data\\Dir\\c.txt") << "single line";
+
+    auto blank = Hashed(L" c.txt");
+    blank.path = path_of(L"\\\\?\\C:\\Data\\Dir\\ c.txt");
+    EXPECT_EQ(Export(md5, saved_to(L"C:\\Data"), {&blank, 1}), k_md5 + " *Dir\\ c.txt\r\n") << "leading space in subdirectory doesn't need escaping";
+  }
+
   TEST(Export, Line) {
     const auto& file = k_files[2];
     EXPECT_EQ(ExportLine({}, file, HashAlgorithm::Md5), k_md5 + " *Dir\\c.txt") << "what the sumfile has, without the end of the line";
