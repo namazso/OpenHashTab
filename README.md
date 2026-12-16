@@ -8,7 +8,7 @@ OpenHashTab is a shell extension for conveniently calculating and checking file 
 
 ## Features
 
-* Support for 26 algorithms, see **Algorithms**
+* Support for 29 algorithms, see **Algorithms**
 * High performance hash calculation
 * Native Windows looks
 * High DPI screen support
@@ -82,6 +82,8 @@ In a file that has the extension of a checksum file, lines that are not understo
 * BLAKE3 (256 bit, 512 bit)
 * KangarooTwelve (264 bit, 256 bit, 512 bit)
 * Streebog (GOST R 34.11-12) (256 bit, 512 bit)
+* eD2k (both variants)
+* QuickXorHash (OneDrive)
 
 ## Download
 
