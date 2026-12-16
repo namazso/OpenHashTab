@@ -178,6 +178,35 @@ namespace {
     }
   }
 
+  TEST_F(Listing, Streams) {
+    // Run one at a time so submission order is preserved.
+    Tune([](engine::Tuning& tuning) {
+      for (auto& limits : tuning.devices)
+        limits.streams = 1;
+    });
+
+    const Scratch scratch;
+    std::vector<std::pair<std::wstring, std::string>> streams{
+      {      L"File.bin", Content(3000,  9)},
+      {L"File.bin:notes", Content(2000, 10)},
+      { L"File.bin:more", Content(1000, 12)},
+    };
+    for (const auto& [name, content] : streams)
+      scratch.MakeFile(name, content);
+
+    // Test file first, then streams first.
+    for (auto order = 0; order < 2; ++order) {
+      Run run;
+      for (const auto& [name, content] : streams)
+        run.Submit(scratch.Path(name), k_sha256);
+      run.Wait();
+      EXPECT_TRUE(run.files.size() == 3 && run.violations == 0 && run.failed.empty()) << "streams: each hashed separately";
+      for (const auto& [name, content] : streams)
+        EXPECT_TRUE(Hashed(run, scratch.Path(name), content)) << "streams: content matches";
+      std::ranges::reverse(streams);
+    }
+  }
+
   TEST_F(Listing, Spellings) {
     const Scratch scratch;
     scratch.MakeDirectory(L"Some Directory");

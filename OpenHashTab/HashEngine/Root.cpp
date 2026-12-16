@@ -351,6 +351,8 @@ void Root::AdoptFile(Critical& critical, Probed& probed) {
   auto& engine = critical.engine;
   const auto state = session.Get();
   const auto& facts = probed.facts;
+  // Named streams share their file's ID, so key them by path.
+  const auto is_stream = probed.located.Name().contains(L':');
   auto path_key = probed.located.String();
   state->Emit(critical, FileDiscovered{id, id, std::move(probed.located), facts.size, facts.file_id, facts.creation_time, facts.attributes});
 
@@ -367,7 +369,7 @@ void Root::AdoptFile(Critical& critical, Probed& probed) {
 
   // Deduplicate by (volume, file_id) when reliable, falling back to canonical path.
   const FileKey key{volume, facts.file_id};
-  const auto keyed = volume->identifies && IsFileId(facts.file_id);
+  const auto keyed = volume->identifies && IsFileId(facts.file_id) && !is_stream;
   Ref<File> known;
   if (keyed) {
     if (const auto found = state->identities.find(key); found != state->identities.end())
