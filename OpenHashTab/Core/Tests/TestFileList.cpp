@@ -17,11 +17,13 @@
 
 #include "Harness.h"
 
+#include <Export.h>
 #include <FileList.h>
 
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -468,6 +470,50 @@ namespace {
     check("blake3 mismatch", sha256, Digest('1'), Matched({HashAlgorithm::Sha256}, true));
     check("swapped hashes", blake3, sha256, k_mismatched);
     check("one of multiple matches", Digest('1') + "\n" + sha256, blake3, Matched({HashAlgorithm::Sha256, HashAlgorithm::Blake3}));
+  }
+
+  TEST(FileList, SumfileOfExport) {
+    const Tree tree;
+    const std::pair<std::wstring, std::string> named[] = {
+      {   L"hello.txt",     "plain"},
+      {  L" hello.txt",     "blank"},
+      {           L"-",      "dash"},
+      {L";archive.bin", "semicolon"},
+      {  L"#1 hit.mp3",    "number"},
+      {   L"# hit.mp3",   "comment"},
+    };
+    std::vector<nt::Path> paths;
+    for (const auto& [name, content] : named) {
+      tree.File(L"Dir\\" + name, content);
+      paths.push_back(tree.Path(L"Dir\\" + name));
+    }
+    const auto algorithms = Selection({HashAlgorithm::Crc32, HashAlgorithm::Sha256});
+    const auto hashed = ListFiles(paths, {}, algorithms);
+
+    const ExportFormat sums{.kind = ExportFormat::Kind::Sums, .algorithm = HashAlgorithm::Sha256};
+    const ExportFormat dot_hash{.kind = ExportFormat::Kind::DotHash, .algorithm = {}};
+    const ExportFormat sfv{.kind = ExportFormat::Kind::Sfv, .algorithm = {}};
+    ExportOptions of_coreutils;
+    of_coreutils.double_space = of_coreutils.forward_slashes = true;
+    ExportOptions with_comments;
+    with_comments.dot_hash = true;
+    const std::pair<ExportFormat, ExportOptions> exports[] = {
+      {    sums,            {}},
+      {    sums,  of_coreutils},
+      {    sums, with_comments},
+      {dot_hash,            {}},
+      {     sfv,            {}},
+      {     sfv,  of_coreutils},
+    };
+    for (const auto& [format, options] : exports) {
+      const auto sumfile = L"Dir\\sums." + std::wstring{format.GetExtension(), format.GetExtension() + std::strlen(format.GetExtension())};
+      tree.File(sumfile, Export(format, options, hashed->GetFiles()));
+      const auto list = ListFiles({tree.Path(sumfile)}, {}, algorithms);
+      const auto files = ByName(*list);
+      EXPECT_EQ(files.size(), std::size(named)) << format.GetName() << ": file count";
+      for (const auto& [name, content] : named)
+        EXPECT_TRUE(IsHashed(files, name, content) && Verified(files, name)->GetVerdict() == Verification::Verdict::Match) << format.GetName() << ": match";
+    }
   }
 
   TEST(FileList, Links) {

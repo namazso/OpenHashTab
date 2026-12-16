@@ -183,6 +183,22 @@ namespace {
     EXPECT_EQ(Export(k_sfv, {}, {&file, 1}), "") << "nothing to export";
   }
 
+  TEST(Export, Names) {
+    const auto md5 = Sums(HashAlgorithm::Md5);
+    const std::vector files{Hashed(L" a.txt"), Hashed(L"#a.txt"), Hashed(L"-"), Hashed(L"-a.txt"), Hashed(L";a.txt"), Hashed(L"Dir\\ a.txt")};
+    EXPECT_EQ(
+      Export(md5, {}, files),
+      k_md5 + " *.\\ a.txt\r\n" + k_md5 + " *.\\#a.txt\r\n" + k_md5 + " *.\\-\r\n" + k_md5 + " *-a.txt\r\n" + k_md5 + " *.\\;a.txt\r\n" + k_md5 + " *Dir\\ a.txt\r\n"
+    ) << "leading space, comment char, or dash";
+    EXPECT_EQ(Export(md5, Options([](auto& o) { o.forward_slashes = true; }), {&files[0], 1}), k_md5 + " *./ a.txt\r\n") << "forward slashes";
+    EXPECT_EQ(Export(k_sfv, {}, {&files[4], 1}), ".\\;a.txt " + k_crc32 + "\r\n") << "SFV";
+    EXPECT_EQ(
+      Export(md5, Options([](auto& o) { o.dot_hash = true; }), {&files[2], 1}),
+      "#md5#.\\-#1970.01.01@00.00:00\r\n" + k_md5 + " *.\\-\r\n"
+    ) << "corz .hash comments";
+    EXPECT_EQ(ExportLine({}, files[0], HashAlgorithm::Md5), k_md5 + " *.\\ a.txt") << "single line";
+  }
+
   TEST(Export, Line) {
     const auto& file = k_files[2];
     EXPECT_EQ(ExportLine({}, file, HashAlgorithm::Md5), k_md5 + " *Dir\\c.txt") << "what the sumfile has, without the end of the line";

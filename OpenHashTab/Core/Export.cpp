@@ -77,8 +77,16 @@ namespace {
     return exported;
   }
 
+  // Leading whitespace is trimmed, ';' and '#' start comments, and "-" means stdin.
+  bool IsTakenForSyntax(std::string_view name) {
+    static constexpr std::string_view k_special = " \t\v\f;#";
+    return name == "-" || (!name.empty() && k_special.contains(name.front()));
+  }
+
   std::string NameOf(const FileList::File& file, bool forward_slashes) {
     auto name = WideToUtf8(file.name);
+    if (IsTakenForSyntax(name))
+      name.insert(0, ".\\");
     if (forward_slashes)
       std::ranges::replace(name, '\\', '/');
     return name;
