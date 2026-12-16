@@ -110,6 +110,13 @@ namespace {
       Sum{"c", A::Unknown, k_crc32_hello}
     );
     Accept(
+      "base64 starting with //",
+      "/////w==  a.txt\n" + k_crc32_hello_base64 + "  b.txt\n// " + k_crc32_hello_base64 + "  c.txt\n",
+      Format::Sums,
+      Sum{"a.txt", A::Unknown, "ffffffff"},
+      Sum{"b.txt", A::Unknown, k_crc32_hello}
+    );
+    Accept(
       "base64 without padding",
       k_sha256_base64url + "  a.txt\n" + k_sha384_base64 + "  a.txt\n" + k_sha512_base64 + "  a.txt\n",
       Format::Sums,

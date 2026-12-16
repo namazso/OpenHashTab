@@ -118,12 +118,13 @@ bool detail::IsFileName(const Text& text, Range name) {
 
 Line DigestsGrammar::Feed(const Text& text, Range line, Out& out) {
   const auto r = Trim(text, line);
-  if (r.Empty() || IsComment(text, r) || StartsWith(text, r, "//"))
+  if (r.Empty() || IsComment(text, r))
     return Line::Aside;
   auto algorithm = Algorithm::Unknown;
   Digest digest;
+  // Base64 digests can start with "//", so only treat it as a comment if parsing fails.
   if (!DecodeToken(text, r, algorithm, digest) && !DecodeHexGroups(text, r, digest))
-    return Line::Unfit;
+    return StartsWith(text, r, "//") ? Line::Aside : Line::Unfit;
   out.Emit({}, algorithm, digest);
   return Line::Part;
 }
@@ -286,7 +287,7 @@ Line SumsGrammar::Feed(const Text& text, Range line, Out& out) {
   auto r = Trim(text, line);
   if (r.Empty())
     return Line::Aside;
-  if (IsComment(text, r) || StartsWith(text, r, "//")) {
+  if (IsComment(text, r)) {
     ReadHint(text, r);
     return Line::Aside;
   }
@@ -296,7 +297,14 @@ Line SumsGrammar::Feed(const Text& text, Range line, Out& out) {
     ++r.begin;
   if (Tagged(text, r, escaped, out) || Untagged(text, r, escaped, out))
     return Line::Part;
-  return !escaped && Heading(text, r) ? Line::Aside : Line::Unfit;
+  if (escaped)
+    return Line::Unfit;
+  // Base64 digests can start with "//", so only treat it as a comment after entry parsing fails.
+  if (StartsWith(text, r, "//")) {
+    ReadHint(text, r);
+    return Line::Aside;
+  }
+  return Heading(text, r) ? Line::Aside : Line::Unfit;
 }
 
 Line SfvGrammar::Feed(const Text& text, Range line, Out& out) {

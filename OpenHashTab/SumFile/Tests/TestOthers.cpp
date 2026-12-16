@@ -63,6 +63,13 @@ namespace {
     Accept("subresource integrity", "sha256-" + k_sha256_base64 + "\n", Format::Digests, Sum{"", A::Sha256, k_sha256});
     Accept("base32", k_sha1_base32 + "\n", Format::Digests, Sum{"", A::Unknown, k_sha1});
     Accept("base64", k_sha512_base64 + "\n", Format::Digests, Sum{"", A::Unknown, k_sha512});
+    Accept(
+      "base64 starting with //",
+      "// of the same file\n//8AAAAAAAAAAAAAAAAAAA==\n" + k_sha512_base64 + "\n",
+      Format::Digests,
+      Sum{"", A::Unknown, "ffff" + std::string(28, '0')},
+      Sum{"", A::Unknown, k_sha512}
+    );
     // Matches both Properties and Digests; Properties has higher priority.
     Accept("algorithm and colon", "sha256:" + k_sha256 + "\n", Format::Properties, Sum{"", A::Sha256, k_sha256});
 
