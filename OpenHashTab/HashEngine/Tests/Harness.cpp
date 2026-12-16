@@ -269,8 +269,22 @@ unsigned test::ThreadCount() {
 }
 
 unsigned test::HandleCount() {
-  DWORD count = 0;
-  GetProcessHandleCount(GetCurrentProcess(), &count);
+  DWORD all = 0;
+  GetProcessHandleCount(GetCurrentProcess(), &all);
+
+  // Exclude Event handles: before Windows 8, contended critical sections lazily allocate and keep one.
+  // Process handle values are small multiples of 4, so we can probe them directly.
+  unsigned count = 0;
+  const ULONG_PTR end = 4 * (static_cast<ULONG_PTR>(all) + 1024);
+  for (ULONG_PTR value = 4, seen = 0; seen < all && value < end; value += 4) {
+    alignas(OBJECT_TYPE_INFORMATION) std::byte buffer[sizeof(OBJECT_TYPE_INFORMATION) + 64 * sizeof(wchar_t)];
+    if (!NT_SUCCESS(NtQueryObject(reinterpret_cast<HANDLE>(value), ObjectTypeInformation, buffer, sizeof(buffer), nullptr)))
+      continue;
+    ++seen;
+    const auto& type = reinterpret_cast<const OBJECT_TYPE_INFORMATION*>(buffer)->TypeName;
+    if (std::wstring_view{type.Buffer, type.Length / sizeof(wchar_t)} != L"Event")
+      ++count;
+  }
   return count;
 }
 

@@ -311,7 +311,7 @@ namespace {
     }
     {
       // Concurrent sessions created and destroyed across threads.
-      std::vector<std::jthread> threads;
+      std::vector<std::thread> threads;
       for (auto i = 0; i < 6; ++i)
         threads.emplace_back([&] {
           for (auto round = 0; round < 12; ++round) {
@@ -321,6 +321,8 @@ namespace {
             CheckComplete("sessions on threads", run, tree);
           }
         });
+      for (auto& thread : threads)
+        thread.join();
     }
   }
 

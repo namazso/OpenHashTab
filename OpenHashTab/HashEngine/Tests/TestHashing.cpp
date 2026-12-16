@@ -18,6 +18,8 @@
 #include "Harness.h"
 
 #include <algorithm>
+#include <cstdio>
+#include <memory>
 
 using namespace test;
 
@@ -302,10 +304,27 @@ namespace {
     CloseHandle(locker);
   }
 
+  bool IsKnownAsDirectory(const nt::Path& path) {
+    UNICODE_STRING name;
+    RtlInitUnicodeString(&name, path.String().c_str());
+    OBJECT_ATTRIBUTES attributes{sizeof(attributes), nullptr, &name, OBJ_CASE_INSENSITIVE, nullptr, nullptr};
+    IO_STATUS_BLOCK io_status;
+    nt::Handle opened;
+    FILE_STANDARD_INFORMATION standard{};
+    return NT_SUCCESS(NtOpenFile(std::out_ptr(opened), FILE_READ_ATTRIBUTES, &attributes, &io_status, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, 0))
+           && NT_SUCCESS(NtQueryInformationFile(opened.get(), &io_status, &standard, sizeof(standard), FileStandardInformation))
+           && standard.Directory;
+  }
+
   // Named pipe directory queries complete synchronously, exercising the non-IOCP completion path.
   TEST_F(Hashing, Immediate) {
     nt::Path pipes;
     EXPECT_STATUS_EQ(nt::Path::FromWin32(L"\\\\.\\pipe\\", pipes), STATUS_SUCCESS) << "the path of the pipes";
+    // On Windows 7, \\.\pipe\ is not reported as a directory.
+    if (!IsKnownAsDirectory(pipes)) {
+      std::printf("Skipping synchronous directory query test (not supported on this OS)\n");
+      return;
+    }
 
     const auto before = engine::GetStatistics();
     Run run;

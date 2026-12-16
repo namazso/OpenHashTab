@@ -19,6 +19,6 @@ add_executable(JsonTests
         TestSchema.cpp
         )
 
-target_link_libraries(JsonTests PRIVATE Json GTest::gtest_main)
+target_link_libraries(JsonTests PRIVATE Json WindowsFallbacks GTest::gtest_main)
 
 gtest_discover_tests(JsonTests TEST_PREFIX Json.)

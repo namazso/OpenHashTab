@@ -24,8 +24,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <filesystem>
-#include <fstream>
 #include <map>
 
 using namespace test;
@@ -55,9 +53,31 @@ namespace {
     return HashOf(HashAlgorithm::Sha256, content);
   }
 
+  // Recursively deletes a directory without following reparse points.
+  void Remove(const std::wstring& win32) {
+    WIN32_FIND_DATAW data;
+    const auto find = FindFirstFileW((win32 + L"\\*").c_str(), &data);
+    if (find != INVALID_HANDLE_VALUE) {
+      do {
+        const std::wstring_view name = data.cFileName;
+        if (name == L"." || name == L"..")
+          continue;
+        const auto child = win32 + L"\\" + data.cFileName;
+        if (!(data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+          DeleteFileW(child.c_str());
+        else if (data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)
+          RemoveDirectoryW(child.c_str());
+        else
+          Remove(child);
+      } while (FindNextFileW(find, &data));
+      FindClose(find);
+    }
+    RemoveDirectoryW(win32.c_str());
+  }
+
   // Temporary directory scoped to a single test.
   class Tree {
-    std::filesystem::path _root;
+    std::wstring _root;
 
   public:
     Tree() {
@@ -68,21 +88,18 @@ namespace {
         ADD_FAILURE() << "No directory for temporary files";
         return;
       }
-      _root = std::filesystem::path{temp_long} / (L"FileListTests-" + std::to_wstring(GetCurrentProcessId()));
-      std::filesystem::remove_all(_root);
-      std::filesystem::create_directories(_root);
+      _root = temp_long + (L"FileListTests-" + std::to_wstring(GetCurrentProcessId()));
+      Remove(_root);
+      EXPECT_NE(CreateDirectoryW(_root.c_str(), nullptr), 0) << "Failed to create " << _root;
     }
 
-    ~Tree() {
-      std::error_code error;
-      std::filesystem::remove_all(_root, error);
-    }
+    ~Tree() { Remove(_root); }
 
     Tree(const Tree&) = delete;
     Tree& operator=(const Tree&) = delete;
 
     [[nodiscard]] std::wstring Win32(std::wstring_view name = {}) const {
-      return name.empty() ? _root.native() : (_root / name).native();
+      return name.empty() ? _root : _root + L'\\' + std::wstring{name};
     }
 
     [[nodiscard]] nt::Path Path(std::wstring_view name = {}) const {
@@ -92,9 +109,18 @@ namespace {
     }
 
     void File(std::wstring_view name, std::string_view content = "content") const {
-      const auto path = _root / name;
-      std::filesystem::create_directories(path.parent_path());
-      std::ofstream{path, std::ios::binary} << content;
+      const auto win32 = Win32(name);
+      // Create parent directories; ignore errors for ones that already exist.
+      for (auto end = win32.find(L'\\', _root.size() + 1); end != win32.npos; end = win32.find(L'\\', end + 1))
+        CreateDirectoryW(win32.substr(0, end).c_str(), nullptr);
+
+      const auto file = CreateFileW(win32.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+      EXPECT_NE(file, INVALID_HANDLE_VALUE) << "Failed to create file";
+      if (file == INVALID_HANDLE_VALUE)
+        return;
+      DWORD written = 0;
+      EXPECT_NE(WriteFile(file, content.data(), static_cast<DWORD>(content.size()), &written, nullptr), 0) << "Failed to write file";
+      CloseHandle(file);
     }
 
     // Returns false if link creation fails (symlinks require elevation or Developer Mode).
@@ -102,9 +128,6 @@ namespace {
       const auto command = std::wstring{L"mklink "} + kind + L" \"" + Win32(name) + L"\" \"" + Win32(target) + L"\" >nul 2>&1";
       return _wsystem(command.c_str()) == 0;
     }
-
-    // Remove the junction itself before ~Tree() recurses into it.
-    void RemoveJunction(std::wstring_view name) const { RemoveDirectoryW(Win32(name).c_str()); }
   };
 
   HashAlgorithm::Selection Sha256() {
@@ -554,7 +577,6 @@ namespace {
       list = ListFiles({tree.Path(L"Dir\\Junction")}, {}, Sha256());
       files = ByName(*list);
       EXPECT_TRUE(files.size() == 1 && IsHashed(files, L"Junction\\d.txt")) << "junction that was asked for: gone into";
-      tree.RemoveJunction(L"Dir\\Junction");
     }
 
     if (file_link) {

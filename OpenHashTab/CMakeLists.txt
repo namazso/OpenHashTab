@@ -82,9 +82,9 @@ add_subdirectory(Localization)
 
 add_subdirectory(Version)
 
-add_subdirectory(Json)
-
 add_subdirectory(WindowsSupport)
+
+add_subdirectory(Json)
 
 add_subdirectory(NtFile)
 

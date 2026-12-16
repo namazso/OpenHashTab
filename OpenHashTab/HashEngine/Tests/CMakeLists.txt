@@ -24,7 +24,7 @@ add_executable(HashEngineTests
         TestWorkers.cpp
         )
 
-target_link_libraries(HashEngineTests PRIVATE HashEngine WindowsSupport GTest::gtest)
+target_link_libraries(HashEngineTests PRIVATE HashEngine WindowsFallbacks WindowsSupport GTest::gtest)
 
 # Separate DLL hosting an engine instance to test load/unload behavior.
 add_library(HashEngineTestModule MODULE Module.cpp)

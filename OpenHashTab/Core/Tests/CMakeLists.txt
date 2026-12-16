@@ -22,6 +22,6 @@ add_executable(CoreTests
         TestVerify.cpp
         )
 
-target_link_libraries(CoreTests PRIVATE Core Version WindowsSupport GTest::gtest_main)
+target_link_libraries(CoreTests PRIVATE Core Version WindowsFallbacks WindowsSupport GTest::gtest_main)
 
 gtest_discover_tests(CoreTests TEST_PREFIX Core.)

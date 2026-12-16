@@ -195,10 +195,12 @@ namespace {
       EXPECT_STATUS_EQ(outcome.status, STATUS_NO_MORE_FILES) << "query at the end: status";
       Observed("a query at the end of a directory", outcome);
 
-      // Buffer fits header but not the filename.
+      // Buffer fits header but not the filename. Open a fresh handle because Windows 7 reuses the first query's pattern.
+      const auto narrow = Open(scratch.Path(), FILE_SEQUENTIAL_ONLY);
+      port.Bind(narrow.get());
       UNICODE_STRING pattern;
       RtlInitUnicodeString(&pattern, L"A file with a name that takes some room.txt");
-      outcome = Query("query without room: told of if it was not over", port, directory.get(), buffer, sizeof(FILE_ID_FULL_DIR_INFORMATION), true, FileIdFullDirectoryInformation, &pattern);
+      outcome = Query("query without room: told of if it was not over", port, narrow.get(), buffer, sizeof(FILE_ID_FULL_DIR_INFORMATION), true, FileIdFullDirectoryInformation, &pattern);
       EXPECT_STATUS_EQ(outcome.status, STATUS_BUFFER_OVERFLOW) << "query without room: status";
       Observed("a query without room for the name", outcome);
 

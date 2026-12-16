@@ -19,3 +19,13 @@ add_library(WindowsSupport INTERFACE)
 target_include_directories(WindowsSupport INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
 
 target_link_libraries(WindowsSupport INTERFACE phnt)
+
+# ARM64 Windows already has all the APIs we shim here.
+if (CMAKE_C_COMPILER_ARCHITECTURE_ID STREQUAL "ARM64")
+    add_library(WindowsFallbacks INTERFACE)
+else ()
+    # OBJECT library so our fallback symbols beat the import libraries during linking.
+    add_library(WindowsFallbacks OBJECT Fallbacks.cpp)
+
+    target_link_libraries(WindowsFallbacks PRIVATE WindowsSupport)
+endif ()

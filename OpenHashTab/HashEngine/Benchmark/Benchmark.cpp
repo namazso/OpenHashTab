@@ -22,7 +22,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cwchar>
-#include <filesystem>
 #include <memory>
 #include <random>
 #include <string>
@@ -69,16 +68,22 @@ Options:
     return static_cast<double>(ticks(kernel) + ticks(user)) / 1e7;
   }
 
-  int Make(const std::filesystem::path& directory, size_t files, size_t size, size_t per_directory) {
+  void MakeDirectories(const std::wstring& directory) {
+    for (auto end = directory.find_first_of(L"\\/"); end != directory.npos; end = directory.find_first_of(L"\\/", end + 1))
+      CreateDirectoryW(directory.substr(0, end).c_str(), nullptr);
+    CreateDirectoryW(directory.c_str(), nullptr);
+  }
+
+  int Make(const std::wstring& directory, size_t files, size_t size, size_t per_directory) {
     std::mt19937_64 random{files * 31 + size}; // NOLINT(cert-msc51-cpp)
     std::vector<uint64_t> content((size + 7) / 8);
     for (size_t file = 0; file < files; ++file) {
-      const auto in = directory / (L"Directory " + std::to_wstring(file / per_directory));
+      const auto in = directory + L"\\Directory " + std::to_wstring(file / per_directory);
       if (file % per_directory == 0)
-        std::filesystem::create_directories(in);
+        MakeDirectories(in);
       std::ranges::generate(content, [&] { return random(); });
 
-      const auto path = in / (L"File " + std::to_wstring(file) + L".bin");
+      const auto path = in + L"\\File " + std::to_wstring(file) + L".bin";
       const auto handle = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
       if (handle == INVALID_HANDLE_VALUE) {
         std::printf("Can not make %ls\n", path.c_str());
@@ -101,7 +106,7 @@ Options:
   }
 
   // Opening with FILE_FLAG_NO_BUFFERING asks the OS to drop the file from the system cache.
-  void Drop(const std::filesystem::path& path) {
+  void Drop(const std::wstring& path) {
     const auto handle = CreateFileW(
       path.c_str(),
       GENERIC_READ,
@@ -115,18 +120,32 @@ Options:
       CloseHandle(handle);
   }
 
+  // Skips directory reparse points, matching the engine's directory traversal.
+  void DropBelow(const std::wstring& directory) {
+    WIN32_FIND_DATAW data;
+    const auto find = FindFirstFileW((directory + L"\\*").c_str(), &data);
+    if (find == INVALID_HANDLE_VALUE)
+      return;
+    do {
+      const std::wstring_view name = data.cFileName;
+      if (name == L"." || name == L"..")
+        continue;
+      const auto child = directory + L"\\" + data.cFileName;
+      if (!(data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+        Drop(child);
+      else if (!(data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT))
+        DropBelow(child);
+    } while (FindNextFileW(find, &data));
+    FindClose(find);
+  }
+
   void DropAll(const std::vector<std::wstring>& paths) {
     for (const auto& path : paths) {
-      std::error_code error;
-      if (!std::filesystem::is_directory(path, error)) {
+      const auto attributes = GetFileAttributesW(path.c_str());
+      if (attributes != INVALID_FILE_ATTRIBUTES && attributes & FILE_ATTRIBUTE_DIRECTORY)
+        DropBelow(path);
+      else
         Drop(path);
-        continue;
-      }
-      for (std::filesystem::recursive_directory_iterator entry{path, std::filesystem::directory_options::skip_permission_denied, error}, end;
-           entry != end;
-           entry.increment(error))
-        if (entry->is_regular_file(error))
-          Drop(entry->path());
     }
   }
 
@@ -222,7 +241,7 @@ int wmain(int argc, wchar_t** argv) {
     const auto files = wcstoull(arguments[2].data(), nullptr, 10);
     const auto size = wcstoull(arguments[3].data(), nullptr, 10);
     const auto per_directory = arguments.size() > 4 ? wcstoull(arguments[4].data(), nullptr, 10) : 100;
-    return Make(arguments[1], static_cast<size_t>(files), static_cast<size_t>(size), static_cast<size_t>(std::max<unsigned long long>(per_directory, 1)));
+    return Make(std::wstring{arguments[1]}, static_cast<size_t>(files), static_cast<size_t>(size), static_cast<size_t>(std::max<unsigned long long>(per_directory, 1)));
   }
 
   HashAlgorithm::Selection algorithms{};

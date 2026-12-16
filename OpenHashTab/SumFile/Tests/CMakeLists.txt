@@ -24,6 +24,6 @@ add_executable(SumFileTests
         TestTools.cpp
         )
 
-target_link_libraries(SumFileTests PRIVATE SumFile WindowsSupport GTest::gtest_main)
+target_link_libraries(SumFileTests PRIVATE SumFile WindowsFallbacks WindowsSupport GTest::gtest_main)
 
 gtest_discover_tests(SumFileTests TEST_PREFIX SumFile.)

@@ -45,6 +45,7 @@ target_link_libraries(OpenHashTab PRIVATE
         NtFile
         SumFile
         Version
+        WindowsFallbacks
         WindowsSupport
         delayimp.lib
         ntdll.lib

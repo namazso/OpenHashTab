@@ -88,6 +88,7 @@ namespace test {
   bool WaitForEngineToEnd();
 
   unsigned ThreadCount();
+  // Current process handle count, excluding Event handles.
   unsigned HandleCount();
 
   bool Eventually(const std::function<bool()>& done, DWORD timeout = 30000);
