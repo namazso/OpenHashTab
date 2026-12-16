@@ -50,7 +50,7 @@ Add a `DWORD` named `ForceDisableVT` to `HKEY_LOCAL_MACHINE\SOFTWARE\OpenHashTab
 
 ## Checksum files
 
-A checksum file is told by what is in it. These are understood:
+Checksum files are automatically recognized. These are understood:
 
 * The output of `md5sum`, `sha256sum` and the tools that write the same, like `b2sum`, `b3sum`, `xxhsum`, `rhash`, `md5deep` and 7-Zip, also with escaped names
 * The tagged lines of the BSD tools `md5`, `sha256` and so on, of `md5sum --tag` and of `openssl dgst`
@@ -95,7 +95,7 @@ In a file that has the extension of a checksum file, lines that are not understo
 
 ## Screenshot
 
-![Screenshot](https://github.com/namazso/OpenHashTab/assets/8676443/727943b2-8070-4dcc-b0a4-e1149fca0245) ![Algorithms](https://github.com/namazso/OpenHashTab/assets/8676443/878c9b30-ed94-4d8b-9370-75b3be02e2cb)
+![Screenshot](https://github.com/user-attachments/assets/59389358-9ef1-4ae6-a117-0f5e5a30e089) ![Algorithms](https://github.com/user-attachments/assets/d4d9cfc2-38c5-4046-ba5d-37b2834d786f)
 
 ## Building
 
@@ -112,7 +112,7 @@ Each architecture has a CMake preset (`x86`, `x64`, `ARM64`). They work from any
     cmake --preset x64
     cmake --build --preset x64
 
-The binaries end up in `build\x64\bin`. `ctest --test-dir build\x64` runs the tests. [build_all.ps1](build_all.ps1) builds all three architectures and packages them into the installers in `build\installer`. If the `AUTHENTICODE_SIGN` environment variable names a command, it is run with the path of every binary and installer to sign it.
+[build_all.ps1](build_all.ps1) builds all three architectures and packages them into the installers in `build\installer`.
 
 ## Relationship to HashTab
 
