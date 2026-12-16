@@ -306,9 +306,13 @@ void Engine::Run() {
     unsigned woken = 0;
     for (const auto& packet : std::span{packets, count})
       woken += !packet.KeyContext;
-    if (wait || woken != 0) {
+    if (wait) {
       const Guard guard{lock};
-      sleepers -= wait;
+      --sleepers;
+      wakes -= woken;
+    } else if (woken != 0) {
+      // Re-post stolen wake packets so IOCP can admit a spare if our work blocks.
+      Critical critical{*this};
       wakes -= woken;
     }
 

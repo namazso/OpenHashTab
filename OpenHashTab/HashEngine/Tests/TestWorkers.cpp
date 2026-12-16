@@ -135,6 +135,53 @@ namespace {
     TestBlockedOpen(2, 3);
   }
 
+  // A spare must pick up work queued before the sole worker blocks on an open.
+  TEST_F(Workers, BlockedOpenWithWorkQueued) {
+    constexpr size_t k_busy_size = 16 << 20;
+    Tune([&](engine::Tuning& tuning) {
+      tuning.concurrency = 1;
+      tuning.spare_threads = 1;
+      // Fit the busy file in one inline block so all hashes run in a single step.
+      tuning.block_size = k_busy_size;
+      tuning.inline_size = k_busy_size;
+      for (auto& limits : tuning.devices)
+        limits.streams = 3;
+    });
+
+    const Scratch scratch;
+    const auto content = Content(1000, 43);
+    scratch.MakeFile(L"Busy.bin", Content(k_busy_size, 44));
+    scratch.MakeFile(L"Held.bin", content);
+    scratch.MakeFile(L"Free.bin", content);
+    Held held{scratch.Win32(L"Held.bin")};
+    if (!held.IsHeld())
+      GTEST_SKIP() << "oplock unavailable";
+
+    HashAlgorithm::Selection all;
+    all.fill(true);
+    const auto before = engine::GetStatistics();
+    Run busy;
+    Run blocked;
+    Run other;
+    busy.Submit(scratch.Path(L"Busy.bin"), all);
+    // Wait for the read to finish so the worker is busy hashing while we queue the rest.
+    EXPECT_TRUE(Eventually([&] { return engine::GetStatistics().bytes - before.bytes >= k_busy_size; })) << "busy file read did not finish";
+    Sleep(100);
+    blocked.Submit(scratch.Path(L"Held.bin"), k_algorithms);
+    other.Submit(scratch.Path(L"Free.bin"), k_algorithms);
+
+    EXPECT_TRUE(held.WaitForOpen(60000)) << "worker did not reach blocked open";
+    EXPECT_TRUE(Eventually([&] { return other.Pump(); }, 20000)) << "spare did not finish unrelated file while open was blocked";
+    EXPECT_TRUE(other.Count(STATUS_SUCCESS) == 1 && other.violations == 0) << "unrelated file failed or had event violations";
+    EXPECT_TRUE(!blocked.Pump() && blocked.files.empty()) << "blocked file should still be waiting";
+
+    held.Release();
+    blocked.Wait();
+    busy.Wait();
+    EXPECT_TRUE(blocked.Count(STATUS_SUCCESS) == 1 && busy.Count(STATUS_SUCCESS) == 1) << "remaining files did not succeed after oplock release";
+    EXPECT_EQ(blocked.violations + busy.violations, 0) << "unexpected event violations";
+  }
+
   // Cancel/Close must not block on a stuck open; cancellation reports once the open returns.
   TEST_F(Workers, GivenUpWhileOpening) {
     Tune([](engine::Tuning& tuning) {
