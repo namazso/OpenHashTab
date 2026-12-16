@@ -18,9 +18,11 @@
 #include "Harness.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdlib>
 #include <format>
 #include <memory>
+#include <new>
 #include <ranges>
 
 using namespace test;
@@ -57,7 +59,47 @@ namespace {
   class EngineEnds : public testing::Environment {
     void TearDown() override { EXPECT_TRUE(WaitForEngineToEnd()) << "the engine ends at the end"; }
   };
+
+  // Allocation size to fail (0 = disabled).
+  constinit std::atomic<size_t> s_no_memory_for{0};
+  constinit std::atomic<unsigned> s_no_memory_count{0};
+
+  // Max alignment padding std::allocator adds to large allocations.
+  constexpr size_t k_allocator_padding = 64;
 } // namespace
+
+// Override global new so tests can fail specific allocations.
+void* operator new(size_t size) {
+  const auto failing = s_no_memory_for.load(std::memory_order_relaxed);
+  if (failing != 0 && size >= failing && size - failing < k_allocator_padding) {
+    ++s_no_memory_count;
+    throw std::bad_alloc{};
+  }
+  if (const auto memory = std::malloc(std::max<size_t>(size, 1)))
+    return memory;
+  throw std::bad_alloc{};
+}
+
+void operator delete(void* memory) noexcept {
+  std::free(memory);
+}
+
+void operator delete(void* memory, size_t) noexcept {
+  std::free(memory);
+}
+
+NoMemoryFor::NoMemoryFor(size_t size) {
+  s_no_memory_count = 0;
+  s_no_memory_for = size;
+}
+
+NoMemoryFor::~NoMemoryFor() {
+  s_no_memory_for = 0;
+}
+
+unsigned NoMemoryFor::Count() const {
+  return s_no_memory_count;
+}
 
 bool test::Eventually(const std::function<bool()>& done, DWORD timeout) {
   for (const auto start = GetTickCount64(); !done();) {

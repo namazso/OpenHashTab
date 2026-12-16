@@ -179,6 +179,39 @@ namespace {
     }
   }
 
+  TEST_F(Hashing, NoMemoryForContent) {
+    const Scratch scratch;
+    // Unique size so only the content buffer fails to allocate.
+    const auto content = Content(1500001, 13);
+    scratch.MakeFile(L"File.bin", content);
+    scratch.MakeFile(L"Other.bin", "other");
+
+    {
+      const NoMemoryFor no_memory{content.size()};
+      Run run;
+      const auto item = run.Submit(scratch.Path(L"File.bin"), {}, content.size());
+      const auto other = run.Submit(scratch.Path(L"Other.bin"), Algorithms({HashAlgorithm::Sha1}));
+      run.Wait(20000);
+      EXPECT_EQ(no_memory.Count(), 1) << "content buffer allocation should fail once";
+      EXPECT_TRUE(run.failed.size() == 1 && run.failed.front().origin == item && !run.files.contains(item)) << "content-only file should fail";
+      if (!run.failed.empty())
+        EXPECT_STATUS_EQ(run.failed.front().status, STATUS_NO_MEMORY) << "failure should report STATUS_NO_MEMORY";
+      EXPECT_TRUE(run.files.contains(other) && HasDigest(run.files[other].result.digests, HashAlgorithm::Sha1, "other")) << "other file should still be hashed";
+      EXPECT_TRUE(run.idles == 1 && run.violations == 0) << "session should reach idle cleanly";
+    }
+    {
+      const NoMemoryFor no_memory{content.size()};
+      Run run;
+      run.Submit(scratch.Path(L"File.bin"), Algorithms({HashAlgorithm::Sha1}), content.size());
+      run.Wait();
+      EXPECT_EQ(no_memory.Count(), 1) << "content buffer allocation should fail once";
+      if (const auto file = Only(run)) {
+        EXPECT_FALSE(file->result.content) << "content should be omitted on OOM";
+        EXPECT_TRUE(HasDigest(file->result.digests, HashAlgorithm::Sha1, content)) << "file should still be hashed on content OOM";
+      }
+    }
+  }
+
   TEST_F(Hashing, NothingAskedFor) {
     const Scratch scratch;
     scratch.MakeFile(L"File.bin", "content");

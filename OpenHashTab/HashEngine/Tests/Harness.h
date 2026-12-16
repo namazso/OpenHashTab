@@ -70,6 +70,18 @@ namespace test {
 
   bool HasDigest(const engine::Digests& digests, HashAlgorithm::Id algorithm, std::string_view content);
 
+  // Fails allocations of size bytes (plus allocator padding) while in scope.
+  class NoMemoryFor {
+  public:
+    explicit NoMemoryFor(size_t size);
+    ~NoMemoryFor();
+
+    NoMemoryFor(const NoMemoryFor&) = delete;
+    NoMemoryFor& operator=(const NoMemoryFor&) = delete;
+
+    [[nodiscard]] unsigned Count() const;
+  };
+
   // Waits for any active engine to exit, then applies modified default tuning.
   void Tune(const std::function<void(engine::Tuning&)>& change = {});
 

@@ -43,8 +43,12 @@ bool Prepared::Make(uint32_t algorithms, bool keep_content, uint64_t size) {
     }
   }
 
+  count = hashers + keep_content;
+  // Without any strands to release blocks, the file would never finish.
+  if (count == 0)
+    return false;
+
   try {
-    count = hashers + keep_content;
     strands = std::make_unique<Strand[]>(count);
     digests = std::make_shared<uint8_t[]>(digests_size);
   } catch (const std::bad_alloc&) {
