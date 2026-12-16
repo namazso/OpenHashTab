@@ -342,6 +342,29 @@ namespace {
     EXPECT_EQ(Verified(ByName(*list), L"a.txt"), Matched({HashAlgorithm::Md5}, true)) << "hashes of two algorithms: matches one and not the other";
   }
 
+  TEST(FileList, SumfileOfTheCodePage) {
+    // Invalid UTF-8, so names fall back to the system code page.
+    const std::string name = "caf\xE9.txt";
+    std::wstring wide(name.size(), L'\0');
+    wide.resize(static_cast<size_t>(MultiByteToWideChar(CP_ACP, 0, name.data(), static_cast<int>(name.size()), wide.data(), static_cast<int>(wide.size()))));
+
+    const Tree tree;
+    tree.File(wide, "a");
+    tree.File(L"b.txt", "b");
+    tree.File(L"c.txt", "c");
+    tree.File(L"first.sha256", Sha256Of("a") + "  " + name + "\n" + Sha256Of("b") + "  b.txt\n" + Digest('1') + "  c.txt\n");
+    tree.File(L"middle.sha256", Sha256Of("b") + "  b.txt\n" + Sha256Of("a") + "  " + name + "\n" + Digest('1') + "  c.txt\n");
+
+    for (const auto sumfile : {L"first.sha256", L"middle.sha256"}) {
+      const auto list = ListFiles({tree.Path(sumfile)}, {}, Sha256());
+      const auto files = ByName(*list);
+      EXPECT_EQ(files.size(), 3) << "code page: all files listed";
+      EXPECT_TRUE(IsHashed(files, wide, "a") && Verified(files, wide) == k_matched_sha256) << "code page: non-UTF-8 filename";
+      EXPECT_TRUE(IsHashed(files, L"b.txt", "b") && Verified(files, L"b.txt") == k_matched_sha256) << "code page: matching file";
+      EXPECT_TRUE(IsHashed(files, L"c.txt", "c") && Verified(files, L"c.txt") == k_mismatched) << "code page: mismatched file";
+    }
+  }
+
   TEST(FileList, SumfileNextToFile) {
     const Tree tree;
     tree.File(L"Dir\\a.txt");

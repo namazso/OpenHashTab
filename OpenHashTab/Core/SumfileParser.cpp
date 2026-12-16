@@ -102,7 +102,8 @@ FileSumList ParseSumfile(std::span<const uint8_t> data, bool lenient) {
     sum.expected.hash.assign(hash.begin(), hash.end());
     sum.expected.algorithm = algorithm;
     if (entry.name.encoding == sumfile::Encoding::Bytes) {
-      utf8 = utf8 && IsUtf8(names.emplace_back(entry.name.Bytes()));
+      const auto& name = names.emplace_back(entry.name.Bytes());
+      utf8 = utf8 && IsUtf8(name);
     } else {
       const auto name = entry.name.Utf16();
       sum.name.assign(name.begin(), name.end());
