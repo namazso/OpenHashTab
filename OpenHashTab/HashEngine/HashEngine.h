@@ -44,15 +44,15 @@ namespace engine {
 
   class Digests {
     // Bitmasks indexed by HashAlgorithm::Id: algorithms stored in _bytes vs. visible to this caller.
-    uint32_t _stored{};
-    uint32_t _shown{};
+    uint64_t _stored{};
+    uint64_t _shown{};
     // Packed digests in HashAlgorithm::Id order.
     std::shared_ptr<const uint8_t[]> _bytes;
 
   public:
     Digests() = default;
 
-    Digests(uint32_t stored, uint32_t shown, std::shared_ptr<const uint8_t[]> bytes)
+    Digests(uint64_t stored, uint64_t shown, std::shared_ptr<const uint8_t[]> bytes)
         : _stored(stored)
         , _shown(shown & stored)
         , _bytes(std::move(bytes)) {}

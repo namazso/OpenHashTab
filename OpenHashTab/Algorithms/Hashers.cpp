@@ -32,6 +32,7 @@ extern "C" {
 #include "KangarooTwelve.h"
 #include "KeccakHash.h"
 }
+#include "firstparty/bittorrentv2.h"
 #include "firstparty/blake2.h"
 #include "firstparty/crc32.h"
 #include "firstparty/crc64.h"
@@ -393,6 +394,7 @@ constexpr const char* k_gost12_256_extensions[] = {"gost12-256"};
 constexpr const char* k_gost12_512_extensions[] = {"gost12-512"};
 constexpr const char* k_ed2k_extensions[] = {"ed2k"};
 constexpr const char* k_ed2k_old_extensions[] = {"ed2k-old"};
+constexpr const char* k_btv2_extensions[] = {"btv2"};
 constexpr const char* k_quickxorhash_extensions[] = {"quickxorhash"};
 
 constexpr HashAlgorithm k_algorithms[] = {
@@ -427,6 +429,8 @@ constexpr HashAlgorithm k_algorithms[] = {
   Algorithm<StreebogHash<512>>(HashAlgorithm::Streebog512, "GOST 2012 (512)", true, k_gost12_512_extensions),
   Algorithm<Ed2kHash<false>>(HashAlgorithm::Ed2k, "eD2k", false, k_ed2k_extensions),
   Algorithm<Ed2kHash<true>>(HashAlgorithm::Ed2kOld, "eD2k (Old)", false, k_ed2k_old_extensions),
+  // Not secure: leaves and inner nodes hash the same way, so a root collides with its two children.
+  Algorithm<BitTorrentV2>(HashAlgorithm::Btv2, "BitTorrent v2", false, k_btv2_extensions),
   Algorithm<QuickXorHash>(HashAlgorithm::QuickXor, "QuickXorHash", false, k_quickxorhash_extensions),
 };
 

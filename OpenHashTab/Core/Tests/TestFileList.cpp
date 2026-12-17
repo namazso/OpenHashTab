@@ -353,7 +353,8 @@ namespace {
     for (const auto& algorithm : HashAlgorithm::All())
       all_of_size = all_of_size && list->GetAlgorithms()[algorithm.id] == (algorithm.digest_size == 32 || algorithm.id == HashAlgorithm::Md5);
     EXPECT_TRUE(all_of_size) << "sumfile of no algorithm: hashed with all of the size";
-    EXPECT_EQ(Verified(ByName(*list), L"a.txt"), k_matched_sha256) << "sumfile of no algorithm: matches the one of them that the hash is of";
+    // BitTorrent v2 matches SHA-256 for single-block files.
+    EXPECT_EQ(Verified(ByName(*list), L"a.txt"), Matched({HashAlgorithm::Sha256, HashAlgorithm::Btv2})) << "sumfile of no algorithm: matches algorithms that produce the hash";
 
     // Tagged sumfile: enable only the named algorithm.
     list = ListFiles({tree.Path(L"tagged.sums")}, {}, md5);
@@ -361,7 +362,7 @@ namespace {
     EXPECT_TRUE(list->GetAlgorithms() == expected && Verified(ByName(*list), L"a.txt") == k_matched_sha256) << "sumfile that names the algorithm";
 
     list = ListFiles({tree.Path(L"both.sums")}, {}, {});
-    EXPECT_EQ(Verified(ByName(*list), L"a.txt"), Matched({HashAlgorithm::Md5, HashAlgorithm::Sha256})) << "hashes of two algorithms: matches both";
+    EXPECT_EQ(Verified(ByName(*list), L"a.txt"), Matched({HashAlgorithm::Md5, HashAlgorithm::Sha256, HashAlgorithm::Btv2})) << "hashes of two algorithms: matches both";
 
     list = ListFiles({tree.Path(L"partly.sums")}, {}, {});
     EXPECT_EQ(Verified(ByName(*list), L"a.txt"), Matched({HashAlgorithm::Md5}, true)) << "hashes of two algorithms: matches one and not the other";

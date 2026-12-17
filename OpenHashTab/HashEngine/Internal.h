@@ -304,7 +304,7 @@ namespace engine::detail {
     std::shared_ptr<uint8_t[]> digests;
     std::shared_ptr<std::vector<uint8_t>> content;
 
-    bool Make(uint32_t algorithms, bool keep_content, uint64_t size);
+    bool Make(uint64_t algorithms, bool keep_content, uint64_t size);
   };
 
   // Unit of work for a worker: either an Actor step or one or more File strands.
@@ -338,7 +338,7 @@ namespace engine::detail {
   struct Item {
     ItemId id{};
     Ref<Root> origin;
-    uint32_t algorithms{};
+    uint64_t algorithms{};
     bool content{};
   };
 
@@ -477,7 +477,7 @@ namespace engine::detail {
     Ref<SessionState> session;
     ItemId id{};
     nt::Path path;
-    uint32_t algorithms{};
+    uint64_t algorithms{};
     size_t content_limit{};
 
     Phase phase{Phase::Hint};
@@ -559,7 +559,7 @@ namespace engine::detail {
     Ref<Root> owner;
     SessionState* session{};
     std::vector<Item> items;
-    uint32_t algorithms{};
+    uint64_t algorithms{};
 
     Ref<Directory> parent;
     std::wstring name;
@@ -795,7 +795,7 @@ namespace engine::detail {
     return file_id != 0 && file_id != UINT64_MAX;
   }
 
-  uint32_t ToMask(const HashAlgorithm::Selection& algorithms);
+  uint64_t ToMask(const HashAlgorithm::Selection& algorithms);
 
   // Trivially destructible process-lifetime counters for GetStatistics().
   struct Counters {

@@ -57,6 +57,7 @@ namespace sumfile {
     Blake2sp,
     Blake3,
     Btih,
+    Btv2,
     Crc32,
     Crc32c,
     Crc64,

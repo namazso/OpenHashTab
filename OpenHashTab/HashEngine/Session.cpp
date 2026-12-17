@@ -25,8 +25,8 @@ using namespace engine;
 using namespace engine::detail;
 
 namespace {
-  // Algorithms are tracked in a 32-bit bitmask.
-  static_assert(HashAlgorithm::k_count <= 32);
+  // Algorithms are tracked in a 64-bit bitmask.
+  static_assert(HashAlgorithm::k_count <= 64);
 
   SessionState* MakeState() {
     const auto state = new (std::nothrow) SessionState;
@@ -52,11 +52,11 @@ namespace {
   }
 } // namespace
 
-uint32_t detail::ToMask(const HashAlgorithm::Selection& algorithms) {
-  uint32_t mask = 0;
+uint64_t detail::ToMask(const HashAlgorithm::Selection& algorithms) {
+  uint64_t mask = 0;
   for (size_t i = 0; i < algorithms.size(); ++i)
     if (algorithms[i])
-      mask |= 1u << i;
+      mask |= uint64_t{1} << i;
   return mask;
 }
 

@@ -59,6 +59,7 @@ namespace {
     {           "adler",     Algorithm::Adler32},
     {         "adler32",     Algorithm::Adler32},
     {            "aich",        Algorithm::Aich},
+    {    "bittorrentv2",        Algorithm::Btv2},
     {         "blake2b",     Algorithm::Blake2b},
     {      "blake2b128",     Algorithm::Blake2b},
     {      "blake2b160",     Algorithm::Blake2b},
@@ -77,6 +78,7 @@ namespace {
     {       "blake3256",      Algorithm::Blake3},
     {       "blake3512",      Algorithm::Blake3},
     {            "btih",        Algorithm::Btih},
+    {            "btv2",        Algorithm::Btv2},
     {             "crc",       Algorithm::Crc32},
     {           "crc32",       Algorithm::Crc32},
     {          "crc32c",      Algorithm::Crc32c},
@@ -227,6 +229,7 @@ size_t sumfile::DigestSize(Algorithm algorithm) {
   case Sha3_224:
     return 28;
   case Blake2sp:
+  case Btv2:
   case EdonR256:
   case Gost94:
   case Sha256:

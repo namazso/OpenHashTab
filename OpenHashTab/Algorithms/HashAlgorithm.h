@@ -55,6 +55,7 @@ struct HashAlgorithm {
     Streebog512,
     Ed2k,
     Ed2kOld,
+    Btv2,
     QuickXor,
   };
 

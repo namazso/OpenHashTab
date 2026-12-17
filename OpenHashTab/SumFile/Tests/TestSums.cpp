@@ -165,7 +165,7 @@ namespace {
       "#gost 2012 (256)#a#1970.01.01@00.00:00\n" + k_sha256 + " *a\n#k12264#a#1970.01.01@00.00:00\n" + std::string(66, '0') + " *a\n#sha3256#a#1970.01.01@00.00:00\n" + k_sha3_256 +
         " *a\n"
         "#xxh364#a#1970.01.01@00.00:00\nXXH3_0123456789ABCDEF *a\n#ed2k (old)#a#1970.01.01@00.00:00\n"
-        + k_md4 + " *a\n#blake3512#a#1970.01.01@00.00:00\n" + k_sha512 + " *a\n#quickxorhash#a#1970.01.01@00.00:00\n" + k_sha1 + " *a\n",
+        + k_md4 + " *a\n#blake3512#a#1970.01.01@00.00:00\n" + k_sha512 + " *a\n#quickxorhash#a#1970.01.01@00.00:00\n" + k_sha1 + " *a\n#bittorrent v2#a#1970.01.01@00.00:00\n" + k_sha256 + " *a\n",
       Format::Sums,
       Sum{"a", A::Streebog256, k_sha256},
       Sum{"a", A::K12, std::string(66, '0')},
@@ -173,7 +173,8 @@ namespace {
       Sum{"a", A::Xxh3_64, "0123456789abcdef"},
       Sum{"a", A::Ed2kOld, k_md4},
       Sum{"a", A::Blake3, k_sha512},
-      Sum{"a", A::QuickXor, k_sha1}
+      Sum{"a", A::QuickXor, k_sha1},
+      Sum{"a", A::Btv2, k_sha256}
     );
     Accept(
       "OpenHashTab, as it exports by default",

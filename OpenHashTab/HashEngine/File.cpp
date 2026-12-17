@@ -24,7 +24,7 @@
 using namespace engine;
 using namespace engine::detail;
 
-bool Prepared::Make(uint32_t algorithms, bool keep_content, uint64_t size) {
+bool Prepared::Make(uint64_t algorithms, bool keep_content, uint64_t size) {
   const auto all = HashAlgorithm::All();
   size_t digests_size = 0;
   unsigned hashers = 0;

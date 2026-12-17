@@ -62,6 +62,7 @@ namespace {
     {sumfile::Algorithm::Streebog512, HashAlgorithm::Streebog512},
     {       sumfile::Algorithm::Ed2k,        HashAlgorithm::Ed2k},
     {    sumfile::Algorithm::Ed2kOld,     HashAlgorithm::Ed2kOld},
+    {       sumfile::Algorithm::Btv2,        HashAlgorithm::Btv2},
     {   sumfile::Algorithm::QuickXor,    HashAlgorithm::QuickXor},
   };
 

@@ -324,6 +324,10 @@
                 <?define Extensions = "ed2k-old"?>
                 <?include FileType.wxi?>
 
+                <?define Description = "BitTorrent v2 Sum File"?>
+                <?define Extensions = "btv2"?>
+                <?include FileType.wxi?>
+
                 <?define Description = "QuickXorHash Sum File"?>
                 <?define Extensions = "quickxorhash"?>
                 <?include FileType.wxi?>
