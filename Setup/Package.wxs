@@ -260,6 +260,18 @@
                 <?define Extensions = "blake3;blake3sum"?>
                 <?include FileType.wxi?>
 
+                <?define Description = "BLAKE2b Sum File"?>
+                <?define Extensions = "blake2b;b2sum;b2sums"?>
+                <?include FileType.wxi?>
+
+                <?define Description = "BLAKE2s Sum File"?>
+                <?define Extensions = "blake2s"?>
+                <?include FileType.wxi?>
+
+                <?define Description = "BLAKE2bp Sum File"?>
+                <?define Extensions = "blake2bp"?>
+                <?include FileType.wxi?>
+
                 <?define Description = "BLAKE2sp Sum File"?>
                 <?define Extensions = "blake2sp"?>
                 <?include FileType.wxi?>

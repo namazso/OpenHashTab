@@ -32,7 +32,7 @@ extern "C" {
 #include "KangarooTwelve.h"
 #include "KeccakHash.h"
 }
-#include "firstparty/blake2sp.h"
+#include "firstparty/blake2.h"
 #include "firstparty/crc32.h"
 #include "firstparty/crc64.h"
 #include "firstparty/quickxorhash.h"
@@ -369,6 +369,7 @@ constexpr const char* k_sha256_extensions[] = {"sha256", "sha256sum", "sha256sum
 constexpr const char* k_sha384_extensions[] = {"sha384", "sha384sum", "sha384sums"};
 constexpr const char* k_sha512_extensions[] = {"sha512", "sha512sum", "sha512sums"};
 constexpr const char* k_sha3_512_extensions[] = {"sha3", "sha3-512", "sha3sum", "sha3sums"};
+constexpr const char* k_blake2b_extensions[] = {"blake2b", "b2sum", "b2sums"};
 
 // Less standard extensions included so each algorithm has a default save extension.
 constexpr const char* k_sha3_224_extensions[] = {"sha3-224"};
@@ -376,6 +377,8 @@ constexpr const char* k_sha3_256_extensions[] = {"sha3-256"};
 constexpr const char* k_sha3_384_extensions[] = {"sha3-384"};
 constexpr const char* k_k12_264_extensions[] = {"k12-264"};
 constexpr const char* k_blake3_extensions[] = {"blake3", "blake3sum"};
+constexpr const char* k_blake2s_extensions[] = {"blake2s"};
+constexpr const char* k_blake2bp_extensions[] = {"blake2bp"};
 constexpr const char* k_blake2sp_extensions[] = {"blake2sp"};
 constexpr const char* k_xxh32_extensions[] = {"xxh32"};
 constexpr const char* k_xxh64_extensions[] = {"xxh64"};
@@ -407,6 +410,9 @@ constexpr HashAlgorithm k_algorithms[] = {
   Algorithm<Sha256Hash>(HashAlgorithm::Sha256, "SHA-256", true, k_sha256_extensions),
   Algorithm<Sha384Hash>(HashAlgorithm::Sha384, "SHA-384", true, k_sha384_extensions),
   Algorithm<Sha512Hash>(HashAlgorithm::Sha512, "SHA-512", true, k_sha512_extensions),
+  Algorithm<Blake2b>(HashAlgorithm::Blake2b, "Blake2b", true, k_blake2b_extensions),
+  Algorithm<Blake2s>(HashAlgorithm::Blake2s, "Blake2s", true, k_blake2s_extensions),
+  Algorithm<Blake2bp>(HashAlgorithm::Blake2bp, "Blake2bp", true, k_blake2bp_extensions),
   Algorithm<Blake2sp>(HashAlgorithm::Blake2sp, "Blake2sp", true, k_blake2sp_extensions),
   Algorithm<Sha3Hash<224>>(HashAlgorithm::Sha3_224, "SHA3-224", true, k_sha3_224_extensions),
   Algorithm<Sha3Hash<256>>(HashAlgorithm::Sha3_256, "SHA3-256", true, k_sha3_256_extensions),

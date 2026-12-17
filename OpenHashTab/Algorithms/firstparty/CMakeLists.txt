@@ -1,5 +1,5 @@
 add_library(firstparty_${ALGORITHMS_LEVEL} OBJECT
-        blake2sp.cpp
+        blake2.cpp
         crc32.cpp
         crc64.cpp
         quickxorhash.cpp

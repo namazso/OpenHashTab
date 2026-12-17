@@ -8,7 +8,7 @@ OpenHashTab is a shell extension for conveniently calculating and checking file 
 
 ## Features
 
-* Support for 29 algorithms, see **Algorithms**
+* Support for 32 algorithms, see **Algorithms**
 * High performance hash calculation
 * Native Windows looks
 * High DPI screen support
@@ -75,7 +75,7 @@ In a file that has the extension of a checksum file, lines that are not understo
 * xxHash3 (64 and 128 bit variants)
 * MD4, MD5
 * RipeMD160
-* Blake2sp
+* BLAKE2 (BLAKE2b, BLAKE2s, BLAKE2bp, BLAKE2sp)
 * SHA-1
 * SHA-2 (SHA-224, SHA-256, SHA-384, SHA-512)
 * SHA-3 (SHA3-224, SHA3-256, SHA3-384, SHA3-512)
