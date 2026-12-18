@@ -17,6 +17,7 @@
 
 #include "SettingsDialog.h"
 
+#include "DarkMode.h"
 #include "Localization.h"
 #include "Resource.h"
 #include "Settings.h"
@@ -196,6 +197,8 @@ INT_PTR SettingsDialog::DialogProc(UINT msg, WPARAM wparam, LPARAM lparam) {
 
     UpdateCheckboxAvailability();
 
+    _dark.Apply(_hwnd);
+
     _done_setup = true;
     return FALSE; // Prevent the dialog manager from focusing a default control
   }
@@ -304,13 +307,20 @@ INT_PTR SettingsDialog::DialogProc(UINT msg, WPARAM wparam, LPARAM lparam) {
     for (const auto& controls : k_color_controls) {
       if (GetDlgCtrlID((HWND)lparam) == controls.sample) {
         const auto& color = _settings->Color(controls.type);
+        // Use list colors so the samples match the hash list.
+        const auto list = _dark.List();
+        const auto text = list ? list->text : GetSysColor(COLOR_WINDOWTEXT);
+        const auto background = list ? list->background : GetSysColor(COLOR_WINDOW);
         auto dc = (HDC)wparam;
-        SetTextColor(dc, color.fg_enabled ? color.fg_color : GetSysColor(COLOR_WINDOWTEXT));
-        SetBkColor(dc, color.bg_enabled ? color.bg_color : GetSysColor(COLOR_WINDOW));
-        return (INT_PTR)GetSysColorBrush(COLOR_WINDOW);
+        SetTextColor(dc, color.fg_enabled ? color.fg_color : text);
+        SetBkColor(dc, color.bg_enabled ? color.bg_color : background);
+        return (INT_PTR)(list ? list->brush.get() : GetSysColorBrush(COLOR_WINDOW));
       }
     }
-    break;
+    [[fallthrough]];
+  case WM_CTLCOLORDLG:
+  case WM_CTLCOLORBTN:
+    return _dark.OnControlColor(msg, (HDC)wparam);
   default:
     break;
   }

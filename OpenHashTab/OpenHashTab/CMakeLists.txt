@@ -15,6 +15,7 @@
 # along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 
 add_library(OpenHashTab SHARED
+        DarkMode.cpp
         Https.cpp
         Localization.cpp
         MainDialog.cpp
@@ -48,8 +49,10 @@ target_link_libraries(OpenHashTab PRIVATE
         WindowsFallbacks
         WindowsSupport
         delayimp.lib
+        dwmapi.lib
         ntdll.lib
         shlwapi.lib
+        uxtheme.lib
         winhttp.lib
         )
 
@@ -59,6 +62,7 @@ target_link_options(OpenHashTab PRIVATE
         /EXPORT:DllCanUnloadNow
         /EXPORT:DllGetClassObject
         /EXPORT:StandaloneEntryW
+        /DELAYLOAD:dwmapi.dll
         /DELAYLOAD:winhttp.dll
         # OpenHashTab.rc embeds the complete manifest
         /MANIFEST:NO

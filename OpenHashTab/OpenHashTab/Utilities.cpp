@@ -122,7 +122,7 @@ utl::UniqueBitmap utl::LoadMenuBitmap(int resource) {
   return bitmap;
 }
 
-void utl::AddTextTooltips(HWND owner, std::initializer_list<HWND> controls) {
+HWND utl::AddTextTooltips(HWND owner, std::initializer_list<HWND> controls) {
   // Destroyed automatically with its owner.
   const auto tooltips = CreateWindowExW(
     0,
@@ -149,6 +149,7 @@ void utl::AddTextTooltips(HWND owner, std::initializer_list<HWND> controls) {
     tool.lpszText = text.data();
     SendMessageW(tooltips, TTM_ADDTOOLW, 0, reinterpret_cast<LPARAM>(&tool));
   }
+  return tooltips;
 }
 
 DWORD utl::SetClipboardText(HWND hwnd, std::wstring_view text) {

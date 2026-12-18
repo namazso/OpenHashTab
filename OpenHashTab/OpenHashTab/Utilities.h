@@ -86,6 +86,8 @@ namespace utl {
 
   using UniqueBitmap = std::unique_ptr<std::remove_pointer_t<HBITMAP>, GdiObjectDeleter>;
 
+  using UniqueBrush = std::unique_ptr<std::remove_pointer_t<HBRUSH>, GdiObjectDeleter>;
+
   struct IconDeleter {
     static void operator()(HICON icon) { DestroyIcon(icon); }
   };
@@ -97,8 +99,8 @@ namespace utl {
   // Loads an icon at small-icon size as a bitmap for a menu item.
   UniqueBitmap LoadMenuBitmap(int resource);
 
-  // Add tooltips showing each control's window text.
-  void AddTextTooltips(HWND owner, std::initializer_list<HWND> controls);
+  // Adds tooltips showing each control's window text.
+  HWND AddTextTooltips(HWND owner, std::initializer_list<HWND> controls);
 
   UniqueFont GetDpiScaledFont(const wchar_t* face_name = nullptr);
 

@@ -14,6 +14,7 @@
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
+#include "DarkMode.h"
 #include "Resource.h"
 #include "Settings.h"
 #include "Utilities.h"
@@ -69,6 +70,8 @@ class MainDialog {
   };
 
   HWND _hwnd{};
+  // Property pages must match the host property sheet.
+  const DarkMode _dark{IsStandalone()};
   utl::UniqueFont _font{utl::GetDpiScaledFont()};
   utl::UniqueFont _monospace_font{utl::GetDpiScaledFont(L"Lucida Console")};
   utl::UniqueIcon _summary_icon{};
