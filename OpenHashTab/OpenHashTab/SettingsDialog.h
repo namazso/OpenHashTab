@@ -14,6 +14,7 @@
 //    You should have received a copy of the GNU General Public License
 //    along with OpenHashTab.  If not, see <https://www.gnu.org/licenses/>.
 #pragma once
+#include "DarkMode.h"
 #include "Resource.h"
 #include "UpdateCheck.h"
 #include "Window.h"
@@ -39,6 +40,7 @@ class SettingsDialog {
   MAKE_IDC_MEMBER(_hwnd, STATIC_PROJECT_NAME);
 
   Settings* _settings;
+  const DarkMode _dark;
   utl::UniqueFont _font{utl::GetDpiScaledFont()};
   bool _done_setup = false;
   std::future<NetworkResult<Version>> _latest_version{};

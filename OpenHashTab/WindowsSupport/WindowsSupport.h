@@ -40,11 +40,14 @@
 
 #include <CommCtrl.h>
 #include <commdlg.h>
+#include <dwmapi.h>
 #include <oaidl.h>
 #include <ocidl.h>
 #include <shellapi.h>
 #include <Shlwapi.h>
 #include <ShObjIdl.h>
+#include <Uxtheme.h>
+#include <vssym32.h>
 #include <winhttp.h>
 #include <WinUser.h>
 #include <wrl/client.h>

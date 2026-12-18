@@ -570,7 +570,14 @@ INT_PTR MainDialog::DialogProc(UINT msg, WPARAM wparam, LPARAM lparam) {
     return OnCommand(LOWORD(wparam), HIWORD(wparam));
 
   case WM_CTLCOLOREDIT:
-    return reinterpret_cast<HWND>(lparam) == _hwnd_EDIT_HASH ? OnEditColor(reinterpret_cast<HDC>(wparam)) : FALSE;
+    if (reinterpret_cast<HWND>(lparam) == _hwnd_EDIT_HASH)
+      return OnEditColor(reinterpret_cast<HDC>(wparam));
+    [[fallthrough]];
+  case WM_CTLCOLORDLG:
+  case WM_CTLCOLORSTATIC:
+  case WM_CTLCOLORBTN:
+  case WM_CTLCOLORLISTBOX:
+    return _dark.OnControlColor(msg, reinterpret_cast<HDC>(wparam));
 
   case wnd::WM_APP_HASH_EVENTS:
     if (is_ours)
@@ -650,7 +657,7 @@ void MainDialog::OnInitDialog() {
   SetWindowTextW(_hwnd_BUTTON_VIRUSTOTAL, GetString(IDS_VT_BTN));
   SetWindowTextW(_hwnd_BUTTON_SETTINGS, GetString(IDS_SETTINGS_BTN));
   // Use the same text for tooltips.
-  utl::AddTextTooltips(_hwnd, {_hwnd_BUTTON_SUMMARY, _hwnd_BUTTON_VIRUSTOTAL, _hwnd_BUTTON_SETTINGS});
+  const auto tooltips = utl::AddTextTooltips(_hwnd, {_hwnd_BUTTON_SUMMARY, _hwnd_BUTTON_VIRUSTOTAL, _hwnd_BUTTON_SETTINGS});
 
   SetWindowTextW(_hwnd_STATIC_CHECK_AGAINST, GetString(IDS_CHECK_AGAINST));
   SetWindowTextW(_hwnd_STATIC_EXPORT_TO, GetString(IDS_EXPORT_TO));
@@ -676,6 +683,9 @@ void MainDialog::OnInitDialog() {
   SendMessageW(_hwnd_PROGRESS, PBM_SETRANGE32, 0, k_progress_resolution);
 
   SetWindowSubclass(_hwnd_EDIT_HASH, &HashEditSubclassProc, 0, reinterpret_cast<DWORD_PTR>(this));
+
+  _dark.Apply(_hwnd);
+  _dark.ApplyToPopup(tooltips);
 
   // Handle empty/immediately-failed inputs that won't post an event.
   if (_files.IsFinished())
@@ -1022,13 +1032,17 @@ void MainDialog::OnHashEditChanged() {
 
 INT_PTR MainDialog::OnEditColor(HDC dc) {
   const auto& color = _settings.Color(_check_against_color);
+  const auto dark = _dark.Edit();
+  const auto background = dark ? dark->background : GetSysColor(COLOR_WINDOW);
 
   SetBkMode(dc, TRANSPARENT);
-  // DC_BRUSH defaults to white; fall back to COLOR_WINDOW when no background is set.
-  SetDCBrushColor(dc, color.bg_enabled ? color.bg_color : GetSysColor(COLOR_WINDOW));
+  // DC_BRUSH defaults to white; fall back to the normal background when none is set.
+  SetDCBrushColor(dc, color.bg_enabled ? color.bg_color : background);
 
   if (color.fg_enabled)
     SetTextColor(dc, color.fg_color);
+  else if (dark)
+    SetTextColor(dc, dark->text);
 
   return (INT_PTR)GetStockBrush(DC_BRUSH);
 }
