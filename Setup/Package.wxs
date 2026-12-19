@@ -332,6 +332,78 @@
                 <?define Extensions = "quickxorhash"?>
                 <?include FileType.wxi?>
 
+                <?define Description = "cksum Sum File"?>
+                <?define Extensions = "cksum"?>
+                <?include FileType.wxi?>
+
+                <?define Description = "Adler-32 Sum File"?>
+                <?define Extensions = "adler32"?>
+                <?include FileType.wxi?>
+
+                <?define Description = "Fletcher-32 Sum File"?>
+                <?define Extensions = "fletcher32"?>
+                <?include FileType.wxi?>
+
+                <?define Description = "Fletcher-64 Sum File"?>
+                <?define Extensions = "fletcher64"?>
+                <?include FileType.wxi?>
+
+                <?define Description = "MD2 Sum File"?>
+                <?define Extensions = "md2"?>
+                <?include FileType.wxi?>
+
+                <?define Description = "SHA-0 Sum File"?>
+                <?define Extensions = "sha0"?>
+                <?include FileType.wxi?>
+
+                <?define Description = "SM3 Sum File"?>
+                <?define Extensions = "sm3"?>
+                <?include FileType.wxi?>
+
+                <?define Description = "Tiger Sum File"?>
+                <?define Extensions = "tiger"?>
+                <?include FileType.wxi?>
+
+                <?define Description = "Whirlpool Sum File"?>
+                <?define Extensions = "whirlpool"?>
+                <?include FileType.wxi?>
+
+                <?define Description = "Snefru-128 Sum File"?>
+                <?define Extensions = "snefru128"?>
+                <?include FileType.wxi?>
+
+                <?define Description = "Snefru-256 Sum File"?>
+                <?define Extensions = "snefru256"?>
+                <?include FileType.wxi?>
+
+                <?define Description = "HAVAL-128/3 Sum File"?>
+                <?define Extensions = "haval128-3"?>
+                <?include FileType.wxi?>
+
+                <?define Description = "HAVAL-256/3 Sum File"?>
+                <?define Extensions = "haval256-3"?>
+                <?include FileType.wxi?>
+
+                <?define Description = "HAVAL-256/5 Sum File"?>
+                <?define Extensions = "haval256-5"?>
+                <?include FileType.wxi?>
+
+                <?define Description = "Skein-256 Sum File"?>
+                <?define Extensions = "skein256"?>
+                <?include FileType.wxi?>
+
+                <?define Description = "Skein-512 Sum File"?>
+                <?define Extensions = "skein512"?>
+                <?include FileType.wxi?>
+
+                <?define Description = "Skein-1024 Sum File"?>
+                <?define Extensions = "skein1024"?>
+                <?include FileType.wxi?>
+
+                <?define Description = "MDC-2 Sum File"?>
+                <?define Extensions = "mdc2"?>
+                <?include FileType.wxi?>
+
                 <!-- corz checksum -->
                 <?define Description = "Checksum File"?>
                 <?define Extensions = "hash"?>

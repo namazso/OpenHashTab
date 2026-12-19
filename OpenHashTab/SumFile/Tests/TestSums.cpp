@@ -90,6 +90,23 @@ namespace {
       Sum{"a", A::Sha512_256, k_sha256},
       Sum{"a", A::Shake128, k_md5}
     );
+    Accept(
+      "Skein by state size",
+      "Skein256 (a) = " + k_sha256 + "\nSkein512 (a) = " + k_sha512 + "\nSkein-512-256 (a) = " + k_sha256 + "\nSkein1024 (a) = " + k_sha512 + k_sha512 + "\n",
+      Format::Sums,
+      Sum{"a", A::Skein256, k_sha256},
+      Sum{"a", A::Skein512, k_sha512},
+      Sum{"a", A::Skein512, k_sha256},
+      Sum{"a", A::Skein1024, k_sha512 + k_sha512}
+    );
+    Accept(
+      "HAVAL size and passes in either order",
+      "HAVAL-128/3 (a) = " + k_md5 + "\nhaval_256_3 (a) = " + k_sha256 + "\nHAVAL-5-256 (a) = " + k_sha256 + "\n",
+      Format::Sums,
+      Sum{"a", A::Haval128_3, k_md5},
+      Sum{"a", A::Haval256_3, k_sha256},
+      Sum{"a", A::Haval256_5, k_sha256}
+    );
     Accept("algorithm that is not known", "FOO-1 (a.txt) = " + k_md5 + "\n", Format::Sums, Sum{"a.txt", A::Unknown, k_md5});
     Accept("cksum --base64", "SHA256 (a.txt) = " + k_sha256_base64 + "\nSHA1 (a.txt) = " + k_sha1_base64 + "\n", Format::Sums, Sum{"a.txt", A::Sha256, k_sha256}, Sum{"a.txt", A::Sha1, k_sha1});
     Accept("mixed with untagged", "MD5 (a.txt) = " + k_md5 + "\n" + k_sha1 + "  a.txt\n", Format::Sums, Sum{"a.txt", A::Md5, k_md5}, Sum{"a.txt", A::Unknown, k_sha1});
@@ -175,6 +192,19 @@ namespace {
       Sum{"a", A::Blake3, k_sha512},
       Sum{"a", A::QuickXor, k_sha1},
       Sum{"a", A::Btv2, k_sha256}
+    );
+    Accept(
+      "OpenHashTab checksums and legacy hashes",
+      "#cksum#a#1970.01.01@00.00:00\n" + k_crc32 + " *a\n#adler32#a#1970.01.01@00.00:00\n" + k_crc32 + " *a\n#fletcher32#a#1970.01.01@00.00:00\n" + k_crc32 + " *a\n#fletcher64#a#1970.01.01@00.00:00\n0123456789abcdef *a\n#md2#a#1970.01.01@00.00:00\n" + k_md5 + " *a\n#mdc2#a#1970.01.01@00.00:00\n" + k_md5 + " *a\n#sha0#a#1970.01.01@00.00:00\n" + k_sha1 + " *a\n#haval256/5#a#1970.01.01@00.00:00\n" + k_sha256 + " *a\n",
+      Format::Sums,
+      Sum{"a", A::Cksum, k_crc32},
+      Sum{"a", A::Adler32, k_crc32},
+      Sum{"a", A::Fletcher32, k_crc32},
+      Sum{"a", A::Fletcher64, "0123456789abcdef"},
+      Sum{"a", A::Md2, k_md5},
+      Sum{"a", A::Mdc2, k_md5},
+      Sum{"a", A::Sha0, k_sha1},
+      Sum{"a", A::Haval256_5, k_sha256}
     );
     Accept(
       "OpenHashTab, as it exports by default",

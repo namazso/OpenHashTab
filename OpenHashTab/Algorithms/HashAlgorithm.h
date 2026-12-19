@@ -26,13 +26,19 @@ struct HashAlgorithm {
   enum Id : uint8_t {
     Crc32,
     Crc64,
+    Cksum,
+    Adler32,
+    Fletcher32,
+    Fletcher64,
     Xxh32,
     Xxh64,
     Xxh3_64,
     Xxh3_128,
+    Md2,
     Md4,
     Md5,
     Ripemd160,
+    Sha0,
     Sha1,
     Sha224,
     Sha256,
@@ -53,6 +59,18 @@ struct HashAlgorithm {
     Blake3_512,
     Streebog256,
     Streebog512,
+    Sm3,
+    Tiger,
+    Whirlpool,
+    Snefru128,
+    Snefru256,
+    Haval128_3,
+    Haval256_3,
+    Haval256_5,
+    Skein256,
+    Skein512,
+    Skein1024,
+    Mdc2,
     Ed2k,
     Ed2kOld,
     Btv2,
@@ -60,7 +78,7 @@ struct HashAlgorithm {
   };
 
   static constexpr size_t k_count = QuickXor + 1;
-  static constexpr size_t k_max_digest_size = 64;
+  static constexpr size_t k_max_digest_size = 128;
 
   // Indexed by Id.
   using Selection = std::array<bool, k_count>;

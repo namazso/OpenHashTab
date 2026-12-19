@@ -152,3 +152,5 @@ foreach (ALGORITHMS_LEVEL IN LISTS LEVELS)
 
     target_sources(Algorithms PRIVATE "${OBJECT}")
 endforeach ()
+
+add_subdirectory(Tests)

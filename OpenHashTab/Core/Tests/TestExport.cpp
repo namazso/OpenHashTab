@@ -18,6 +18,7 @@
 #include "Harness.h"
 
 #include <Export.h>
+#include <SumfileParser.h>
 #include <Version.h>
 
 #include <vector>
@@ -161,6 +162,19 @@ namespace {
     HashAlgorithm::Selection all;
     all.fill(true);
     EXPECT_EQ(GetExportFormats(all).size(), HashAlgorithm::k_count + 2) << "one for each algorithm, and two more";
+  }
+
+  TEST(Export, ReadBack) {
+    for (const auto& algorithm : HashAlgorithm::All()) {
+      FileList::File file;
+      file.name = L"a.txt";
+      file.digests = Digests({
+        {algorithm.id, 0x5E}
+      });
+      const auto text = Export(k_dot_hash, {}, {&file, 1});
+      const auto sums = ParseSumfile({reinterpret_cast<const uint8_t*>(text.data()), text.size()}, false, {});
+      EXPECT_TRUE(sums.size() == 1 && sums.front().expected.algorithm == algorithm.id) << algorithm.name << " round-trip mismatch";
+    }
   }
 
   TEST(Export, Anything) {

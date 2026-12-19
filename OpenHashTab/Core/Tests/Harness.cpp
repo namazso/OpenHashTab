@@ -31,10 +31,10 @@ void PrintTo(const Verification& verification, std::ostream* out) {
 
 namespace test {
   engine::Digests Digests(std::initializer_list<std::pair<HashAlgorithm::Id, uint8_t>> filled) {
-    uint32_t stored = 0;
+    uint64_t stored = 0;
     size_t size = 0;
     for (const auto& [id, byte] : filled) {
-      stored |= 1u << id;
+      stored |= uint64_t{1} << id;
       size += HashAlgorithm::All()[id].digest_size;
     }
 

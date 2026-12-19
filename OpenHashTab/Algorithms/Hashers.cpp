@@ -34,11 +34,22 @@ extern "C" {
 }
 #include "firstparty/bittorrentv2.h"
 #include "firstparty/blake2.h"
+#include "firstparty/cksum.h"
 #include "firstparty/crc32.h"
 #include "firstparty/crc64.h"
+#include "firstparty/fletcher.h"
+#include "firstparty/haval.h"
+#include "firstparty/md2.h"
+#include "firstparty/mdc2.h"
 #include "firstparty/quickxorhash.h"
 #include "firstparty/ripemd160.h"
+#include "firstparty/sha0.h"
+#include "firstparty/skein.h"
+#include "firstparty/sm3.h"
+#include "firstparty/snefru.h"
 #include "firstparty/streebog.h"
+#include "firstparty/tiger.h"
+#include "firstparty/whirlpool.h"
 
 #define XXH_STATIC_LINKING_ONLY
 
@@ -396,17 +407,41 @@ constexpr const char* k_ed2k_extensions[] = {"ed2k"};
 constexpr const char* k_ed2k_old_extensions[] = {"ed2k-old"};
 constexpr const char* k_btv2_extensions[] = {"btv2"};
 constexpr const char* k_quickxorhash_extensions[] = {"quickxorhash"};
+constexpr const char* k_cksum_extensions[] = {"cksum"};
+constexpr const char* k_adler32_extensions[] = {"adler32"};
+constexpr const char* k_fletcher32_extensions[] = {"fletcher32"};
+constexpr const char* k_fletcher64_extensions[] = {"fletcher64"};
+constexpr const char* k_md2_extensions[] = {"md2"};
+constexpr const char* k_sha0_extensions[] = {"sha0"};
+constexpr const char* k_sm3_extensions[] = {"sm3"};
+constexpr const char* k_tiger_extensions[] = {"tiger"};
+constexpr const char* k_whirlpool_extensions[] = {"whirlpool"};
+constexpr const char* k_snefru128_extensions[] = {"snefru128"};
+constexpr const char* k_snefru256_extensions[] = {"snefru256"};
+constexpr const char* k_haval128_3_extensions[] = {"haval128-3"};
+constexpr const char* k_haval256_3_extensions[] = {"haval256-3"};
+constexpr const char* k_haval256_5_extensions[] = {"haval256-5"};
+constexpr const char* k_skein256_extensions[] = {"skein256"};
+constexpr const char* k_skein512_extensions[] = {"skein512"};
+constexpr const char* k_skein1024_extensions[] = {"skein1024"};
+constexpr const char* k_mdc2_extensions[] = {"mdc2"};
 
 constexpr HashAlgorithm k_algorithms[] = {
   Algorithm<Crc32Hash>(HashAlgorithm::Crc32, "CRC32", false, k_crc32_extensions),
   Algorithm<Crc64Hash>(HashAlgorithm::Crc64, "CRC64", false, k_crc64_extensions),
+  Algorithm<Cksum>(HashAlgorithm::Cksum, "cksum", false, k_cksum_extensions),
+  Algorithm<Adler32>(HashAlgorithm::Adler32, "Adler-32", false, k_adler32_extensions),
+  Algorithm<Fletcher32>(HashAlgorithm::Fletcher32, "Fletcher-32", false, k_fletcher32_extensions),
+  Algorithm<Fletcher64>(HashAlgorithm::Fletcher64, "Fletcher-64", false, k_fletcher64_extensions),
   Algorithm<Xxh32Hash>(HashAlgorithm::Xxh32, "XXH32", false, k_xxh32_extensions),
   Algorithm<Xxh64Hash>(HashAlgorithm::Xxh64, "XXH64", false, k_xxh64_extensions),
   Algorithm<Xxh3_64Hash>(HashAlgorithm::Xxh3_64, "XXH3-64", false, k_xxh3_64_extensions, "XXH3_"),
   Algorithm<Xxh3_128Hash>(HashAlgorithm::Xxh3_128, "XXH3-128", false, k_xxh3_128_extensions),
+  Algorithm<Md2>(HashAlgorithm::Md2, "MD2", false, k_md2_extensions),
   Algorithm<Md4Hash>(HashAlgorithm::Md4, "MD4", false, k_md4_extensions),
   Algorithm<Md5Hash>(HashAlgorithm::Md5, "MD5", false, k_md5_extensions),
   Algorithm<Ripemd160>(HashAlgorithm::Ripemd160, "RipeMD160", true, k_ripemd160_extensions),
+  Algorithm<Sha0>(HashAlgorithm::Sha0, "SHA-0", false, k_sha0_extensions),
   Algorithm<Sha1Hash>(HashAlgorithm::Sha1, "SHA-1", true, k_sha1_extensions),
   Algorithm<Sha224Hash>(HashAlgorithm::Sha224, "SHA-224", true, k_sha224_extensions),
   Algorithm<Sha256Hash>(HashAlgorithm::Sha256, "SHA-256", true, k_sha256_extensions),
@@ -427,6 +462,21 @@ constexpr HashAlgorithm k_algorithms[] = {
   Algorithm<Blake3Hash<512>>(HashAlgorithm::Blake3_512, "BLAKE3-512", true, k_blake3_512_extensions),
   Algorithm<StreebogHash<256>>(HashAlgorithm::Streebog256, "GOST 2012 (256)", true, k_gost12_256_extensions),
   Algorithm<StreebogHash<512>>(HashAlgorithm::Streebog512, "GOST 2012 (512)", true, k_gost12_512_extensions),
+  Algorithm<Sm3>(HashAlgorithm::Sm3, "SM3", true, k_sm3_extensions),
+  Algorithm<Tiger>(HashAlgorithm::Tiger, "Tiger", true, k_tiger_extensions),
+  Algorithm<Whirlpool>(HashAlgorithm::Whirlpool, "Whirlpool", true, k_whirlpool_extensions),
+  // Not secure: 128 bits is too short to resist collisions.
+  Algorithm<Snefru128>(HashAlgorithm::Snefru128, "Snefru-128", false, k_snefru128_extensions),
+  Algorithm<Snefru256>(HashAlgorithm::Snefru256, "Snefru-256", true, k_snefru256_extensions),
+  // Not secure: collisions are practical for 3 passes and faster than brute force for 5.
+  Algorithm<Haval<3, 128>>(HashAlgorithm::Haval128_3, "HAVAL-128/3", false, k_haval128_3_extensions),
+  Algorithm<Haval<3, 256>>(HashAlgorithm::Haval256_3, "HAVAL-256/3", false, k_haval256_3_extensions),
+  Algorithm<Haval<5, 256>>(HashAlgorithm::Haval256_5, "HAVAL-256/5", false, k_haval256_5_extensions),
+  Algorithm<Skein256>(HashAlgorithm::Skein256, "Skein-256", true, k_skein256_extensions),
+  Algorithm<Skein512>(HashAlgorithm::Skein512, "Skein-512", true, k_skein512_extensions),
+  Algorithm<Skein1024>(HashAlgorithm::Skein1024, "Skein-1024", true, k_skein1024_extensions),
+  // Not secure: DES-based, collisions take ~2^55 encryptions.
+  Algorithm<Mdc2>(HashAlgorithm::Mdc2, "MDC-2", false, k_mdc2_extensions),
   Algorithm<Ed2kHash<false>>(HashAlgorithm::Ed2k, "eD2k", false, k_ed2k_extensions),
   Algorithm<Ed2kHash<true>>(HashAlgorithm::Ed2kOld, "eD2k (Old)", false, k_ed2k_old_extensions),
   // Not secure: leaves and inner nodes hash the same way, so a root collides with its two children.

@@ -1,28 +1,41 @@
 #pragma once
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <limits>
 
-// Reflected CRC using sparse-multiple XOR folding for large inputs and slicing-by-16 for tails.
-template <std::unsigned_integral T, T Polynomial, size_t... Taps>
+// CRC with sparse-multiple XOR folding for bulk input and slicing-by-16 for the tail.
+// Reflected CRCs process LSB-first with a bit-reversed Polynomial; non-reflected ones are MSB-first.
+// Update() operates on the raw shift register without pre/post inversion.
+template <std::unsigned_integral T, T Polynomial, bool Reflected, size_t... Taps>
 class Crc {
+  static constexpr int k_bits = std::numeric_limits<T>::digits;
   static constexpr size_t k_stride = 32;
   static constexpr size_t k_degree = std::max({Taps...});
   static constexpr size_t k_window = k_stride * k_degree;
+
+  static constexpr T TimesX(T value) {
+    return Reflected ? (value >> 1) ^ (value & 1 ? Polynomial : 0) : (value << 1) ^ (value >> (k_bits - 1) ? Polynomial : 0);
+  }
+
+  // Put the next message-facing byte in the low byte so table lookups and slicing work the same for both bit orders.
+  static constexpr T MessageOrder(T crc) {
+    return Reflected ? crc : std::byteswap(crc);
+  }
 
   // Verify x^d + sum(x^(d - Tap)) == 0 (mod Polynomial) in GF(2). Raising to the 256th power
   // (k_stride = 32 bytes) preserves divisibility, enabling SIMD-friendly bytewise XOR folding.
   static constexpr bool k_taps_cancel = [] {
     T sum = 0;
-    T power = T{1} << (std::numeric_limits<T>::digits - 1);
+    T power = Reflected ? T{1} << (k_bits - 1) : T{1};
     for (size_t exponent = 0; exponent <= k_degree; ++exponent) {
       if (exponent == k_degree || ((exponent + Taps == k_degree) || ...))
         sum ^= power;
-      power = (power >> 1) ^ (power & 1 ? Polynomial : 0);
+      power = TimesX(power);
     }
     return sum == 0;
   }();
@@ -32,10 +45,10 @@ class Crc {
   static constexpr auto k_tables = [] {
     std::array<std::array<T, 256>, 16> tables{};
     for (size_t i = 0; i < 256; ++i) {
-      T crc = static_cast<T>(i);
+      T crc = MessageOrder(static_cast<T>(i));
       for (int bit = 0; bit < 8; ++bit)
-        crc = (crc >> 1) ^ (crc & 1 ? Polynomial : 0);
-      tables[0][i] = crc;
+        crc = TimesX(crc);
+      tables[0][i] = MessageOrder(crc);
     }
     for (size_t slice = 1; slice < tables.size(); ++slice)
       for (size_t i = 0; i < 256; ++i)
@@ -63,7 +76,7 @@ class Crc {
 public:
   static T Update(T crc, const void* data, size_t size) {
     auto in = static_cast<const uint8_t*>(data);
-    crc = ~crc;
+    crc = MessageOrder(crc);
 
     // Fold full windows down to one window via the sparse polynomial multiple, then slice.
     if (size >= 2 * k_window) {
@@ -87,6 +100,6 @@ public:
       size -= k_window;
     }
 
-    return ~Slice(crc, in, size);
+    return MessageOrder(Slice(crc, in, size));
   }
 };

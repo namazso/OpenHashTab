@@ -79,6 +79,7 @@ namespace {
     {       "blake3512",      Algorithm::Blake3},
     {            "btih",        Algorithm::Btih},
     {            "btv2",        Algorithm::Btv2},
+    {           "cksum",       Algorithm::Cksum},
     {             "crc",       Algorithm::Crc32},
     {           "crc32",       Algorithm::Crc32},
     {          "crc32c",      Algorithm::Crc32c},
@@ -90,6 +91,8 @@ namespace {
     {         "edonkey",        Algorithm::Ed2k},
     {        "edonr256",    Algorithm::EdonR256},
     {        "edonr512",    Algorithm::EdonR512},
+    {      "fletcher32",  Algorithm::Fletcher32},
+    {      "fletcher64",  Algorithm::Fletcher64},
     {            "gost",      Algorithm::Gost94},
     {       "gost12256", Algorithm::Streebog256},
     {       "gost12512", Algorithm::Streebog512},
@@ -101,6 +104,12 @@ namespace {
     {"gostr34112012256", Algorithm::Streebog256},
     {"gostr34112012512", Algorithm::Streebog512},
     {          "has160",      Algorithm::Has160},
+    {       "haval1283",  Algorithm::Haval128_3},
+    {       "haval2563",  Algorithm::Haval256_3},
+    {       "haval2565",  Algorithm::Haval256_5},
+    {       "haval3128",  Algorithm::Haval128_3},
+    {       "haval3256",  Algorithm::Haval256_3},
+    {       "haval5256",  Algorithm::Haval256_5},
     {             "k12",         Algorithm::K12},
     {          "k12256",         Algorithm::K12},
     {          "k12264",         Algorithm::K12},
@@ -109,6 +118,7 @@ namespace {
     {             "md2",         Algorithm::Md2},
     {             "md4",         Algorithm::Md4},
     {             "md5",         Algorithm::Md5},
+    {            "mdc2",        Algorithm::Mdc2},
     {     "mdgost12256", Algorithm::Streebog256},
     {     "mdgost12512", Algorithm::Streebog512},
     {        "mdgost94",      Algorithm::Gost94},
@@ -118,6 +128,7 @@ namespace {
     {       "ripemd160",   Algorithm::Ripemd160},
     {          "rmd160",   Algorithm::Ripemd160},
     {             "sha",        Algorithm::Sha1},
+    {            "sha0",        Algorithm::Sha0},
     {            "sha1",        Algorithm::Sha1},
     {          "sha224",      Algorithm::Sha224},
     {         "sha2224",      Algorithm::Sha224},
@@ -140,6 +151,14 @@ namespace {
     {         "sha3512",    Algorithm::Sha3_512},
     {        "shake128",    Algorithm::Shake128},
     {        "shake256",    Algorithm::Shake256},
+    {       "skein1024",   Algorithm::Skein1024},
+    {   "skein10241024",   Algorithm::Skein1024},
+    {    "skein1024512",   Algorithm::Skein1024},
+    {        "skein256",    Algorithm::Skein256},
+    {     "skein256256",    Algorithm::Skein256},
+    {        "skein512",    Algorithm::Skein512},
+    {     "skein512256",    Algorithm::Skein512},
+    {     "skein512512",    Algorithm::Skein512},
     {             "sm3",         Algorithm::Sm3},
     {       "snefru128",   Algorithm::Snefru128},
     {       "snefru256",   Algorithm::Snefru256},
@@ -198,19 +217,24 @@ size_t sumfile::DigestSize(Algorithm algorithm) {
   using enum Algorithm;
   switch (algorithm) {
   case Adler32:
+  case Cksum:
   case Crc32:
   case Crc32c:
+  case Fletcher32:
   case Xxh32:
     return 4;
   case Crc64:
+  case Fletcher64:
   case Xxh64:
   case Xxh3_64:
     return 8;
   case Ed2k:
   case Ed2kOld:
+  case Haval128_3:
   case Md2:
   case Md4:
   case Md5:
+  case Mdc2:
   case Snefru128:
   case Xxh3_128:
     return 16;
@@ -219,6 +243,7 @@ size_t sumfile::DigestSize(Algorithm algorithm) {
   case Has160:
   case QuickXor:
   case Ripemd160:
+  case Sha0:
   case Sha1:
     return 20;
   case Tiger:
@@ -232,6 +257,8 @@ size_t sumfile::DigestSize(Algorithm algorithm) {
   case Btv2:
   case EdonR256:
   case Gost94:
+  case Haval256_3:
+  case Haval256_5:
   case Sha256:
   case Sha512_256:
   case Sha3_256:
@@ -257,6 +284,9 @@ size_t sumfile::DigestSize(Algorithm algorithm) {
   case Sha3:
   case Shake128:
   case Shake256:
+  case Skein256:
+  case Skein512:
+  case Skein1024:
     break;
   }
   return 0;
