@@ -1026,9 +1026,8 @@ INT_PTR MainDialog::OnEditColor(HDC dc) {
   SetBkMode(dc, TRANSPARENT);
   // DC_BRUSH defaults to white; fall back to COLOR_WINDOW when no background is set.
   SetDCBrushColor(dc, color.bg_enabled ? color.bg_color : GetSysColor(COLOR_WINDOW));
-
-  if (color.fg_enabled)
-    SetTextColor(dc, color.fg_color);
+  // Text defaults to black; fall back to COLOR_WINDOWTEXT when no foreground is set.
+  SetTextColor(dc, color.fg_enabled ? color.fg_color : GetSysColor(COLOR_WINDOWTEXT));
 
   return (INT_PTR)GetStockBrush(DC_BRUSH);
 }
