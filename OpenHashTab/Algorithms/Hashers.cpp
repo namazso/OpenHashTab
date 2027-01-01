@@ -440,7 +440,7 @@ constexpr HashAlgorithm k_algorithms[] = {
   Algorithm<Md2>(HashAlgorithm::Md2, "MD2", false, k_md2_extensions),
   Algorithm<Md4Hash>(HashAlgorithm::Md4, "MD4", false, k_md4_extensions),
   Algorithm<Md5Hash>(HashAlgorithm::Md5, "MD5", false, k_md5_extensions),
-  Algorithm<Ripemd160>(HashAlgorithm::Ripemd160, "RipeMD160", true, k_ripemd160_extensions),
+  Algorithm<Ripemd160>(HashAlgorithm::Ripemd160, "RIPEMD160", true, k_ripemd160_extensions),
   Algorithm<Sha0>(HashAlgorithm::Sha0, "SHA-0", false, k_sha0_extensions),
   Algorithm<Sha1Hash>(HashAlgorithm::Sha1, "SHA-1", true, k_sha1_extensions),
   Algorithm<Sha224Hash>(HashAlgorithm::Sha224, "SHA-224", true, k_sha224_extensions),

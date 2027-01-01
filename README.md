@@ -75,7 +75,7 @@ In a file that has the extension of a checksum file, lines that are not understo
 * xxHash (XXH32, XXH64)
 * xxHash3 (64 and 128 bit variants)
 * MD2, MD4, MD5
-* RipeMD160
+* RIPEMD160
 * BLAKE2 (BLAKE2b, BLAKE2s, BLAKE2bp, BLAKE2sp)
 * SHA-0, SHA-1
 * SHA-2 (SHA-224, SHA-256, SHA-384, SHA-512)
